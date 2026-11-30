@@ -1,8 +1,8 @@
 - block:
 
-  - name: 'wget https://www.collaboraoffice.com/repos/CollaboraOnline/CODE-centos8/repodata/repomd.xml.key && sudo rpm --import repomd.xml.key'
+  - name: 'wget https://www.collaboraoffice.com/repos/CollaboraOnline/CODE-rpm/repodata/repomd.xml.key && sudo rpm --import repomd.xml.key'
     ansible.builtin.rpm_key:
-      key: 'https://www.collaboraoffice.com/repos/CollaboraOnline/CODE-centos8/repodata/repomd.xml.key'
+      key: 'https://www.collaboraoffice.com/repos/CollaboraOnline/CODE-rpm/repodata/repomd.xml.key'
       state: 'present'
     retries: 3 # ride out a brief outage of the download source
     delay: 10
