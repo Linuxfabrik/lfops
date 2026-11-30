@@ -24,6 +24,15 @@ These roles are not enabled by default; enable them via the playbook's skip vari
 * The Collabora Enterprise repository can be enabled instead (role: [linuxfabrik.lfops.repo_collabora](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_collabora)).
 
 
+## Requirements
+
+Manual steps:
+
+* Put a reverse proxy in front of coolwsd that terminates TLS (with the default `collabora__coolwsd_ssl_termination: true`) and forwards `/browser`, `/hosting/discovery`, `/hosting/capabilities`, the WebSockets `/cool/ws` (Collabora Online 26.04 and later) and `/cool/<document>/ws`, the rest of `/cool`, and the health checks `/livez` and `/readyz` (26.04.3 and later) to port 9980, as described in [Proxy settings](https://sdk.collaboraonline.com/docs/installation/Proxy_settings.html). On Apache httpd, set `AllowEncodedSlashes NoDecode` and keep `retry=0` on the `ProxyPass` lines. An example for a Nextcloud host is in [linuxfabrik.lfops.nextcloud](https://github.com/Linuxfabrik/lfops/tree/main/roles/nextcloud#connecting-collabora-online).
+* Optional: `/livez` and `/readyz` need no authentication and name the checks that fail. Restrict them on the reverse proxy to the monitoring and load balancer hosts (`Require ip` on Apache httpd).
+* Add `Disallow: /browser/*` to the `robots.txt` of the Collabora hostname.
+
+
 ## Tags
 
 `collabora`

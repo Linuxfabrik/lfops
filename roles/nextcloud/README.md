@@ -98,7 +98,7 @@ fail2ban__filter_apache_404_ignoreregex:
 
 `setup_nextcloud` installs Collabora Online (role `collabora`) on the Nextcloud host and allows `nextcloud__fqdn` as WOPI host, but leaves the connection to the reverse proxy and to Nextcloud to the inventory. The browser loads the editor from a hostname of its own, such as `office.example.com`, which the reverse proxy terminates like the Nextcloud hostname. Collabora itself serves plain HTTP on port 9980 (`collabora__coolwsd_ssl_termination: true`).
 
-On the reverse proxy, forward the Collabora hostname to port 9980 of the Nextcloud host, with the WebSockets and without decoding encoded slashes:
+On the reverse proxy, forward the Collabora hostname to port 9980 of the Nextcloud host, with the WebSockets and the health checks and without decoding encoded slashes. Collabora Online 26.04 and later opens the editor WebSocket at `/cool/ws`, older releases at `/cool/<document>/ws`; `/livez` and `/readyz` answer from 26.04.3 on, see the `collabora` role:
 
 ```apache
 AllowEncodedSlashes NoDecode
@@ -110,9 +110,14 @@ ProxyPassReverse    /hosting/discovery http://nextcloud-host.example.com:9980/ho
 ProxyPass           /hosting/capabilities http://nextcloud-host.example.com:9980/hosting/capabilities retry=0
 ProxyPassReverse    /hosting/capabilities http://nextcloud-host.example.com:9980/hosting/capabilities
 ProxyPassMatch      "/cool/(.*)/ws$" ws://nextcloud-host.example.com:9980/cool/$1/ws nocanon
+ProxyPass           /cool/ws ws://nextcloud-host.example.com:9980/cool/ws nocanon
 ProxyPass           /cool/adminws ws://nextcloud-host.example.com:9980/cool/adminws
 ProxyPass           /cool http://nextcloud-host.example.com:9980/cool
 ProxyPassReverse    /cool http://nextcloud-host.example.com:9980/cool
+ProxyPass           /livez http://nextcloud-host.example.com:9980/livez retry=0
+ProxyPassReverse    /livez http://nextcloud-host.example.com:9980/livez
+ProxyPass           /readyz http://nextcloud-host.example.com:9980/readyz retry=0
+ProxyPassReverse    /readyz http://nextcloud-host.example.com:9980/readyz
 ```
 
 In Nextcloud, enable the Nextcloud Office app and point it at the Collabora hostname. Collabora calls back into Nextcloud through the reverse proxy. Depending on `trusted_proxies` (and on `mod_remoteip`, see `apache_httpd__mod_remoteip_internal_proxy`), Nextcloud sees either the reverse proxy or the Nextcloud host itself as the sender, since the proxy passes the Nextcloud host in `X-Forwarded-For`. The WOPI allow list therefore names both; otherwise documents fail to load with "Unauthorized WOPI host", and `nextcloud.log` reports "WOPI request denied from ...":
