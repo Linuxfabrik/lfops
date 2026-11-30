@@ -1,0 +1,26 @@
+# The DEB packages carry lower-case names, which apt matches case-sensitively.
+__collabora__code_brand_package: 'code-brand'
+__collabora__language_packages__role_var:
+  # de
+  - name: 'collaboraoffice-dict-de'
+    state: 'present'
+  - name: 'collaboraofficebasis-de'
+    state: 'present'
+  # en
+  - name: 'collaboraoffice-dict-en'
+    state: 'present'
+  - name: 'collaboraofficebasis-en-gb'
+    state: 'present'
+  - name: 'collaboraofficebasis-en-us'
+    state: 'present'
+  # fr
+  - name: 'collaboraoffice-dict-fr'
+    state: 'present'
+  - name: 'collaboraofficebasis-fr'
+    state: 'present'
+  # it
+  - name: 'collaboraoffice-dict-it'
+    state: 'present'
+  - name: 'collaboraofficebasis-it'
+    state: 'present'
+__collabora__nologin_shell: '/usr/sbin/nologin'

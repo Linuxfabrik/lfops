@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+# 2026113001
+
+Types: deb
+{% if repo_collabora_code__mirror_url is defined and repo_collabora_code__mirror_url | length %}
+URIs: {{ repo_collabora_code__mirror_url }}/CollaboraOnline/CODE-deb
+{% else %}
+URIs: https://www.collaboraoffice.com/repos/CollaboraOnline/CODE-deb
+{% endif %}
+Suites: ./
+Signed-By: /etc/apt/keyrings/collaboraonline-release-keyring.gpg

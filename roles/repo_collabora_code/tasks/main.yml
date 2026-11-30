@@ -1,3 +1,17 @@
+- block:
+
+  # tasks/<os_family>.yml exists for these platforms only
+  - name: 'Assert that the platform is supported'
+    ansible.builtin.assert:
+      that:
+        - 'ansible_facts["os_family"] in ["Debian", "RedHat"]'
+      quiet: true
+      fail_msg: 'repo_collabora_code: {{ ansible_facts["distribution"] }} {{ ansible_facts["distribution_version"] }} is not supported. Supported platforms: Debian, the Red Hat family and Ubuntu.'
+
+  tags:
+    - 'always'
+
+
 - name: 'Perform platform/version specific tasks'
   ansible.builtin.include_tasks: '{{ __task_file }}'
   when: '__task_file | length > 0'

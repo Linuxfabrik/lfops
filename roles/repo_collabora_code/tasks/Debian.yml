@@ -1,0 +1,50 @@
+- block:
+
+  - name: 'curl https://www.collaboraoffice.com/downloads/gpg/collaboraonline-release-keyring.gpg --output /tmp/ansible.collaboraonline-release-keyring.gpg'
+    ansible.builtin.get_url:
+      url: 'https://www.collaboraoffice.com/downloads/gpg/collaboraonline-release-keyring.gpg'
+      dest: '/tmp/ansible.collaboraonline-release-keyring.gpg'
+      mode: 0o644
+    retries: 3 # ride out a brief outage of the download source
+    delay: 10
+    delegate_to: 'localhost'
+    become: false
+    vars:
+      ansible_become: false # noqa var-naming[pattern]
+      mitogen_task_isolation: 'fork' # noqa var-naming[pattern]
+    changed_when: false # not an actual config change on the server
+    check_mode: false # run task even if `--check` is specified
+
+  - name: 'copy /tmp/ansible.collaboraonline-release-keyring.gpg to /etc/apt/keyrings/collaboraonline-release-keyring.gpg'
+    ansible.builtin.copy:
+      src: '/tmp/ansible.collaboraonline-release-keyring.gpg'
+      dest: '/etc/apt/keyrings/collaboraonline-release-keyring.gpg' # use gpg for binary keys
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+
+  - name: 'deploy /etc/apt/sources.list.d/collaboraonline.sources (mirror: {{ repo_collabora_code__mirror_url | d("") }})'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/apt/sources.list.d/collaboraonline.sources.j2'
+      dest: '/etc/apt/sources.list.d/collaboraonline.sources'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+
+  - name: 'Remove rpmnew / rpmsave (and Debian equivalents)'
+    ansible.builtin.include_role:
+      name: 'shared'
+      tasks_from: 'remove-rpmnew-rpmsave.yml'
+    vars:
+      shared__remove_rpmnew_rpmsave_config_file: '/etc/apt/sources.list.d/collaboraonline.sources'
+
+  - name: 'apt update # update the cache'
+    ansible.builtin.apt:
+      update_cache: true
+    retries: 3 # ride out a brief outage of the package repository
+    delay: 10
+    changed_when: false # refreshing the package cache is not a config change
+
+  tags:
+    - 'repo_collabora_code'

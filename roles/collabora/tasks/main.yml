@@ -1,5 +1,18 @@
 - block:
 
+  - name: 'Set platform/version specific variables'
+    ansible.builtin.import_role:
+      name: 'shared'
+      tasks_from: 'platform-variables.yml'
+
+  # every supported platform has a vars/<platform>.yml defining the package names
+  - name: 'Assert that the platform is supported'
+    ansible.builtin.assert:
+      that:
+        - '__collabora__code_brand_package is defined'
+      quiet: true
+      fail_msg: 'collabora: {{ ansible_facts["distribution"] }} {{ ansible_facts["distribution_version"] }} is not supported. Supported platforms: Debian, the Red Hat family and Ubuntu.'
+
   # coolwsd aborts on a purge count below 1 (Poco::FileChannel::extractDigit())
   - name: 'Check variable constraints'
     ansible.builtin.assert:
@@ -17,7 +30,7 @@
   - name: 'install collabora and dependent packages'
     ansible.builtin.package:
       name:
-        - '{{ collabora__use_code | bool | ternary("CODE-brand", "collabora-online-brand") }}'
+        - '{{ collabora__use_code | bool | ternary(__collabora__code_brand_package, "collabora-online-brand") }}'
         - 'collaboraofficebasis-calc'
         - 'collaboraofficebasis-core'
         - 'collaboraofficebasis-draw'
@@ -43,10 +56,13 @@
   # would not last, since `%post` removes and recreates `/opt/cool` on every update.
   # Verified against the Collabora Online source (branch co-25.04), and by reinstalling coolwsd
   # on Rocky 8 and 10, which kept the shell and recreated `/opt/cool` with mode 0755.
-  - name: 'usermod --shell /sbin/nologin cool'
+  # The DEB package creates `cool` with `adduser --system`, which already sets
+  # /usr/sbin/nologin (verified with coolwsd 26.04.6.2 on Debian 12 and 13 and Ubuntu 22.04,
+  # 24.04 and 26.04).
+  - name: 'usermod --shell {{ __collabora__nologin_shell }} cool'
     ansible.builtin.user:
       name: 'cool'
-      shell: '/sbin/nologin'
+      shell: '{{ __collabora__nologin_shell }}'
 
   tags:
     - 'collabora'
