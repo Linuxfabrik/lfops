@@ -1,0 +1,25 @@
+__collabora__code_brand_package: 'CODE-brand'
+__collabora__language_packages__role_var:
+  # de
+  - name: 'collaboraoffice-dict-de'
+    state: 'present'
+  - name: 'collaboraofficebasis-de'
+    state: 'present'
+  # en
+  - name: 'collaboraoffice-dict-en'
+    state: 'present'
+  - name: 'collaboraofficebasis-en-GB'
+    state: 'present'
+  - name: 'collaboraofficebasis-en-US'
+    state: 'present'
+  # fr
+  - name: 'collaboraoffice-dict-fr'
+    state: 'present'
+  - name: 'collaboraofficebasis-fr'
+    state: 'present'
+  # it
+  - name: 'collaboraoffice-dict-it'
+    state: 'present'
+  - name: 'collaboraofficebasis-it'
+    state: 'present'
+__collabora__nologin_shell: '/sbin/nologin'

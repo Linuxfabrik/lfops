@@ -6,6 +6,16 @@ This role deploys the official [Collabora CODE Repository](https://docs.fedorapr
 *Available since LFOps `2.0.0`.*
 
 
+## How the Role Behaves
+
+* With a mirror URL, the role expects the repository at `<mirror URL>/CollaboraOnline/CODE-rpm` (`CODE-centos8` on RHEL 8) on the Red Hat family and at `<mirror URL>/CollaboraOnline/CODE-deb` on Debian and Ubuntu.
+
+
+## Known Limitations
+
+* HTTP basic auth for a mirror is supported on the Red Hat family only.
+
+
 ## Tags
 
 `repo_collabora_code`

@@ -101,6 +101,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:collabora, role:repo_collabora, role:repo_collabora_code**: Install Collabora Online on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04.
 * **role:apache_httpd**: `Require not env is_a_bad_bot` keeps SEO tools, AI crawlers and data scrapers out of a vHost, but lets search engines in.
 * **role:rocketchat**: Add `meta/argument_specs.yml` declaring the user-facing variables, so role-entry validation catches type mismatches and invalid values before any task runs.
 * **role:podman_containers**: Add `meta/argument_specs.yml` declaring the user-facing variables, so role-entry validation catches type mismatches and invalid values before any task runs.

@@ -17,6 +17,11 @@
           - 'ansible_facts["services"]["coolwsd.service"]["state"] == "running"'
           - 'ansible_facts["services"]["coolwsd.service"]["status"] == "enabled"'
 
+    - name: 'Gather the distribution facts'
+      ansible.builtin.setup:
+        gather_subset:
+          - 'min'
+
     - name: 'getent passwd cool'
       ansible.builtin.getent:
         database: 'passwd'
@@ -25,7 +30,9 @@
     - name: 'Assert that cool has no login shell'
       ansible.builtin.assert:
         that:
-          - 'ansible_facts["getent_passwd"]["cool"][5] == "/sbin/nologin"'
+          - 'ansible_facts["getent_passwd"]["cool"][5] == __molecule__nologin_shell'
+      vars:
+        __molecule__nologin_shell: '{{ (ansible_facts["os_family"] == "RedHat") | ternary("/sbin/nologin", "/usr/sbin/nologin") }}'
 
     - name: 'Create the document to convert'
       ansible.builtin.copy:

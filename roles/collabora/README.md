@@ -9,8 +9,9 @@ This role installs and configures either [Collabora Online Development Edition](
 ## How the Role Behaves
 
 * `/etc/coolwsd/coolwsd.xml` is deployed from one template per maintenance release, for Collabora CODE and Collabora Enterprise alike: the first three parts of the installed version pick it, so 26.04.6.1 and 26.04.6.2 share the `26.04.6` template. Collabora does not follow semantic versioning, and a build within a maintenance release may change defaults and behaviour. The template follows the newest build, so keep hosts on the newest build of their maintenance release.
-* The service account `cool`, which the `coolwsd` package creates with `/bin/bash`, gets `/sbin/nologin` as its shell, so no one logs in as `cool`, and Lynis does not report its application directory `/opt/cool` as a home directory with too open permissions (HOME-9304). To run a command as `cool`, use `sudo -u cool <command>` or `su --shell /bin/bash cool`.
+* The service account `cool`, which the `coolwsd` package creates with `/bin/bash` on the Red Hat family, gets `/sbin/nologin` as its shell (on Debian and Ubuntu, the package already sets `/usr/sbin/nologin`), so no one logs in as `cool`, and Lynis does not report its application directory `/opt/cool` as a home directory with too open permissions (HOME-9304). To run a command as `cool`, use `sudo -u cool <command>` or `su --shell /bin/bash cool`.
 * coolwsd logs to `/var/log/coolwsd/coolwsd.log` and rotates the file itself, daily and on every start, keeping the newest `collabora__logrotate` archives. It needs a directory of its own for that, since it runs as `cool` and cannot rename files in `/var/log`. The role removes `/etc/logrotate.d/coolwsd`, since coolwsd never reopens its log file and logrotate could only rotate it by restarting the service, which interrupts the open editing sessions.
+* On Debian and Ubuntu, Collabora recommends `apt full-upgrade` for the update to a new release series (for example 25.04 to 26.04), since plain `apt upgrade` holds back packages whose update has to remove others.
 
 
 ## Dependent Roles

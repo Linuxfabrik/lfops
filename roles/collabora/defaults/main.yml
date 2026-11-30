@@ -69,29 +69,7 @@ collabora__language_packages__combined_var: '{{ (
 collabora__language_packages__dependent_var: []
 collabora__language_packages__group_var: []
 collabora__language_packages__host_var: []
-collabora__language_packages__role_var:
-  # de
-  - name: 'collaboraoffice-dict-de'
-    state: 'present'
-  - name: 'collaboraofficebasis-de'
-    state: 'present'
-  # en
-  - name: 'collaboraoffice-dict-en'
-    state: 'present'
-  - name: 'collaboraofficebasis-en-GB'
-    state: 'present'
-  - name: 'collaboraofficebasis-en-US'
-    state: 'present'
-  # fr
-  - name: 'collaboraoffice-dict-fr'
-    state: 'present'
-  - name: 'collaboraofficebasis-fr'
-    state: 'present'
-  # it
-  - name: 'collaboraoffice-dict-it'
-    state: 'present'
-  - name: 'collaboraofficebasis-it'
-    state: 'present'
+collabora__language_packages__role_var: '{{ __collabora__language_packages__role_var }}'
 collabora__logrotate: '{{ logrotate__rotate | d(14) }}'  # upstream default: 10
 collabora__service_enabled: true
 collabora__service_state: '{{ collabora__service_enabled | bool | ternary("started", "stopped") }}'

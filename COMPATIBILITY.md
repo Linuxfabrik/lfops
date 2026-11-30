@@ -27,7 +27,7 @@ Which Ansible role is proven to run on which OS?
 | clamav                                |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | cloud_init                            |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | cockpit                               |        |        |   x    |   x    |    x    |           |           |           | Fedora 35                                    |
-| collabora                             |        |        |   x    |   x    |    x    |           |           |           |                                              |
+| collabora                             |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | collect_rpmnew_rpmsave                |  (x)   |  (x)   |   x    |   x    |   (x)   |    (x)    |    (x)    |    (x)    | Fedora 40                                    |
 | core_dumps                            |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | coturn                                |        |        |   x    |   x    |   (x)   |           |           |           |                                              |
@@ -136,8 +136,8 @@ Which Ansible role is proven to run on which OS?
 | r                                     |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | redis                                 |   x    |   x    |   x    |   x    |         |    (x)    |    (x)    |    (x)    | RHEL 10: no Redis, use the `valkey` role     |
 | repo_baseos                           |        |        |   x    |   x    |    x    |           |           |           |                                              |
-| repo_collabora                        |        |        |   x    |  (x)   |   (x)   |           |           |           |                                              |
-| repo_collabora_code                   |        |        |   x    |   x    |    x    |           |           |           |                                              |
+| repo_collabora                        |  (x)   |  (x)   |   x    |  (x)   |   (x)   |    (x)    |    (x)    |    (x)    |                                              |
+| repo_collabora_code                   |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | repo_debian_base                      |  (x)   |  (x)   |   -    |   -    |         |    (x)    |    (x)    |    (x)    |                                              |
 | repo_docker                           |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | repo_elasticsearch                    |  (x)   |  (x)   |   x    |   x    |   (x)   |    (x)    |     x     |    (x)    |                                              |
