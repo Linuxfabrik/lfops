@@ -92,6 +92,7 @@ collabora__language_packages__role_var:
     state: 'present'
   - name: 'collaboraofficebasis-it'
     state: 'present'
+collabora__logrotate: '{{ logrotate__rotate | d(14) }}'  # upstream default: 10
 collabora__service_enabled: true
 collabora__service_state: '{{ collabora__service_enabled | bool | ternary("started", "stopped") }}'
 collabora__use_code: true

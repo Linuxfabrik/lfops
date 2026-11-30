@@ -197,6 +197,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:collabora**: coolwsd logs to `/var/log/coolwsd/coolwsd.log` and rotates it itself, instead of logrotate restarting the service every night and interrupting open documents.
 * **role:apache_httpd**: A vHost that requires `not env is_a_bot` also turns away further SEO tools, AI crawlers such as GPTBot and ClaudeBot, and search engines such as PetalBot and Sogou.
 * **role:shared**: The timestamps in `/var/log/linuxfabrik-lfops.log` follow ISO 8601 and RFC 3339 and include the UTC offset of the Ansible controller, for example `2024-05-23T11:15:26.604794+02:00`.
 * **playbook:mongodb**: The playbook manages one host at a time, and after a restart of `mongod.service` waits until the replica set is healthy again, so a configuration change no longer restarts all members of a replica set at once.

@@ -1,5 +1,6 @@
 # verify.yml runs after converge and again after the idempotence step. It asserts the observable
-# end state: coolwsd runs, converts a document, and its service account has no login shell.
+# end state: coolwsd runs, converts a document, rotates its own log file, and its service
+# account has no login shell.
 - name: 'Verify Collabora'
   hosts: 'systems_under_test'
   gather_facts: false
@@ -61,3 +62,80 @@
       ansible.builtin.assert:
         that:
           - '__molecule__pdf_result["stdout"] == "%PDF-"'
+
+    - name: 'stat /etc/logrotate.d/coolwsd'
+      ansible.builtin.stat:
+        path: '/etc/logrotate.d/coolwsd'
+      register: '__molecule__logrotate_result'
+
+    - name: 'Assert that logrotate does not rotate the coolwsd log'
+      ansible.builtin.assert:
+        that:
+          - 'not __molecule__logrotate_result["stat"]["exists"]'
+
+    # coolwsd archives its non-empty log file when it starts (rotateOnOpen) and then purges the
+    # archives down to collabora__logrotate (3 in group_vars). Five archives from the past show
+    # that it can rename and delete files in its log directory, and that it took the purge count
+    # the role rendered.
+    - name: 'Create five old archives in /var/log/coolwsd'
+      ansible.builtin.copy:
+        content: 'molecule'
+        dest: '/var/log/coolwsd/coolwsd.log.2026010{{ item }}000000000.gz'
+        owner: 'cool'
+        group: 'cool'
+        mode: 0o640
+      loop:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+      changed_when: false
+
+    # Poco::PurgeByCountStrategy deletes the archives with the oldest modification time
+    - name: 'touch --date=2026-01-0X /var/log/coolwsd/coolwsd.log.2026010X000000000.gz'
+      ansible.builtin.file:
+        path: '/var/log/coolwsd/coolwsd.log.2026010{{ item }}000000000.gz'
+        state: 'file'
+        modification_time: '2026010{{ item }}0000.00'
+      loop:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+      changed_when: false
+
+    - name: 'echo molecule >> /var/log/coolwsd/coolwsd.log'
+      ansible.builtin.shell:
+        cmd: 'echo molecule >> /var/log/coolwsd/coolwsd.log'
+        executable: '/bin/bash'
+      changed_when: false
+
+    - name: 'systemctl restart coolwsd.service'
+      ansible.builtin.service:
+        name: 'coolwsd.service'
+        state: 'restarted'
+      changed_when: false
+
+    # the archive names carry the time of rotation, so the newest one sorts last
+    - name: 'find /var/log/coolwsd -name "coolwsd.log.*"'
+      ansible.builtin.find:
+        paths: '/var/log/coolwsd'
+        patterns: 'coolwsd.log.*'
+      register: '__molecule__archives_result'
+      retries: 6
+      delay: 5
+      until:
+        - '__molecule__archives_result["matched"] == 3'
+        - >-
+          not (__molecule__archives_result["files"] | map(attribute="path") | sort | last)
+          is search("/coolwsd.log.2026010")
+
+    - name: 'Gather the service facts'
+      ansible.builtin.service_facts:  # yamllint disable-line rule:empty-values
+
+    - name: 'Assert that coolwsd.service is still running'
+      ansible.builtin.assert:
+        that:
+          - 'ansible_facts["services"]["coolwsd.service"]["state"] == "running"'

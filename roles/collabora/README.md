@@ -10,6 +10,7 @@ This role installs and configures either [Collabora Online Development Edition](
 
 * `/etc/coolwsd/coolwsd.xml` is deployed from one template per maintenance release, for Collabora CODE and Collabora Enterprise alike: the first three parts of the installed version pick it, so 26.04.6.1 and 26.04.6.2 share the `26.04.6` template. Collabora does not follow semantic versioning, and a build within a maintenance release may change defaults and behaviour. The template follows the newest build, so keep hosts on the newest build of their maintenance release.
 * The service account `cool`, which the `coolwsd` package creates with `/bin/bash`, gets `/sbin/nologin` as its shell, so no one logs in as `cool`, and Lynis does not report its application directory `/opt/cool` as a home directory with too open permissions (HOME-9304). To run a command as `cool`, use `sudo -u cool <command>` or `su --shell /bin/bash cool`.
+* coolwsd logs to `/var/log/coolwsd/coolwsd.log` and rotates the file itself, daily and on every start, keeping the newest `collabora__logrotate` archives. It needs a directory of its own for that, since it runs as `cool` and cannot rename files in `/var/log`. The role removes `/etc/logrotate.d/coolwsd`, since coolwsd never reopens its log file and logrotate could only rotate it by restarting the service, which interrupts the open editing sessions.
 
 
 ## Dependent Roles
@@ -32,7 +33,7 @@ These roles are not enabled by default; enable them via the playbook's skip vari
 
 `collabora:configure`
 
-* Deploys `/etc/coolwsd/coolwsd.xml` and `/etc/logrotate.d/coolwsd`.
+* Deploys `/etc/coolwsd/coolwsd.xml`, creates the log directory `/var/log/coolwsd` and removes `/etc/logrotate.d/coolwsd`.
 * Triggers: coolwsd.service restart.
 
 `collabora:spell_check`
@@ -216,9 +217,10 @@ These roles are not enabled by default; enable them via the playbook's skip vari
 
 `collabora__logrotate`
 
-* Log files are rotated `count` days before being removed or mailed to the address specified in a `logrotate` mail directive. If count is `0`, old versions are removed rather than rotated. If count is `-1`, old logs are not removed at all (use with caution, may waste performance and disk space).
+* Number of rotated log files coolwsd keeps. coolwsd rotates `/var/log/coolwsd/coolwsd.log` daily and on every start, so frequent restarts shorten the history. At least `1`.
 * Type: Number.
 * Default: `{{ logrotate__rotate | d(14) }}`
+* Deviates from the upstream default `10`: keeps the log history as long as that of the other LFOps roles.
 
 `collabora__service_enabled`
 
