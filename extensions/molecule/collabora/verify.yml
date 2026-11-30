@@ -1,6 +1,7 @@
 # verify.yml runs after converge and again after the idempotence step. It asserts the observable
-# end state: coolwsd runs, converts a document, rotates its own log file, and its service
-# account has no login shell.
+# end state: coolwsd runs, converts a document, rotates its own log file, its service account
+# has no login shell, and the metrics endpoint accepts the admin console login that the
+# collabora-stats check plugin reads from its password file.
 - name: 'Verify Collabora'
   hosts: 'systems_under_test'
   gather_facts: false
@@ -146,3 +147,41 @@
       ansible.builtin.assert:
         that:
           - 'ansible_facts["services"]["coolwsd.service"]["state"] == "running"'
+
+    - name: 'curl http://127.0.0.1:9980/cool/getMetrics # without a login'
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:9980/cool/getMetrics'
+        status_code:
+          - 401
+      register: '__molecule__metrics_anonymous_result'
+      # coolwsd was just restarted
+      retries: 12
+      delay: 5
+      until: '__molecule__metrics_anonymous_result["status"] == 401'
+
+    # Reads the password file as the Icinga2 user, as the collabora-stats check plugin does.
+    # runuser instead of become_user, which would leave Ansible's remote_tmp in the home.
+    - name: 'runuser --user <Icinga2 user> -- head --lines=1 <home of the Icinga2 user>/.collabora'
+      ansible.builtin.command:
+        argv:
+          - 'runuser'
+          - '--user'
+          - '{{ __molecule__icinga2_user }}'
+          - '--'
+          - 'head'
+          - '--lines=1'
+          - '{{ __molecule__icinga2_home }}/.collabora'
+      register: '__molecule__password_file_result'
+      changed_when: false
+      vars:
+        __molecule__icinga2_home: '{{ (ansible_facts["os_family"] == "RedHat") | ternary("/var/spool/icinga2", "/var/lib/nagios") }}'
+        __molecule__icinga2_user: '{{ (ansible_facts["os_family"] == "RedHat") | ternary("icinga", "nagios") }}'
+
+    - name: 'curl http://127.0.0.1:9980/cool/getMetrics # with the login from the password file'
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:9980/cool/getMetrics'
+        url_username: 'admin'
+        url_password: '{{ __molecule__password_file_result["stdout"] }}'
+        force_basic_auth: true
+        status_code:
+          - 200

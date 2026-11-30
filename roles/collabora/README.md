@@ -8,10 +8,11 @@ This role installs and configures either [Collabora Online Development Edition](
 
 ## How the Role Behaves
 
-* `/etc/coolwsd/coolwsd.xml` is deployed from one template per maintenance release, for Collabora CODE and Collabora Enterprise alike: the first three parts of the installed version pick it, so 26.04.6.1 and 26.04.6.2 share the `26.04.6` template. Collabora does not follow semantic versioning, and a build within a maintenance release may change defaults and behaviour. The template follows the newest build, so keep hosts on the newest build of their maintenance release.
+* `/etc/coolwsd/coolwsd.xml` is deployed from one template per maintenance release, for Collabora CODE and Collabora Enterprise alike: the first three parts of the installed version pick it, so 26.04.6.1 and 26.04.6.2 share the `26.04.6` template. Collabora does not follow semantic versioning, and a build within a maintenance release may change defaults and behaviour. The template follows the newest build, so keep hosts on the newest build of their maintenance release. The role keeps no backup copy of `coolwsd.xml` and removes the ones earlier runs left, since the file holds the DeepL key and the hash of the admin password.
 * The service account `cool`, which the `coolwsd` package creates with `/bin/bash` on the Red Hat family, gets `/sbin/nologin` as its shell (on Debian and Ubuntu, the package already sets `/usr/sbin/nologin`), so no one logs in as `cool`, and Lynis does not report its application directory `/opt/cool` as a home directory with too open permissions (HOME-9304). To run a command as `cool`, use `sudo -u cool <command>` or `su --shell /bin/bash cool`.
 * coolwsd logs to `/var/log/coolwsd/coolwsd.log` and rotates the file itself, daily and on every start, keeping the newest `collabora__logrotate` archives. It needs a directory of its own for that, since it runs as `cool` and cannot rename files in `/var/log`. The role removes `/etc/logrotate.d/coolwsd`, since coolwsd never reopens its log file and logrotate could only rotate it by restarting the service, which interrupts the open editing sessions.
 * On Debian and Ubuntu, Collabora recommends `apt full-upgrade` for the update to a new release series (for example 25.04 to 26.04), since plain `apt upgrade` holds back packages whose update has to remove others.
+* With `collabora__coolwsd_admin_console_login`, the role sets the login of the admin console and of the metrics endpoint `/cool/getMetrics`. `coolwsd.xml` holds the password only as a PBKDF2 hash (`admin_console.secure_password`, as `coolconfig set-admin-password` writes it). For the [collabora-stats](https://github.com/Linuxfabrik/monitoring-plugins/tree/main/check-plugins/collabora-stats) check plugin, the role also writes the password in plain text to `.collabora` in the home of the Icinga2 user (`/var/spool/icinga2/.collabora`, owner `icinga`, on the Red Hat family, `/var/lib/nagios/.collabora`, owner `nagios`, on Debian and Ubuntu, mode `0600`), but only where that home exists, so deploy the Icinga2 agent first. On Debian and Ubuntu, set the service variable `collabora_stats_password_file` to `/var/lib/nagios/.collabora`, and with another username than `admin` pass it to the plugin with `--username`. Without the variable, the admin console has no login and the file is removed.
 
 
 ## Dependent Roles
@@ -58,6 +59,30 @@ Manual steps:
 
 
 ## Optional Role Variables
+
+`collabora__coolwsd_admin_console_logging_metrics_fetch`
+
+* Whether coolwsd logs every authenticated access to the metrics endpoint. A monitoring check every minute writes a log line every minute.
+* Type: Bool.
+* Default: `false`
+* Deviates from the upstream default `true`: the collabora-stats check plugin fetches the metrics every minute, which would fill the log with one line per check.
+
+`collabora__coolwsd_admin_console_login`
+
+* The login of the admin console and of the metrics endpoint `/cool/getMetrics`, see "How the Role Behaves". Use `admin` as the username, the default of the collabora-stats check plugin.
+* Type: Dictionary.
+* Default: unset (the admin console has no login)
+* Subkeys:
+
+    * `password`:
+
+        * Mandatory. Password.
+        * Type: String.
+
+    * `username`:
+
+        * Mandatory. Username.
+        * Type: String.
 
 `collabora__coolwsd_allowed_languages__host_var` / `collabora__coolwsd_allowed_languages__group_var`
 
@@ -253,6 +278,10 @@ Manual steps:
 Example:
 ```yaml
 # optional
+collabora__coolwsd_admin_console_logging_metrics_fetch: false
+collabora__coolwsd_admin_console_login:
+  username: 'admin'
+  password: 'linuxfabrik'
 collabora__coolwsd_allowed_languages__group_var: []
 collabora__coolwsd_allowed_languages__host_var:
   - name: 'de_AT'

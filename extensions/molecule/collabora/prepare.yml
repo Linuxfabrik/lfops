@@ -1,0 +1,29 @@
+# Wait for the systems under test and gather their facts, exactly as every other scenario does.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../playbooks/vm-prepare.yml'
+
+
+# Stands in for the Icinga2 agent: the role writes the password file of the collabora-stats check
+# plugin into the home of the Icinga2 user, and only where that home exists.
+- name: 'Create the Icinga2 user'
+  hosts: 'systems_under_test'
+  become: true
+  tasks:
+
+    - name: 'useradd --system --create-home --home-dir /var/spool/icinga2 icinga'
+      ansible.builtin.user:
+        name: 'icinga'
+        system: true
+        create_home: true
+        home: '/var/spool/icinga2'
+        shell: '/sbin/nologin'
+      when: 'ansible_facts["os_family"] == "RedHat"'
+
+    - name: 'useradd --system --create-home --home-dir /var/lib/nagios nagios'
+      ansible.builtin.user:
+        name: 'nagios'
+        system: true
+        create_home: true
+        home: '/var/lib/nagios'
+        shell: '/usr/sbin/nologin'
+      when: 'ansible_facts["os_family"] == "Debian"'

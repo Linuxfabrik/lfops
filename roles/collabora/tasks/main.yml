@@ -21,6 +21,17 @@
       quiet: true
       fail_msg: 'collabora__logrotate must be 1 or higher, got "{{ collabora__logrotate }}".'
 
+  - name: 'Assert that collabora__coolwsd_admin_console_login has a username and a password'
+    ansible.builtin.assert:
+      that:
+        - 'collabora__coolwsd_admin_console_login["username"] | d("") | length > 0'
+        - 'collabora__coolwsd_admin_console_login["password"] | d("") | length > 0'
+      quiet: true
+      fail_msg: 'collabora__coolwsd_admin_console_login needs both subkeys, username and password.'
+    when:
+      - 'collabora__coolwsd_admin_console_login is defined'
+      - 'collabora__coolwsd_admin_console_login | length > 0'
+
   tags:
     - 'always'
 
@@ -98,7 +109,8 @@
 
   - name: 'deploy /etc/coolwsd/coolwsd.xml (v{{ collabora__installed_version }}{{ collabora__use_code | bool | ternary("-code", "") }})'
     ansible.builtin.template:
-      backup: true
+      # no backup: holds the hash of the admin password and the DeepL key
+      backup: false
       src: 'etc/coolwsd/{{ collabora__installed_version }}-coolwsd{{ collabora__use_code | bool | ternary("-code", "") }}.xml.j2'
       dest: '/etc/coolwsd/coolwsd.xml'
       owner: 'cool'
@@ -112,6 +124,68 @@
       tasks_from: 'remove-rpmnew-rpmsave.yml'
     vars:
       shared__remove_rpmnew_rpmsave_config_file: '/etc/coolwsd/coolwsd.xml'
+
+  # the copies `backup: true` left still contain the DeepL key
+  - name: 'find /etc/coolwsd -maxdepth 1 -name coolwsd.xml.*~'
+    ansible.builtin.find:
+      paths: '/etc/coolwsd'
+      patterns: 'coolwsd.xml.*~'
+    register: '__collabora__coolwsd_xml_backups_result'
+
+  - name: 'rm --force /etc/coolwsd/coolwsd.xml.*~'
+    ansible.builtin.file:
+      path: '{{ item["path"] }}'
+      state: 'absent'
+    loop: '{{ __collabora__coolwsd_xml_backups_result["files"] }}'
+    loop_control:
+      label: '{{ item["path"] }}'
+
+  # The collabora-stats check plugin reads the password from this file (`--password-file`),
+  # in the home of the Icinga2 user, as the other plugins read their credential files. Not a
+  # systemd credential: icinga2.service runs as root and the daemon drops to the Icinga2 user
+  # itself, so the plugins cannot read the credentials of the unit. Verified with icinga2
+  # 2.14.6 on Debian 13.
+  - name: 'stat {{ __collabora__icinga2_home }}'
+    ansible.builtin.stat:
+      path: '{{ __collabora__icinga2_home }}'
+    register: '__collabora__icinga2_home_result'
+
+  # a bare password, since the plugin takes the first line of the file as the password
+  - name: 'Deploy {{ __collabora__icinga2_password_file }}'
+    ansible.builtin.copy:
+      content: '{{ collabora__coolwsd_admin_console_login["password"] }}'
+      dest: '{{ __collabora__icinga2_password_file }}'
+      owner: '{{ __collabora__icinga2_user }}'
+      group: '{{ __collabora__icinga2_group }}'
+      mode: 0o600
+    no_log: true
+    when:
+      - 'collabora__coolwsd_admin_console_login is defined'
+      - 'collabora__coolwsd_admin_console_login | length > 0'
+      - '__collabora__icinga2_home_result["stat"]["isdir"] | d(false)'
+
+  - name: 'Warn that the password file for collabora-stats was not written'
+    ansible.builtin.debug:
+      msg: '{{ __collabora__password_file_end_of_play_message }}'
+    when:
+      - 'collabora__coolwsd_admin_console_login is defined'
+      - 'collabora__coolwsd_admin_console_login | length > 0'
+      - 'not (__collabora__icinga2_home_result["stat"]["isdir"] | d(false))'
+
+  - name: 'Collect the message for the end of the play'
+    ansible.builtin.set_fact:
+      __shared__end_of_play_messages: '{{ __shared__end_of_play_messages | d([]) + [__collabora__password_file_end_of_play_message] }}'
+    when:
+      - 'collabora__coolwsd_admin_console_login is defined'
+      - 'collabora__coolwsd_admin_console_login | length > 0'
+      - 'not (__collabora__icinga2_home_result["stat"]["isdir"] | d(false))'
+
+  - name: 'rm --force {{ __collabora__icinga2_password_file }}'
+    ansible.builtin.file:
+      path: '{{ __collabora__icinga2_password_file }}'
+      state: 'absent'
+    when:
+      - 'collabora__coolwsd_admin_console_login is not defined or collabora__coolwsd_admin_console_login | length == 0'
 
   # coolwsd rotates its log itself (`rotation` in coolwsd.xml). logrotate would have to restart
   # it, since coolwsd never reopens the file and SIGHUP terminates it, see
