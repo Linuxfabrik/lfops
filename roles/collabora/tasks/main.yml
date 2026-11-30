@@ -1,5 +1,19 @@
 - block:
 
+  # coolwsd aborts on a purge count below 1 (Poco::FileChannel::extractDigit())
+  - name: 'Check variable constraints'
+    ansible.builtin.assert:
+      that:
+        - 'collabora__logrotate | int >= 1'
+      quiet: true
+      fail_msg: 'collabora__logrotate must be 1 or higher, got "{{ collabora__logrotate }}".'
+
+  tags:
+    - 'always'
+
+
+- block:
+
   - name: 'install collabora and dependent packages'
     ansible.builtin.package:
       name:
@@ -34,17 +48,6 @@
       name: 'cool'
       shell: '/sbin/nologin'
 
-  - name: 'touch /var/log/coolwsd.log & chmod 0640 /var/log/coolwsd.log'
-    ansible.builtin.file:
-      path: '/var/log/coolwsd.log'
-      state: 'touch'
-      owner: 'cool'
-      group: 'cool'
-      mode: 0o640
-      # only create the file, do not bump its timestamps on every run
-      access_time: 'preserve'
-      modification_time: 'preserve'
-
   tags:
     - 'collabora'
 
@@ -66,6 +69,17 @@
       quiet: true
       fail_msg: 'Collabora {{ collabora__use_code | bool | ternary("CODE", "Enterprise") }} {{ collabora__installed_version }} is not supported by this role. Supported versions: {{ __collabora__supported_versions | join(", ") }}.'
 
+  # coolwsd runs as `cool` and archives its log by renaming it, which it cannot do in the
+  # root-owned /var/log. Poco::FileChannel swallows the error and keeps writing to the same
+  # file. Verified with Collabora Online CODE 26.04.6.2 on Rocky 8, 9 and 10.
+  - name: 'mkdir --parents /var/log/coolwsd && chown cool:cool /var/log/coolwsd && chmod 0750 /var/log/coolwsd'
+    ansible.builtin.file:
+      path: '/var/log/coolwsd'
+      state: 'directory'
+      owner: 'cool'
+      group: 'cool'
+      mode: 0o750
+
   - name: 'deploy /etc/coolwsd/coolwsd.xml (v{{ collabora__installed_version }}{{ collabora__use_code | bool | ternary("-code", "") }})'
     ansible.builtin.template:
       backup: true
@@ -83,14 +97,13 @@
     vars:
       shared__remove_rpmnew_rpmsave_config_file: '/etc/coolwsd/coolwsd.xml'
 
-  - name: 'Deploy /etc/logrotate.d/coolwsd'
-    ansible.builtin.template:
-      backup: true
-      src: 'etc/logrotate.d/coolwsd.j2'
-      dest: '/etc/logrotate.d/coolwsd'
-      owner: 'root'
-      group: 'root'
-      mode: 0o644
+  # coolwsd rotates its log itself (`rotation` in coolwsd.xml). logrotate would have to restart
+  # it, since coolwsd never reopens the file and SIGHUP terminates it, see
+  # https://sdk.collaboraonline.com/docs/installation/Maintenance.html#log-management
+  - name: 'rm --force /etc/logrotate.d/coolwsd'
+    ansible.builtin.file:
+      path: '/etc/logrotate.d/coolwsd'
+      state: 'absent'
 
   - name: 'chown -R --changes cool:cool /etc/coolwsd'
     ansible.builtin.command: 'chown -R --changes cool:cool /etc/coolwsd'

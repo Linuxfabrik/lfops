@@ -1,2 +1,4 @@
-# The playbook needs no variables: it installs Collabora CODE from the official repository with
-# the defaults of the role, which is what verify.yml checks.
+# The playbook installs Collabora CODE from the official repository with the defaults of the
+# role, which is what verify.yml checks. collabora__logrotate differs from the default, so a
+# rendered value that coolwsd rejects shows up.
+collabora__logrotate: 3
