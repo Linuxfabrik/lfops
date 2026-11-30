@@ -101,6 +101,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:collabora**: `collabora__coolwsd_admin_console_login` sets the login of the admin console and the metrics endpoint, and hands the password to the collabora-stats check plugin.
 * **role:collabora, role:repo_collabora, role:repo_collabora_code**: Install Collabora Online on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04.
 * **role:apache_httpd**: `Require not env is_a_bad_bot` keeps SEO tools, AI crawlers and data scrapers out of a vHost, but lets search engines in.
 * **role:rocketchat**: Add `meta/argument_specs.yml` declaring the user-facing variables, so role-entry validation catches type mismatches and invalid values before any task runs.
@@ -198,6 +199,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:collabora**: The role keeps no backup copies of `coolwsd.xml` and removes the existing ones, since the file holds the DeepL key and the hash of the admin password.
+* **role:collabora**: coolwsd no longer logs every access to the metrics endpoint, so a monitoring check every minute does not fill the log.
 * **role:collabora**: coolwsd logs to `/var/log/coolwsd/coolwsd.log` and rotates it itself, instead of logrotate restarting the service every night and interrupting open documents.
 * **role:apache_httpd**: A vHost that requires `not env is_a_bot` also turns away further SEO tools, AI crawlers such as GPTBot and ClaudeBot, and search engines such as PetalBot and Sogou.
 * **role:shared**: The timestamps in `/var/log/linuxfabrik-lfops.log` follow ISO 8601 and RFC 3339 and include the UTC offset of the Ansible controller, for example `2024-05-23T11:15:26.604794+02:00`.

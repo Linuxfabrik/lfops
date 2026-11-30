@@ -1,4 +1,8 @@
 __collabora__code_brand_package: 'CODE-brand'
+# the user Icinga2 runs the check plugins as, and its home
+__collabora__icinga2_group: 'icinga'
+__collabora__icinga2_home: '/var/spool/icinga2'
+__collabora__icinga2_user: 'icinga'
 __collabora__language_packages__role_var:
   # de
   - name: 'collaboraoffice-dict-de'

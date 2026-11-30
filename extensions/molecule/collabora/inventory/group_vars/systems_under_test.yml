@@ -1,4 +1,8 @@
 # The playbook installs Collabora CODE from the official repository with the defaults of the
 # role, which is what verify.yml checks. collabora__logrotate differs from the default, so a
-# rendered value that coolwsd rejects shows up.
+# rendered value that coolwsd rejects shows up. The admin console login is what the
+# collabora-stats check plugin uses.
+collabora__coolwsd_admin_console_login:
+  username: 'admin'
+  password: 'linuxfabrik'
 collabora__logrotate: 3

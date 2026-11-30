@@ -1,1 +1,7 @@
 # Molecule scenario marker
+#
+# prepare.yml creates the Icinga2 user, whose home receives the password file of the
+# collabora-stats check plugin.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'

@@ -1,5 +1,9 @@
 # The DEB packages carry lower-case names, which apt matches case-sensitively.
 __collabora__code_brand_package: 'code-brand'
+# the user Icinga2 runs the check plugins as, and its home
+__collabora__icinga2_group: 'nagios'
+__collabora__icinga2_home: '/var/lib/nagios'
+__collabora__icinga2_user: 'nagios'
 __collabora__language_packages__role_var:
   # de
   - name: 'collaboraoffice-dict-de'
