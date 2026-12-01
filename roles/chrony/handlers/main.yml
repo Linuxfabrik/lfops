@@ -12,3 +12,4 @@
     - 'not (lfops__skip_restart_handlers | d(false) | bool)'
     - '__chrony__service_state_result is not defined or __chrony__service_state_result is not changed'
     - 'chrony__service_state != "stopped"'
+    - 'not (ansible_check_mode and __chrony__package_result is defined and __chrony__package_result is changed)'

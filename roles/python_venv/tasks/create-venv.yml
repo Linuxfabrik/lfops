@@ -59,12 +59,15 @@
     creates: '/opt/python-venv/{{ venv["name"] }}/bin/activate'
   ignore_errors: "{{ ansible_check_mode }}" # ignore errors if `--check` is specified
 
+# under `--check` the venv above is not created, so on a host without it the tasks up to the end of
+# this file have nothing to work on
 - name: 'Make sure the venv is root-owned and not writeable by others to prevent privilege escalation'
   ansible.builtin.file:
     path: '/opt/python-venv/{{ venv["name"] }}'
     owner: 'root'
     group: 'root'
     mode: 0o755 # executable for all users and groups, as they might need to execute the installed python packages
+  when: 'not (ansible_check_mode and not __python_venv__pyvenv_cfg_stat_result["stat"]["exists"])'
 
 - name: 'pip install -U pip wheel setuptools' # noqa package-latest latest pip is required for installing some modules
   ansible.builtin.pip:
@@ -77,6 +80,7 @@
     extra_args: '{{ ("--cert " ~ python_venv__pip_cert) if python_venv__pip_cert is defined and python_venv__pip_cert | length }}'
   retries: 3 # ride out a brief outage of the package repository
   delay: 10
+  when: 'not (ansible_check_mode and not __python_venv__pyvenv_cfg_stat_result["stat"]["exists"])'
 
 # A constraints file pins transitive dependencies (e.g. to force a modern version that drops a
 # deprecated, compiler-requiring sub-dependency) without having to list them as direct packages.
@@ -90,6 +94,7 @@
     mode: 0o644
   when:
     - 'venv["pip_constraints"] | d([]) | length > 0'
+    - 'not (ansible_check_mode and not __python_venv__pyvenv_cfg_stat_result["stat"]["exists"])'
 
 - name: 'Install packages using pip'
   ansible.builtin.pip:
@@ -102,6 +107,7 @@
       }}'
   retries: 3 # ride out a brief outage of the package repository
   delay: 10
+  when: 'not (ansible_check_mode and not __python_venv__pyvenv_cfg_stat_result["stat"]["exists"])'
 
 - name: 'Link choosen binaries to /usr/local/bin'
   ansible.builtin.file:
@@ -109,6 +115,7 @@
     path: '/usr/local/bin/{{ item }}'
     state: 'link'
   loop: '{{ venv["exposed_binaries"] | d([]) }}'
+  when: 'not (ansible_check_mode and not __python_venv__pyvenv_cfg_stat_result["stat"]["exists"])'
 
 # - ansible.builtin.name: 'systemctl {{ duplicity__timer_enabled | bool | ternary("enable", "disable") }} python-venv-update@.timer --now'
 #   systemd:

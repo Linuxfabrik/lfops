@@ -6,6 +6,7 @@
         - 'postfix'
         - 'cyrus-sasl-plain'
       state: 'present'
+    register: '__postfix__package_result'
     retries: 3 # ride out a brief outage of the package repository
     delay: 10
 

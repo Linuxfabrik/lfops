@@ -13,6 +13,8 @@
   ansible.builtin.include_tasks: 'update-db.yml'
   listen: 'aide: update database'
   when:
+    # first, so that the state of the last check is not read when tasks/main.yml skipped it
+    - 'not (__aide__missing_under_check_mode | d(false) | bool)'
     - '__aide__update_db_allowed | bool'
 
 - name: 'aide: report that the database was left alone'
@@ -20,6 +22,8 @@
     msg: '{{ __aide__update_db_left_alone_message }}'
   listen: 'aide: update database'
   when:
+    # first, so that the state of the last check is not read when tasks/main.yml skipped it
+    - 'not (__aide__missing_under_check_mode | d(false) | bool)'
     - '__aide__update_db_refused | bool'
 
 - name: 'aide: collect the message for the end of the play'
@@ -27,4 +31,6 @@
     __shared__end_of_play_messages: '{{ __shared__end_of_play_messages | d([]) + [__aide__update_db_left_alone_message] }}'
   listen: 'aide: update database'
   when:
+    # first, so that the state of the last check is not read when tasks/main.yml skipped it
+    - 'not (__aide__missing_under_check_mode | d(false) | bool)'
     - '__aide__update_db_refused | bool'

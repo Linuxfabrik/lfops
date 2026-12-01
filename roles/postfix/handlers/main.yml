@@ -28,6 +28,7 @@
     - 'not (lfops__skip_restart_handlers | d(false) | bool)'
     - '__postfix__service_state_result is not defined or __postfix__service_state_result is not changed'
     - 'postfix__service_state != "stopped"'
+    - 'not (ansible_check_mode and __postfix__package_result is defined and __postfix__package_result is changed)'
 
 # skip reload if the service was just started (redundant) or if the user wants it stopped.
 # __postfix__service_state_result is registered on a dedicated state-only task (not the enabled
@@ -41,3 +42,4 @@
   when:
     - '__postfix__service_state_result is not defined or __postfix__service_state_result is not changed'
     - 'postfix__service_state != "stopped"'
+    - 'not (ansible_check_mode and __postfix__package_result is defined and __postfix__package_result is changed)'

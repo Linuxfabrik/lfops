@@ -50,6 +50,7 @@
     ansible.builtin.package:
       name: 'nftables'
       state: 'present'
+    register: '__firewall__nftables_package_result'
     retries: 3 # ride out a brief outage of the package repository
     delay: 10
 
@@ -299,6 +300,8 @@
       state: '{{ __firewall__nftables_ruleset_result is changed | bool | ternary("restarted", "started") }}'
       enabled: true
       masked: false
+    # under `--check` nothing is installed, so on a host without nftables there is no unit yet
+    when: 'not (ansible_check_mode and __firewall__nftables_package_result is defined and __firewall__nftables_package_result is changed)'
 
   when: 'firewall__firewall == "nftables"'
   tags:

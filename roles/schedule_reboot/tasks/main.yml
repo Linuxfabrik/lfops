@@ -12,6 +12,7 @@
       owner: 'root'
       group: 'root'
       mode: 0o755
+    register: '__schedule_reboot__libexec_result'
 
   # encrypted with systemd 251 and newer, see the systemd_credential module. do-reboot decrypts
   # it on every run, so a changed one needs no restart.
@@ -57,12 +58,14 @@
       paths: '/usr/local/libexec'
       patterns: 'do-reboot.*~'
     register: '__schedule_reboot__do_reboot_backups_result'
+    # under `--check` the directory is not created, so on a host without it there is nothing to find
+    when: 'not (ansible_check_mode and __schedule_reboot__libexec_result is changed)'
 
   - name: 'rm -f /usr/local/libexec/do-reboot.*~'
     ansible.builtin.file:
       path: '{{ item["path"] }}'
       state: 'absent'
-    loop: '{{ __schedule_reboot__do_reboot_backups_result["files"] }}'
+    loop: '{{ __schedule_reboot__do_reboot_backups_result["files"] | d([]) }}'
     loop_control:
       label: '{{ item["path"] }}'
 
@@ -148,6 +151,8 @@
       name: 'schedule-reboot.timer'
       state: '{{ schedule_reboot__enabled | bool | ternary("started", "stopped") }}'
       enabled: '{{ schedule_reboot__enabled }}'
+    # under `--check` the unit file is not deployed, so on a fresh host there is no timer yet
+    when: 'not (ansible_check_mode and __schedule_reboot__timer_result is defined and __schedule_reboot__timer_result is changed)'
 
   tags:
     - 'schedule_reboot'

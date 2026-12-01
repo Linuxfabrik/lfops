@@ -10,12 +10,15 @@
       owner: 'root'
       group: 'root'
       mode: 0o644
+    register: '__repo_linuxfabrik__key_result'
 
   - name: 'rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-linuxfabrik'
     ansible.builtin.rpm_key:
       key: '/etc/pki/rpm-gpg/RPM-GPG-KEY-linuxfabrik'
       fingerprint: '1017 377F DD93 5D36 9CCD 0C59 F279 88EC 39D1 7A78'
       state: 'present'
+    # under `--check` the key file is not deployed, so on a fresh host there is nothing to import
+    when: 'not (ansible_check_mode and __repo_linuxfabrik__key_result is changed)'
 
   - name: 'Deploy /etc/yum.repos.d/linuxfabrik.repo (mirror: {{ repo_linuxfabrik__mirror_url }})'
     ansible.builtin.template:

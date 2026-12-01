@@ -28,6 +28,7 @@
     ansible.builtin.package:
       name: 'chrony'
       state: 'present'
+    register: '__chrony__package_result'
     retries: 3 # ride out a brief outage of the package repository
     delay: 10
 
@@ -75,6 +76,8 @@
       state: '{{ chrony__service_state }}'
     register: '__chrony__service_state_result'
 
+  # under `--check` nothing is installed, so on a host without chrony there is no unit yet
+  when: 'not (ansible_check_mode and __chrony__package_result is defined and __chrony__package_result is changed)'
   tags:
     - 'chrony'
     - 'chrony:state'
