@@ -301,6 +301,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 * A run with `--check` no longer aborts on a host on which a role of `setup_basic` runs for the first time, because a package, a unit or a directory the run would create does not exist yet (aide, at, chrony, firewall with nftables, kernel_settings, lynis, postfix, python_venv, repo_linuxfabrik, rsyslog, schedule_reboot, systemd_journald, system_update).
+* **role:systemd_journald**: `/var/log/journal` gets the mode, group and ACLs of the tmpfiles.d rules of systemd as soon as the role creates it, instead of at the next boot, so AIDE no longer reports the directory after that boot.
 * **playbook:setup_rocketchat**: The playbook no longer aborts with "MongoDB users are defined in the inventory but mongodb__conf_security_authorization is disabled" when MongoDB runs without authentication and `rocketchat__mongodb_login` is not set.
 * **role:podman_containers**: Rootful containers, networks and volumes (without `user`) no longer fail with `'dict object' has no attribute` when their Quadlets are deployed or removed.
 * **role:podman_containers**: Runs with rootless containers no longer warn that the user's `~/.ansible/tmp` was created with a mode of 0700.
