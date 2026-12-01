@@ -2,6 +2,15 @@
 # without it. nftables exists on every distribution under test and starts with the ruleset the
 # distribution ships.
 firewall__firewall: 'nftables'
+# The role requires a ruleset. This one only drops an unused port, so SSH keeps working.
+firewall__nftables_ruleset: |-
+  flush ruleset
+  table inet lfops_molecule {
+      chain input {
+          type filter hook input priority filter; policy accept;
+          tcp dport 65000 counter drop
+      }
+  }
 
 mailto_root__from: 'root@localhost'
 mailto_root__to:

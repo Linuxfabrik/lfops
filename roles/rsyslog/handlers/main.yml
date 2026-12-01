@@ -12,3 +12,4 @@
     - 'not (lfops__skip_restart_handlers | d(false) | bool)'
     - '__rsyslog__service_state_result is not defined or __rsyslog__service_state_result is not changed'
     - 'rsyslog__service_state != "stopped"'
+    - 'not (ansible_check_mode and __rsyslog__package_result is defined and __rsyslog__package_result is changed)'

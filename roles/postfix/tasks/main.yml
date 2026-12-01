@@ -144,6 +144,8 @@
       name: 'postfix.service'
       enabled: '{{ postfix__service_enabled }}'
 
+  # under `--check` nothing is installed, so on a fresh host there is no postfix.service yet
+  when: 'not (ansible_check_mode and __postfix__package_result is defined and __postfix__package_result is changed)'
   tags:
     - 'postfix'
     - 'postfix:state'

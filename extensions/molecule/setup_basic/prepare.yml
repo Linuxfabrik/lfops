@@ -51,3 +51,21 @@
         fail_msg: '{{ __molecule__nm_dns_mode_result["stdout"] }}'
       when:
         - 'ansible_facts["services"]["NetworkManager.service"]["state"] | d("") == "running"'
+
+
+# Under `--check`, no repository a role sets up in the same run exists, so the `check` step could
+# not find the packages from it (EPEL's lynis, for example). Set them up beforehand, as they are
+# on the hosts setup_basic runs against again.
+- name: 'Deploy the package repositories'
+  hosts: 'systems_under_test'
+  become: true
+  roles:
+    # as in playbooks/setup_basic.yml: EPEL needs CRB
+    - role: 'linuxfabrik.lfops.repo_baseos'
+      repo_baseos__crb_repo_enabled__dependent_var: '{{
+          repo_epel__repo_baseos__crb_repo_enabled__dependent_var
+        }}'
+      when: 'ansible_facts["os_family"] == "RedHat"'
+    - role: 'linuxfabrik.lfops.repo_epel'
+      when: 'ansible_facts["os_family"] == "RedHat"'
+    - role: 'linuxfabrik.lfops.repo_linuxfabrik'

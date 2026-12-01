@@ -87,9 +87,17 @@
     ansible.builtin.package_facts:  # yamllint disable-line rule:empty-values
     check_mode: false
 
+  # under `--check` nothing is installed, so on a host without aide neither its version nor
+  # anything that depends on it (aide.conf, the check state, the database) is known. the rest of
+  # the role is skipped then.
+  - name: 'Find out whether aide is missing under --check'
+    ansible.builtin.set_fact:
+      __aide__missing_under_check_mode: '{{ ansible_check_mode and "aide" not in ansible_facts["packages"] }}'
+
   - name: 'Set installed version fact'
     ansible.builtin.set_fact:
       __aide__installed_version: '{{ ansible_facts["packages"]["aide"][0]["version"] | regex_search("^\d+\.\d+") }}'
+    when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
 
   - name: 'Assert that this role supports the installed version'
     ansible.builtin.assert:
@@ -97,6 +105,7 @@
         - '__aide__installed_version in __aide__supported_versions'
       quiet: true
       fail_msg: 'aide {{ __aide__installed_version }} is not supported by this role. Supported versions: {{ __aide__supported_versions | join(", ") }}.'
+    when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
 
   tags:
     - 'aide'
@@ -110,6 +119,7 @@
   - name: 'Read the state of the last AIDE check'
     ansible.builtin.import_tasks: 'check-state.yml'
 
+  when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
   tags:
     - 'aide'
     - 'aide:configure'
@@ -158,6 +168,7 @@
       - '/etc/aide.conf'
       - '/etc/logrotate.d/aide'
 
+  when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
   tags:
     - 'aide'
     - 'aide:configure'
@@ -229,6 +240,7 @@
     when:
       - '__aide__service_unit_result is changed or __aide__timer_unit_result is changed or __aide__legacy_units_result is changed'
 
+  when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
   tags:
     - 'aide'
 
@@ -256,6 +268,7 @@
       name: 'aidecheck.timer'
       state: '{{ aide__timer_state }}'
 
+  when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
   tags:
     - 'aide'
     - 'aide:state'
@@ -271,6 +284,7 @@
   - name: 'Flush handlers'
     ansible.builtin.meta: 'flush_handlers'
 
+  when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
   tags:
     - 'aide'
     - 'aide:configure'
@@ -310,6 +324,7 @@
     when:
       - '__aide__init_result is changed'
 
+  when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
   tags:
     - 'aide'
 

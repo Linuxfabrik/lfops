@@ -5,9 +5,11 @@
       path: '/var/log/journal'
       state: 'directory'
 
+  # under `--check` the mkdir above creates nothing. a directory that does not exist yet cannot be
+  # a mount point, so the journal will live on the filesystem of /var/log then.
   - name: 'Get size of /var/log/journal filesystem'
     ansible.builtin.shell:
-      cmd: 'df --output=size --block-size=M /var/log/journal'
+      cmd: 'df --output=size --block-size=M "$(test -d /var/log/journal && echo /var/log/journal || echo /var/log)"'
       executable: '/bin/bash'
     register: '__systemd_journald__var_log_journal_df_result'
     check_mode: false # run task even if `--check` is specified

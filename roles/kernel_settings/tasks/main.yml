@@ -87,12 +87,22 @@
       kernel_settings_transparent_hugepages_defrag: '{{ kernel_settings__transparent_hugepages_defrag__combined_var }}' # noqa var-naming[pattern]
     when: 'kernel_settings__transparent_hugepages_defrag__combined_var | string | length > 0'
 
+  - name: 'stat /etc/tuned'
+    ansible.builtin.stat:
+      path: '/etc/tuned'
+    register: '__kernel_settings__tuned_dir_result'
+
+  # Under `--check` the role installs no TuneD, and on a host without it, it aborts with "list
+  # object has no element 0" while looking for the profile directory below /etc/tuned, and would
+  # not find tuned.service afterwards. Verified with fedora.linux_system_roles 2.7.0
+  # (roles/kernel_settings/tasks/main.yml).
   - name: 'Use fedora.linux_system_roles.kernel_settings role to configure the kernel settings'
     ansible.builtin.include_role:
       name: 'fedora.linux_system_roles.kernel_settings'
     vars:
       kernel_settings_sysctl: '{{ kernel_settings__sysctl__combined_var }}' # noqa var-naming[pattern]
       kernel_settings_sysfs: '{{ kernel_settings__sysfs__combined_var }}' # noqa var-naming[pattern]
+    when: 'not (ansible_check_mode and not __kernel_settings__tuned_dir_result["stat"]["exists"])'
 
   tags:
     - 'kernel_settings'

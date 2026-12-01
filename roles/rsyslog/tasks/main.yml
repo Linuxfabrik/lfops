@@ -4,6 +4,7 @@
     ansible.builtin.package:
       name: 'rsyslog'
       state: 'present'
+    register: '__rsyslog__package_result'
     retries: 3 # ride out a brief outage of the package repository
     delay: 10
 
@@ -60,6 +61,8 @@
       state: '{{ rsyslog__service_state }}'
     register: '__rsyslog__service_state_result'
 
+  # under `--check` nothing is installed, so on a host without rsyslog there is no unit yet
+  when: 'not (ansible_check_mode and __rsyslog__package_result is defined and __rsyslog__package_result is changed)'
   tags:
     - 'rsyslog'
     - 'rsyslog:state'

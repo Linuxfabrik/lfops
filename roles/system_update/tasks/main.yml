@@ -190,6 +190,8 @@
       name: 'notify-and-schedule.timer'
       state: '{{ __system_update__notify_enabled | bool | ternary("started", "stopped") }}'
       enabled: '{{ __system_update__notify_enabled | bool }}'
+    # under `--check` the unit files are not deployed, so on a fresh host there is no timer yet
+    when: 'not (ansible_check_mode and __system_update__notify_timer_result is defined and __system_update__notify_timer_result is changed)'
     vars:
       __system_update__notify_enabled: '{{ system_update__update_enabled | bool and system_update__notify_and_schedule_enabled | bool }}'
 
@@ -198,6 +200,8 @@
       name: 'update-and-reboot.timer'
       state: '{{ system_update__update_enabled | bool | ternary("started", "stopped") }}'
       enabled: '{{ system_update__update_enabled }}'
+    # under `--check` the unit files are not deployed, so on a fresh host there is no timer yet
+    when: 'not (ansible_check_mode and __system_update__update_timer_result is defined and __system_update__update_timer_result is changed)'
 
   tags:
     - 'system_update'
@@ -211,6 +215,8 @@
       name: 'security-update.timer'
       state: '{{ system_update__security_enabled | bool | ternary("started", "stopped") }}'
       enabled: '{{ system_update__security_enabled }}'
+    # under `--check` the unit files are not deployed, so on a fresh host there is no timer yet
+    when: 'not (ansible_check_mode and __system_update__security_timer_result is defined and __system_update__security_timer_result is changed)'
 
   when:
     - 'ansible_facts["distribution"] == "Rocky"'

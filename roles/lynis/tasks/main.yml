@@ -117,6 +117,8 @@
       name: 'lynis.timer'
       state: '{{ lynis__timer_state }}'
 
+  # under `--check` the unit files are not deployed, so on a fresh host there is no timer yet
+  when: 'not (ansible_check_mode and __lynis__timer_result is defined and __lynis__timer_result is changed)'
   tags:
     - 'lynis'
     - 'lynis:state'
