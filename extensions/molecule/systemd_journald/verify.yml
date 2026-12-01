@@ -1,0 +1,53 @@
+- name: 'Verify the systemd_journald role'
+  hosts: 'systems_under_test'
+  gather_facts: true # discovered_interpreter_python for the reader below
+  become: true
+  vars:
+    # Python instead of getfacl, which Rocky 10, Debian and Ubuntu do not install by default. The
+    # ACLs are compared as the raw extended attributes they are stored in.
+    __molecule__read_journal_state: |
+      import grp, os, pwd, stat
+      for root, dirs, files in os.walk('/var/log/journal'):
+          for path in sorted([root] + [os.path.join(root, name) for name in files]):
+              st = os.lstat(path)
+              acls = []
+              for attr in ('system.posix_acl_access', 'system.posix_acl_default'):
+                  try:
+                      acls.append(attr + '=' + os.getxattr(path, attr).hex())
+                  except OSError:
+                      pass
+              print(stat.filemode(st.st_mode), pwd.getpwuid(st.st_uid).pw_name,
+                    grp.getgrgid(st.st_gid).gr_name, path, *acls)
+  tasks:
+
+    # The tmpfiles.d rules of systemd set mode, group and ACLs of /var/log/journal and the journal
+    # files at every boot. If running them changes nothing, the directory the role created is
+    # already in the state the next boot would put it in, so AIDE has nothing to report then.
+    - name: 'Read mode, group and ACLs below /var/log/journal'
+      ansible.builtin.command:
+        argv:
+          - '{{ ansible_python_interpreter | d(ansible_facts["discovered_interpreter_python"]) }}'
+          - '-c'
+          - '{{ __molecule__read_journal_state }}'
+      register: '__molecule__journal_before_result'
+      changed_when: false
+
+    - name: 'systemd-tmpfiles --create --prefix /var/log/journal'
+      ansible.builtin.command: 'systemd-tmpfiles --create --prefix /var/log/journal'
+      changed_when: false
+
+    - name: 'Read mode, group and ACLs below /var/log/journal again'
+      ansible.builtin.command:
+        argv:
+          - '{{ ansible_python_interpreter | d(ansible_facts["discovered_interpreter_python"]) }}'
+          - '-c'
+          - '{{ __molecule__read_journal_state }}'
+      register: '__molecule__journal_after_result'
+      changed_when: false
+
+    - name: 'Assert that the tmpfiles.d rules of systemd changed nothing'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__journal_before_result["stdout"] == __molecule__journal_after_result["stdout"]'
+          - '__molecule__journal_after_result["stdout"] is search("^drwxr-sr-x root systemd-journal /var/log/journal( |$)", multiline=true)'
+        fail_msg: '{{ __molecule__journal_before_result["stdout_lines"] | difference(__molecule__journal_after_result["stdout_lines"]) }}'

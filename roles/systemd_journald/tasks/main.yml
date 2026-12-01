@@ -4,6 +4,16 @@
     ansible.builtin.file:
       path: '/var/log/journal'
       state: 'directory'
+    register: '__systemd_journald__var_log_journal_result'
+
+  # mkdir creates the directory as root:root 0755, while the tmpfiles.d rules of systemd give it
+  # mode 2755, group systemd-journal and ACLs for the groups adm and wheel. They only apply at the
+  # next boot, so that AIDE, with its database built in between, reports the change. Apply them
+  # right away; with the setgid bit, the files journald creates below inherit the group.
+  - name: 'systemd-tmpfiles --create --prefix /var/log/journal' # noqa no-handler (the df below and the journald restart need the final directory)
+    ansible.builtin.command: 'systemd-tmpfiles --create --prefix /var/log/journal'
+    changed_when: true # only runs right after the directory was created
+    when: '__systemd_journald__var_log_journal_result is changed'
 
   # under `--check` the mkdir above creates nothing. a directory that does not exist yet cannot be
   # a mount point, so the journal will live on the filesystem of /var/log then.
