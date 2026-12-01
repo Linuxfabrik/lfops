@@ -58,6 +58,65 @@
       - 'history.sh'
       - 'prompt.sh'
 
+  # Debian and Ubuntu only source /etc/profile.d in login shells. A non-login shell
+  # (`sudo -s`, `su`) would truncate the history file to the bash default of 500 lines.
+  # Verified with bash 5.2 on Debian 12 and 13. lineinfile and blockinfile instead of a
+  # template here and below, since the rest of these files stays as shipped or as the user
+  # left it.
+  - name: 'Load /etc/profile.d/history.sh in /etc/bash.bashrc'
+    ansible.builtin.blockinfile:
+      path: '/etc/bash.bashrc'
+      backup: true
+      block: '. /etc/profile.d/history.sh'
+      marker: '# {mark} ANSIBLE MANAGED BLOCK - linuxfabrik.lfops.tools'
+    when:
+      - 'ansible_facts["os_family"] == "Debian"'
+
+  # On Debian and Ubuntu, ~/.bashrc runs after /etc/profile.d and sets its own history
+  # limits and prompt: the one of root on Ubuntu, and the one every other user gets from
+  # /etc/skel. Covers root and the users from UID 1000 on (UID_MIN in /etc/login.defs),
+  # without nobody (65534).
+  - name: 'getent passwd'
+    ansible.builtin.getent:
+      database: 'passwd'
+    when:
+      - 'ansible_facts["os_family"] == "Debian"'
+
+  - name: 'stat ~/.bashrc'
+    ansible.builtin.stat:
+      path: '{{ item["value"][4] }}/.bashrc'
+    loop: '{{ ansible_facts["getent_passwd"] | d({}) | dict2items }}'
+    loop_control:
+      label: '{{ item["key"] }}'
+    register: '__tools__bashrc_stat_result'
+    when:
+      - 'ansible_facts["os_family"] == "Debian"'
+      - 'item["value"][1] | int == 0
+          or (item["value"][1] | int >= 1000 and item["value"][1] | int < 65534)'
+
+  # Assigning HISTFILESIZE truncates the history file at once, so a later assignment in
+  # ~/.bashrc cannot repair it; the lines have to go (verified with bash 5.2 on Ubuntu
+  # 24.04). No backup, which would leave copies in
+  # the home directories of the users.
+  - name: 'Remove HISTFILESIZE and HISTSIZE from /etc/skel/.bashrc and ~/.bashrc'
+    ansible.builtin.lineinfile:
+      path: '{{ item[0] }}'
+      regexp: '^{{ item[1] }}='
+      state: 'absent'
+    loop: '{{ __tools__bashrc_files | product(["HISTFILESIZE", "HISTSIZE"]) | list }}'
+    when:
+      - 'ansible_facts["os_family"] == "Debian"'
+
+  - name: 'Load /etc/profile.d/prompt.sh at the end of /etc/skel/.bashrc and ~/.bashrc'
+    ansible.builtin.blockinfile:
+      path: '{{ item }}'
+      block: '. /etc/profile.d/prompt.sh'
+      marker: '# {mark} ANSIBLE MANAGED BLOCK - linuxfabrik.lfops.tools'
+      insertafter: 'EOF'
+    loop: '{{ __tools__bashrc_files }}'
+    when:
+      - 'ansible_facts["os_family"] == "Debian"'
+
   - name: 'Deploy /usr/local/sbin/schedule-icinga-downtime'
     ansible.builtin.template:
       backup: true

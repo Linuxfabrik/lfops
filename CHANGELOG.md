@@ -199,6 +199,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:tools**: The Bash history is unlimited, skips duplicates and commands starting with a space, and is no longer cut to 500 or 2000 lines on Debian and Ubuntu.
+* **role:tools**: The Bash prompt shows the exit code of a failed command, the distribution as `rocky9` or `rhel9` and the last three directories, or `/v/w/html` with `tools__prompt_short_pwd`.
 * **role:collabora**: The role keeps no backup copies of `coolwsd.xml` and removes the existing ones, since the file holds the DeepL key and the hash of the admin password.
 * **role:collabora**: coolwsd no longer logs every access to the metrics endpoint, so a monitoring check every minute does not fill the log.
 * **role:collabora**: coolwsd logs to `/var/log/coolwsd/coolwsd.log` and rotates it itself, instead of logrotate restarting the service every night and interrupting open documents.
@@ -300,6 +302,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:tools**: On Debian and Ubuntu, the LFOps Bash prompt also shows for root and all other users, whose `~/.bashrc` replaced it; the role now edits these files.
 * A run with `--check` no longer aborts on a host on which a role of `setup_basic` runs for the first time, because a package, a unit or a directory the run would create does not exist yet (aide, at, chrony, firewall with nftables, kernel_settings, lynis, postfix, python_venv, repo_linuxfabrik, rsyslog, schedule_reboot, systemd_journald, system_update).
 * **role:systemd_journald**: `/var/log/journal` gets the mode, group and ACLs of the tmpfiles.d rules of systemd as soon as the role creates it, instead of at the next boot, so AIDE no longer reports the directory after that boot.
 * **playbook:setup_rocketchat**: The playbook no longer aborts with "MongoDB users are defined in the inventory but mongodb__conf_security_authorization is disabled" when MongoDB runs without authentication and `rocketchat__mongodb_login` is not set.

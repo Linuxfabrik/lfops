@@ -24,12 +24,17 @@ This role sets some new Bash alias for:
 Bash:
 
 * export EDITOR
-* HISTSIZE=100000
-* HISTTIMEFORMAT="%Y-%m-%d %T $USER $SUDO_USER "
-* Colorizes the Bash prompt and sets it to something like `[17:30:19 user@server Rocky8 ~]$ `
+* Keeps an unlimited history with timestamps (`HISTSIZE=-1`, `HISTFILESIZE=-1`, `HISTTIMEFORMAT="%Y-%m-%d %T "`), without duplicates and commands that start with a space (`HISTCONTROL=ignoreboth`), and appends to the history file, so parallel sessions do not overwrite each other's commands (`shopt -s histappend`).
+* Colorizes the Bash prompt and sets it to something like `[17:30:19 user@server rocky9 .../www/html/wp-content]$ `. The distribution is the `ID` and the major `VERSION_ID` from `/etc/os-release`. After a failed command, the prompt shows its exit code on a red background in front of the `$`: `[17:30:19 user@server rocky9 ~]1$ `.
 
 
 *Available since LFOps `2.0.0`.*
+
+
+## How the Role Behaves
+
+* On Debian and Ubuntu, `/etc/bash.bashrc` also loads the history settings, since these distributions only source `/etc/profile.d` in login shells, and a non-login shell such as `sudo -s` would shorten the history file to 500 lines.
+* On Debian and Ubuntu, `~/.bashrc` sets its own history limits and prompt. The role removes `HISTSIZE` and `HISTFILESIZE` and appends a block that loads `/etc/profile.d/prompt.sh` in `/etc/skel/.bashrc` and in the existing `~/.bashrc` of root and of all users from UID 1000 on; the rest of these files stays as it is. A size limit set there on purpose is removed as well.
 
 
 ## Dependent Roles
@@ -79,6 +84,12 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 * Type: String.
 * Default: green, if the host is in an Ansible group whose name contains `test` (e.g. `test` or `env_test`); yellow, if a group name contains `stage`; red otherwise, assuming a productive machine.
 
+`tools__prompt_short_pwd`
+
+* Set to `true` to shorten every directory in the prompt but the last to its first character, like fish does: `/var/www/html` becomes `/v/w/html`. Otherwise the prompt shows the last three directories (`PROMPT_DIRTRIM=3`).
+* Type: Bool.
+* Default: `false`
+
 `tools__prompt_use_fqdn`
 
 * Set to `true` to show the FQDN in the prompt.
@@ -95,7 +106,8 @@ tools__icinga2_api_user_login:
   username: 'downtime-user'
   password: 'linuxfabrik'
 tools__icinga2_hostname: 'myhost.example.com'
-tools__prompt_ps1: '[\[\033[0;34m\]\$(date +%H:%M:%S) \u@\h \w$NO_COLOR]\$ '
+tools__prompt_ps1: '[\[\033[0;34m\]\t \u@\h \w$NO_COLOR]\$ '
+tools__prompt_short_pwd: true
 tools__prompt_use_fqdn: true
 ```
 

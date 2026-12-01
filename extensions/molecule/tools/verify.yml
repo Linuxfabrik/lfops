@@ -41,3 +41,74 @@
           - '"linuxfabrik-downtime-api" not in __molecule__nobody_login_shell_result["stdout"]'
           - '"Permission denied" in __molecule__nobody_login_shell_result["stderr"]'
         fail_msg: '{{ __molecule__nobody_login_shell_result | to_json }}'
+
+
+# The prompt and the history settings only show in a real interactive bash. Without a
+# terminal, bash prints the prompts to stderr and leaves out readline. root covers the
+# /root/.bashrc of Ubuntu, molecule-user the ~/.bashrc from /etc/skel on Debian and Ubuntu.
+- name: 'Verify the Bash prompt and history of the tools role'
+  hosts: 'systems_under_test'
+  gather_facts: true
+  become: true
+  tasks:
+
+    - name: 'cd /usr/share/doc; printf "false\ntrue\n" | runuser --user <user> -- bash --login -i'
+      ansible.builtin.shell:
+        cmd: |-
+          set -o pipefail
+          cd /usr/share/doc
+          printf 'false\ntrue\n' | runuser --user {{ item }} -- bash --login -i 2>&1 >/dev/null \
+            | sed --expression='s/\x1b\[[0-9;]*m//g' --expression='s/[\x01\x02]//g'
+        executable: '/bin/bash'
+      register: '__molecule__prompt_result'
+      changed_when: false
+      loop:
+        - 'molecule-user'
+        - 'root'
+
+    - name: 'Assert that the prompt shows the os-release ID, the shortened directory and the exit code'
+      ansible.builtin.assert:
+        that:
+          # first prompt, after false, after true; the commands may be echoed in between
+          - 'item["stdout"] is search(
+                __molecule__prompt_regex ~ __molecule__prompt_char ~ " [\s\S]*"
+                ~ __molecule__prompt_regex ~ "1" ~ __molecule__prompt_char ~ " [\s\S]*"
+                ~ __molecule__prompt_regex ~ __molecule__prompt_char ~ " "
+              )'
+        fail_msg: '{{ item["stdout"] }}'
+      loop: '{{ __molecule__prompt_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] }}'
+      vars:
+        __molecule__prompt_char: '{{ (item["item"] == "root") | ternary("#", "[$]") }}'
+        __molecule__prompt_regex: '\[\d\d:\d\d:\d\d {{ item["item"] }}@\S+ {{ ansible_facts["distribution"] | lower }}{{ ansible_facts["distribution_major_version"] }} /u/s/doc\]'
+
+    # 3000 lines are more than the defaults of bash (500) and of the Debian and Ubuntu
+    # ~/.bashrc (2000). A non-login shell such as `sudo -s` does not source /etc/profile.d.
+    - name: 'Fill ~/.bash_history with 3000 lines, then run a login and a non-login shell'
+      ansible.builtin.shell:
+        cmd: |-
+          set -o pipefail
+          # keeps the window title that /etc/bashrc sets on RHEL out of the output
+          export TERM=dumb
+          seq 1 3000 | sed 's/^/echo /' | runuser --user {{ item }} -- tee ~{{ item }}/.bash_history > /dev/null
+          echo 'echo HISTSIZE=$HISTSIZE HISTFILESIZE=$HISTFILESIZE  # login' | runuser --user {{ item }} -- bash --login -i 2>/dev/null
+          echo 'echo HISTSIZE=$HISTSIZE HISTFILESIZE=$HISTFILESIZE  # non-login' | runuser --user {{ item }} -- bash -i 2>/dev/null
+          grep --count --invert-match '^#' ~{{ item }}/.bash_history
+        executable: '/bin/bash'
+      register: '__molecule__history_result'
+      changed_when: false
+      loop:
+        - 'molecule-user'
+        - 'root'
+
+    - name: 'Assert that both shells keep the whole history'
+      ansible.builtin.assert:
+        that:
+          - 'item["stdout_lines"][0] == "HISTSIZE=-1 HISTFILESIZE=-1"'
+          - 'item["stdout_lines"][1] == "HISTSIZE=-1 HISTFILESIZE=-1"'
+          - 'item["stdout_lines"][2] | int == 3002'
+        fail_msg: '{{ item["stdout_lines"] }}'
+      loop: '{{ __molecule__history_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] }}'

@@ -1,5 +1,15 @@
 # {{ ansible_managed }}
-# 2023102001
+# 2026120101
 
-HISTSIZE=100000
+# /etc/profile also sources this file for other POSIX login shells such as dash, which do
+# not understand the bash syntax below.
+[ -n "${BASH_VERSION:-}" ] || return 0
+
+# Keep the history forever (a negative value means unlimited), do not record duplicates and
+# commands starting with a space, and append to the history file instead of overwriting it,
+# so parallel sessions do not drop each other's commands.
+HISTCONTROL=ignoreboth
+HISTFILESIZE=-1
+HISTSIZE=-1
 HISTTIMEFORMAT="%Y-%m-%d %T "
+shopt -s histappend
