@@ -1,5 +1,9 @@
 # {{ ansible_managed }}
-# 2026112201
+# 2026120101
+
+# /etc/profile also sources this file for other POSIX login shells such as dash, which do
+# not understand the bash syntax below.
+[ -n "${BASH_VERSION:-}" ] || return 0
 
 RED="\[\033[1;31m\]"
 GREEN="\[\033[1;32m\]"
@@ -7,18 +11,60 @@ YELLOW="\[\033[1;33m\]"
 WHITEONRED="\[\033[41;37m\]"
 NO_COLOR="\[\033[0m\]"
 
-PSRED="[$RED\$(date +%H:%M:%S) \u@{{ tools__prompt_use_fqdn | ternary('\H', '\h') }} {{ ansible_facts['distribution'] }}{{ ansible_facts['distribution_major_version'] }} \w$NO_COLOR]\\$ "
-PSYELLOW="[$YELLOW\$(date +%H:%M:%S) \u@{{ tools__prompt_use_fqdn | ternary('\H', '\h') }} {{ ansible_facts['distribution'] }}{{ ansible_facts['distribution_major_version'] }} \w$NO_COLOR]\\$ "
-PSGREEN="[$GREEN\$(date +%H:%M:%S) \u@{{ tools__prompt_use_fqdn | ternary('\H', '\h') }} {{ ansible_facts['distribution'] }}{{ ansible_facts['distribution_major_version'] }} \w$NO_COLOR]\\$ "
-
-{% if tools__prompt_ps1 is defined and tools__prompt_ps1 | length %}
-export PS1="{{ tools__prompt_ps1 }}"
+{% if tools__prompt_ps1 is defined and tools__prompt_ps1 | length > 0 %}
+PS1="{{ tools__prompt_ps1 }}"
 {% else %}
 {% if 'test' in group_names | join(' ') %}
-export PS1=$PSGREEN
+{% set __tools__prompt_color = '$GREEN' %}
 {% elif 'stage' in group_names | join(' ') %}
-export PS1=$PSYELLOW
+{% set __tools__prompt_color = '$YELLOW' %}
 {% else %}
-export PS1=$PSRED
+{% set __tools__prompt_color = '$RED' %}
 {% endif %}
+# "rocky9", "rhel9", "debian13", "ubuntu24", read at login, so the prompt follows a
+# distribution upgrade
+__lf_prompt_os=$(. /etc/os-release && printf '%s%s' "${ID:-}" "${VERSION_ID%%.*}")
+
+{% if tools__prompt_short_pwd | bool %}
+# Prints the working directory with all but its last component shortened to their first
+# character, like fish does: /var/www/html becomes /v/w/html, ~/.config/systemd becomes
+# ~/.c/systemd.
+# PS1 calls it as the first command substitution with $? as argument and it returns that
+# value, since every command substitution sets $?, and the exit code shown after the
+# directory would otherwise always be the one of this function. Verified with bash 4.4 on
+# Rocky 8 and bash 5.2 on Debian 13.
+{% raw %}
+__lf_prompt_pwd() {
+    local path=${PWD/#"$HOME"/\~} out='' part
+    local -a parts
+    IFS=/ read -ra parts <<< "$path"
+    local i last=$(( ${#parts[@]} - 1 ))
+    for (( i = 0; i < last; i++ )); do
+        part=${parts[i]}
+        # keep the leading dot of hidden directories
+        if [[ $part == .* ]]; then
+            out+="${part:0:2}/"
+        else
+            out+="${part:0:1}/"
+        fi
+    done
+    out+=${parts[last]}
+    [[ $PWD == / ]] && out=/
+    printf '%s' "$out"
+    return "$1"
+}
+{% endraw %}
+
+__lf_prompt_dir='$(__lf_prompt_pwd $?)'
+{% else %}
+# only show the last three directories, e.g. .../www/html/wp-content
+PROMPT_DIRTRIM=3
+__lf_prompt_dir='\w'
 {% endif %}
+
+# ${?#0} prints the exit code of the previous command, or nothing if it succeeded
+PS1="[{{ __tools__prompt_color }}\t \u@{{ (tools__prompt_use_fqdn | bool) | ternary('\H', '\h') }} ${__lf_prompt_os} ${__lf_prompt_dir}$NO_COLOR]$WHITEONRED\${?#0}$NO_COLOR\\$ "
+unset __lf_prompt_dir __lf_prompt_os
+{% endif %}
+
+unset GREEN NO_COLOR RED WHITEONRED YELLOW

@@ -1,0 +1,10 @@
+# /etc/skel/.bashrc and the existing ~/.bashrc of the users found by tasks/main.yml
+__tools__bashrc_files: '{{
+    (["/etc/skel/.bashrc"]
+      + (__tools__bashrc_stat_result["results"] | d([])
+        | selectattr("stat", "defined")
+        | selectattr("stat.exists")
+        | map(attribute="stat.path")
+        | list))
+    | unique
+  }}'

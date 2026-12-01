@@ -1,2 +1,17 @@
+# An existing user with a ~/.bashrc from /etc/skel, which sets its own history limits and
+# prompt on Debian and Ubuntu.
+- name: 'Create a user with a home directory'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+  tasks:
+
+    - name: 'useradd --create-home molecule-user'
+      ansible.builtin.user:
+        name: 'molecule-user'
+        create_home: true
+        shell: '/bin/bash'
+
+
 - name: 'Converge tools playbook'
   ansible.builtin.import_playbook: 'linuxfabrik.lfops.tools'
