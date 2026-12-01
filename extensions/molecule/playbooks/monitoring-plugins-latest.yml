@@ -29,3 +29,4 @@
         content: '{{ __molecule__monitoring_plugins_release_result["json"]["tag_name"] | regex_replace("^v", "") }}'
         dest: '{{ lookup("ansible.builtin.env", "MOLECULE_EPHEMERAL_DIRECTORY") }}/monitoring-plugins-version'
         mode: 0o644
+      check_mode: false # only test data on the controller, which the `check` step needs as well

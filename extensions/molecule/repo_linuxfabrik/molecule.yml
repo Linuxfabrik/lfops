@@ -1,1 +1,15 @@
 # Molecule scenario marker
+
+# `check` runs converge.yml with `--check` before the real converge, against a host without the
+# Linuxfabrik repository, so a dry run on a fresh host has to get through as well.
+scenario:
+  test_sequence:
+    - 'dependency' # must stay in the list so requirements.yml is installed (see config.yml)
+    - 'create'
+    - 'prepare'
+    - 'check'
+    - 'converge'
+    - 'verify'
+    - 'idempotence'
+    - 'verify'
+    - 'destroy'

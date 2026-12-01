@@ -8,3 +8,17 @@
 provisioner:
   playbooks:
     prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'
+
+# `check` runs converge.yml with `--check` before the real converge, against the fresh hosts
+# prepare.yml leaves behind, so a dry run of setup_basic on a new host has to get through as well.
+scenario:
+  test_sequence:
+    - 'dependency' # must stay in the list so requirements.yml is installed (see config.yml)
+    - 'create'
+    - 'prepare'
+    - 'check'
+    - 'converge'
+    - 'verify'
+    - 'idempotence'
+    - 'verify'
+    - 'destroy'
