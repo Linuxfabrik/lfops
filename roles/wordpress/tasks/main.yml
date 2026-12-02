@@ -51,26 +51,27 @@
       target: '{{ wordpress__install_dir }}/wp-content(/.*)?'
       state: 'present'
 
-  - name: 'Install WP-CLI'
-    ansible.builtin.get_url:
-      url: 'https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar'
-      checksum: 'sha512:https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar.sha512'
-      dest: '/usr/local/bin/wp'
-      owner: 'root'
-      group: 'root'
-      mode: 0o755
-    retries: 3 # ride out a brief outage of the download source
+  # the package comes from the Linuxfabrik repository, with man page and bash completion, and
+  # refuses `wp cli update`, so WP-CLI is updated by the package manager. Removing the former
+  # download runs after this task, so an unreachable repository leaves it working. Verified that
+  # wp-cli 3.0.0 installs next to the php:remi-8.4 stream of repo_remi on Rocky 8, 9 and 10, and
+  # only pulls in php-mbstring from it.
+  - name: 'Install wp-cli'
+    ansible.builtin.package:
+      name: 'wp-cli'
+      state: 'present'
+    retries: 3 # ride out a brief outage of the repository
     delay: 10
 
-  - name: 'Install WP-CLI tab completions'
-    ansible.builtin.get_url:
-      url: 'https://raw.githubusercontent.com/wp-cli/wp-cli/master/utils/wp-completion.bash'
-      dest: '/etc/bash_completion.d'
-      owner: 'root'
-      group: 'root'
-      mode: 0o644
-    retries: 3 # ride out a brief outage of the download source
-    delay: 10
+  # older versions of the role downloaded the Phar and the completion from GitHub. The Phar in
+  # /usr/local/bin would shadow /usr/bin/wp in PATH, the completion would be registered twice.
+  - name: 'rm -f /etc/bash_completion.d/wp-completion.bash /usr/local/bin/wp'
+    ansible.builtin.file:
+      path: '{{ item }}'
+      state: 'absent'
+    loop:
+      - '/etc/bash_completion.d/wp-completion.bash'
+      - '/usr/local/bin/wp'
 
   - name: 'stat {{ wordpress__install_dir }}/index.php # check if wordpress is already installed'
     ansible.builtin.stat:
@@ -86,7 +87,7 @@
       group: 'apache'
 
   - name: 'wp core download --skip-content --version={{ wordpress__version | quote }} --allow-root'
-    ansible.builtin.command: '/usr/local/bin/wp core download --skip-content --version={{ wordpress__version | quote }} --allow-root'
+    ansible.builtin.command: '/usr/bin/wp core download --skip-content --version={{ wordpress__version | quote }} --allow-root'
     args:
       chdir: '{{ wordpress__install_dir }}'
     changed_when: true
@@ -96,7 +97,7 @@
   # user could read them in the process list. --quiet, because WP-CLI prints the completed
   # command line, password included, after prompting; errors still go to stderr.
   - name: 'wp config create --path={{ wordpress__install_dir | quote }} --dbhost={{ wordpress__database_host | quote }} --dbname={{ wordpress__database_name | quote }} --dbuser={{ wordpress__database_user["username"] | quote }} --prompt=dbpass --force --quiet --allow-root'
-    ansible.builtin.command: '/usr/local/bin/wp config create --path={{ wordpress__install_dir | quote }} --dbhost={{ wordpress__database_host | quote }} --dbname={{ wordpress__database_name | quote }} --dbuser={{ wordpress__database_user["username"] | quote }} --prompt=dbpass --force --quiet --allow-root'
+    ansible.builtin.command: '/usr/bin/wp config create --path={{ wordpress__install_dir | quote }} --dbhost={{ wordpress__database_host | quote }} --dbname={{ wordpress__database_name | quote }} --dbuser={{ wordpress__database_user["username"] | quote }} --prompt=dbpass --force --quiet --allow-root'
     args:
       chdir: '{{ wordpress__install_dir }}'
       stdin: '{{ wordpress__database_user["password"] }}'
@@ -125,7 +126,7 @@
       - 'wp-content/themes'
 
   - name: 'wp core install --url={{ wordpress__url | quote }} --title={{ wordpress__site_title | quote }} --admin_user={{ wordpress__admin_user["username"] | quote }} --admin_email={{ wordpress__admin_email | quote }} --prompt=admin_password --quiet'
-    ansible.builtin.command: '/usr/local/bin/wp core install --url={{ wordpress__url | quote }} --title={{ wordpress__site_title | quote }} --admin_user={{ wordpress__admin_user["username"] | quote }} --admin_email={{ wordpress__admin_email | quote }} --prompt=admin_password --quiet'
+    ansible.builtin.command: '/usr/bin/wp core install --url={{ wordpress__url | quote }} --title={{ wordpress__site_title | quote }} --admin_user={{ wordpress__admin_user["username"] | quote }} --admin_email={{ wordpress__admin_email | quote }} --prompt=admin_password --quiet'
     args:
       chdir: '{{ wordpress__install_dir }}'
       stdin: '{{ wordpress__admin_user["password"] }}'
@@ -138,7 +139,7 @@
   # active already, so only the plugins that were inactive before count as activated. Verified
   # with WP-CLI 3.0.0 on Rocky 9; 2.12.0 printed the warning "is already active." instead.
   - name: 'wp plugin list --status=active --field=name --url={{ wordpress__url | quote }}'
-    ansible.builtin.command: '/usr/local/bin/wp plugin list --status=active --field=name --url={{ wordpress__url | quote }}'
+    ansible.builtin.command: '/usr/bin/wp plugin list --status=active --field=name --url={{ wordpress__url | quote }}'
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
@@ -147,7 +148,7 @@
     changed_when: false
 
   - name: 'wp plugin uninstall --url={{ wordpress__url | quote }} {{ item["name"] | lower | quote }} --deactivate'
-    ansible.builtin.command: '/usr/local/bin/wp plugin uninstall --url={{ wordpress__url | quote }} {{ item["name"] | lower | quote }} --deactivate'
+    ansible.builtin.command: '/usr/bin/wp plugin uninstall --url={{ wordpress__url | quote }} {{ item["name"] | lower | quote }} --deactivate'
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
@@ -162,7 +163,7 @@
       label: '{{ item["name"] }}'
 
   - name: 'wp plugin install --url={{ wordpress__url | quote }} {{ item["name"] | lower | quote }}{{ (item["enabled"] | d(true) | bool) | ternary(" --activate", "") }}'
-    ansible.builtin.command: '/usr/local/bin/wp plugin install --url={{ wordpress__url | quote }} {{ item["name"] | lower | quote }}{{ (item["enabled"] | d(true) | bool) | ternary(" --activate", "") }}'
+    ansible.builtin.command: '/usr/bin/wp plugin install --url={{ wordpress__url | quote }} {{ item["name"] | lower | quote }}{{ (item["enabled"] | d(true) | bool) | ternary(" --activate", "") }}'
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
@@ -177,7 +178,7 @@
       label: '{{ item["name"] }}'
 
   - name: 'wp plugin deactivate --url={{ wordpress__url | quote }} {{ item["name"] | lower | quote }}'
-    ansible.builtin.command: '/usr/local/bin/wp plugin deactivate --url={{ wordpress__url | quote }} {{ item["name"] | lower | quote }}'
+    ansible.builtin.command: '/usr/bin/wp plugin deactivate --url={{ wordpress__url | quote }} {{ item["name"] | lower | quote }}'
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
@@ -193,7 +194,7 @@
       label: '{{ item["name"] }}'
 
   - name: 'wp theme install --url={{ wordpress__url | quote }} {{ wordpress__theme | quote }} --activate'
-    ansible.builtin.command: '/usr/local/bin/wp theme install --url={{ wordpress__url | quote }} {{ wordpress__theme | quote }} --activate'
+    ansible.builtin.command: '/usr/bin/wp theme install --url={{ wordpress__url | quote }} {{ wordpress__theme | quote }} --activate'
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
@@ -222,7 +223,7 @@
   # WordPress only writes plugins and themes directly if its own files belong to the web server
   # user, and asks for FTP credentials otherwise.
   - name: 'wp config get <constant> --format=json --path={{ wordpress__install_dir | quote }} --allow-root'
-    ansible.builtin.command: '/usr/local/bin/wp config get {{ item["name"] }} --format=json --path={{ wordpress__install_dir | quote }} --allow-root'
+    ansible.builtin.command: '/usr/bin/wp config get {{ item["name"] }} --format=json --path={{ wordpress__install_dir | quote }} --allow-root'
     args:
       chdir: '{{ wordpress__install_dir }}'
     register: '__wordpress__config_get_result'
@@ -249,7 +250,7 @@
       label: '{{ item["name"] }}'
 
   - name: 'wp config set {{ item["item"]["name"] }} {{ item["item"]["value"] }} --path={{ wordpress__install_dir | quote }} --allow-root'
-    ansible.builtin.command: '/usr/local/bin/wp config set {{ item["item"]["name"] }} {{ item["item"]["value"] | quote }}{{ item["item"]["raw"] | ternary(" --raw", "") }} --path={{ wordpress__install_dir | quote }} --allow-root'
+    ansible.builtin.command: '/usr/bin/wp config set {{ item["item"]["name"] }} {{ item["item"]["value"] | quote }}{{ item["item"]["raw"] | ternary(" --raw", "") }} --path={{ wordpress__install_dir | quote }} --allow-root'
     args:
       chdir: '{{ wordpress__install_dir }}'
     changed_when: true
@@ -291,7 +292,7 @@
   # saved, so routes of plugins installed later stay open to anonymous visitors. Disable WP REST
   # API below blocks every route for them.
   - name: "wp plugin uninstall 'disable-json-api' --deactivate --path={{ wordpress__install_dir | quote }}"
-    ansible.builtin.command: "/usr/local/bin/wp plugin uninstall 'disable-json-api' --deactivate --path={{ wordpress__install_dir | quote }}"
+    ansible.builtin.command: "/usr/bin/wp plugin uninstall 'disable-json-api' --deactivate --path={{ wordpress__install_dir | quote }}"
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
@@ -303,7 +304,7 @@
       - '"could not be found" not in __wordpress__disable_json_api_uninstall_result["stderr"]'
 
   - name: "wp plugin install 'disable-wp-rest-api' --path={{ wordpress__install_dir | quote }} --activate"
-    ansible.builtin.command: "/usr/local/bin/wp plugin install 'disable-wp-rest-api' --path={{ wordpress__install_dir | quote }} --activate"
+    ansible.builtin.command: "/usr/bin/wp plugin install 'disable-wp-rest-api' --path={{ wordpress__install_dir | quote }} --activate"
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
@@ -460,7 +461,7 @@
   # wordpress__url is the single source for the site address. WordPress builds its links from
   # `home` and marks its front-end login cookie Secure only if `home` is an https URL.
   - name: 'wp option update {{ item }} {{ wordpress__url | quote }} --path={{ wordpress__install_dir | quote }}'
-    ansible.builtin.command: '/usr/local/bin/wp option update {{ item }} {{ wordpress__url | quote }} --path={{ wordpress__install_dir | quote }}'
+    ansible.builtin.command: '/usr/bin/wp option update {{ item }} {{ wordpress__url | quote }} --path={{ wordpress__install_dir | quote }}'
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
@@ -473,7 +474,7 @@
 
   # the WXR import runs only on the run that installs WordPress, as the README describes
   - name: 'wp plugin install wordpress-importer --path={{ wordpress__install_dir | quote }} --activate'
-    ansible.builtin.command: '/usr/local/bin/wp plugin install wordpress-importer --path={{ wordpress__install_dir | quote }} --activate'
+    ansible.builtin.command: '/usr/bin/wp plugin install wordpress-importer --path={{ wordpress__install_dir | quote }} --activate'
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
@@ -482,7 +483,7 @@
     when: 'wordpress__wxr_export is defined and wordpress__wxr_export | length > 0 and not __wordpress__stat_result["stat"]["exists"]'
 
   - name: 'wp import --path={{ wordpress__install_dir | quote }} --authors="create" {{ wordpress__wxr_export | quote }}'
-    ansible.builtin.command: '/usr/local/bin/wp import --path={{ wordpress__install_dir | quote }} --authors="create" {{ wordpress__wxr_export | quote }}'
+    ansible.builtin.command: '/usr/bin/wp import --path={{ wordpress__install_dir | quote }} --authors="create" {{ wordpress__wxr_export | quote }}'
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
@@ -550,14 +551,9 @@
 
 - block:
 
-  - name: 'wp cli update --yes # update wp-cli itself'
-    ansible.builtin.command: '/usr/local/bin/wp cli update --yes'
-    register: '__wordpress__wp_cli_update_result'
-    changed_when: true # always runs, there is no easy way to tell whether it changed anything
-
   # the core belongs to root, and core download does not load WordPress
   - name: 'wp core download --skip-content --force --version={{ wordpress__version | quote }} --path={{ wordpress__install_dir | quote }} --allow-root'
-    ansible.builtin.command: '/usr/local/bin/wp core download --skip-content --force --version={{ wordpress__version | quote }} --path={{ wordpress__install_dir | quote }} --allow-root'
+    ansible.builtin.command: '/usr/bin/wp core download --skip-content --force --version={{ wordpress__version | quote }} --path={{ wordpress__install_dir | quote }} --allow-root'
     args:
       chdir: '{{ wordpress__install_dir }}'
     changed_when: true # always runs, there is no easy way to tell whether it changed anything
@@ -571,7 +567,7 @@
     changed_when: true # reloads a running PHP-FPM
 
   - name: 'wp core update-db --path={{ wordpress__install_dir | quote }}'
-    ansible.builtin.command: '/usr/local/bin/wp core update-db --path={{ wordpress__install_dir | quote }}'
+    ansible.builtin.command: '/usr/bin/wp core update-db --path={{ wordpress__install_dir | quote }}'
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
@@ -579,7 +575,7 @@
     changed_when: true # always runs, there is no easy way to tell whether it changed anything
 
   - name: 'wp plugin update --path={{ wordpress__install_dir | quote }} --all'
-    ansible.builtin.command: '/usr/local/bin/wp plugin update --path={{ wordpress__install_dir | quote }} --all'
+    ansible.builtin.command: '/usr/bin/wp plugin update --path={{ wordpress__install_dir | quote }} --all'
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
@@ -587,7 +583,7 @@
     changed_when: true # always runs, there is no easy way to tell whether it changed anything
 
   - name: 'wp theme update --path={{ wordpress__install_dir | quote }} --all'
-    ansible.builtin.command: '/usr/local/bin/wp theme update --path={{ wordpress__install_dir | quote }} --all'
+    ansible.builtin.command: '/usr/bin/wp theme update --path={{ wordpress__install_dir | quote }} --all'
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
@@ -616,7 +612,7 @@
       mode: 0o700
 
   - name: 'wp export --path={{ wordpress__install_dir | quote }} --dir=/backup/wordpress-export/{{ __wordpress__instance }} --max_file_size=-1'
-    ansible.builtin.command: '/usr/local/bin/wp export --path={{ wordpress__install_dir | quote }} --dir=/backup/wordpress-export/{{ __wordpress__instance | quote }} --max_file_size=-1'
+    ansible.builtin.command: '/usr/bin/wp export --path={{ wordpress__install_dir | quote }} --dir=/backup/wordpress-export/{{ __wordpress__instance | quote }} --max_file_size=-1'
     args:
       chdir: '{{ wordpress__install_dir }}'
     become: true
