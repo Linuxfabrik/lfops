@@ -25,6 +25,30 @@
         - 'ansible_facts["os_family"] == "RedHat"'
 
 
+# What older releases of the role installed instead of the wp-cli package: the Phar from
+# wp-cli/builds in /usr/local/bin, which comes first in PATH, and the completion from GitHub, with
+# the URLs they used. The following plays have to remove both. Only once, so that the
+# idempotence run does not start over.
+- name: 'Download WP-CLI the way older releases of the role did'
+  hosts: 'systems_under_test'
+  become: true
+  tasks:
+
+    - name: 'curl --output /usr/local/bin/wp https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar'
+      ansible.builtin.shell: |-
+        set -o errexit
+        curl --fail --silent --show-error --location --output /usr/local/bin/wp https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+        chmod 0755 /usr/local/bin/wp
+        mkdir --parents /etc/bash_completion.d
+        curl --fail --silent --show-error --location --output /etc/bash_completion.d/wp-completion.bash https://raw.githubusercontent.com/wp-cli/wp-cli/master/utils/wp-completion.bash
+        touch /var/lib/lfops-molecule-legacy-wp-cli
+      args:
+        creates: '/var/lib/lfops-molecule-legacy-wp-cli'
+        executable: '/bin/bash'
+      retries: 3 # ride out a brief outage of GitHub
+      delay: 10
+
+
 # Further instances on the same host, as pseudo hosts in the inventory would deploy them: the
 # same playbook again, with the variables of the instance overriding those from group_vars.
 # Together with the instance at the root of wordpress.example.com they cover an instance in a

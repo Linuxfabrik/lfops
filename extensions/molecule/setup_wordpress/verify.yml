@@ -21,10 +21,31 @@
 
   tasks:
 
+    # WP-CLI as an admin gets it in a login shell: the packaged one, not the download of older
+    # releases in /usr/local/bin that converge.yml put back, and one that does not replace itself
+    - name: 'bash --login -c "command -v wp; wp cli update --yes"'
+      ansible.builtin.command:
+        argv:
+          - 'bash'
+          - '--login'
+          - '-c'
+          - 'command -v wp; wp cli update --yes'
+      register: '__molecule__wordpress_wp_cli_result'
+      changed_when: false
+      failed_when: false
+
+    - name: 'Assert the packaged WP-CLI runs and refuses to update itself'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__wordpress_wp_cli_result["stdout_lines"] == ["/usr/bin/wp"]'
+          - '__molecule__wordpress_wp_cli_result["rc"] != 0'
+          - '"managed by the system package manager" in __molecule__wordpress_wp_cli_result["stderr"]'
+        fail_msg: 'stdout: {{ __molecule__wordpress_wp_cli_result["stdout"] }}, stderr: {{ __molecule__wordpress_wp_cli_result["stderr"] }}'
+
     # WordPress itself, asked through WP-CLI as the web server user
 
     - name: 'wp option get home'
-      ansible.builtin.command: '/usr/local/bin/wp option get home --path={{ __molecule__wordpress_dir }}'
+      ansible.builtin.command: '/usr/bin/wp option get home --path={{ __molecule__wordpress_dir }}'
       args:
         chdir: '{{ __molecule__wordpress_dir }}'
       become: true
@@ -38,7 +59,7 @@
         fail_msg: 'home is "{{ __molecule__wordpress_home_result["stdout"] }}", expected "{{ wordpress__url }}"'
 
     - name: 'wp plugin list --status=active --field=name'
-      ansible.builtin.command: '/usr/local/bin/wp plugin list --status=active --field=name --path={{ __molecule__wordpress_dir }}'
+      ansible.builtin.command: '/usr/bin/wp plugin list --status=active --field=name --path={{ __molecule__wordpress_dir }}'
       args:
         chdir: '{{ __molecule__wordpress_dir }}'
       become: true
@@ -47,7 +68,7 @@
       changed_when: false
 
     - name: 'wp plugin list --status=inactive --field=name'
-      ansible.builtin.command: '/usr/local/bin/wp plugin list --status=inactive --field=name --path={{ __molecule__wordpress_dir }}'
+      ansible.builtin.command: '/usr/bin/wp plugin list --status=inactive --field=name --path={{ __molecule__wordpress_dir }}'
       args:
         chdir: '{{ __molecule__wordpress_dir }}'
       become: true
@@ -56,7 +77,7 @@
       changed_when: false
 
     - name: 'wp theme list --status=active --field=name'
-      ansible.builtin.command: '/usr/local/bin/wp theme list --status=active --field=name --path={{ __molecule__wordpress_dir }}'
+      ansible.builtin.command: '/usr/bin/wp theme list --status=active --field=name --path={{ __molecule__wordpress_dir }}'
       args:
         chdir: '{{ __molecule__wordpress_dir }}'
       become: true
@@ -80,7 +101,7 @@
     - name: 'wp eval wp_is_application_passwords_available()'
       ansible.builtin.command:
         argv:
-          - '/usr/local/bin/wp'
+          - '/usr/bin/wp'
           - 'eval'
           - 'echo wp_is_application_passwords_available() ? "available" : "unavailable";'
           - '--url={{ wordpress__url }}'
@@ -135,7 +156,7 @@
     - name: 'wp eval get_filesystem_method()'
       ansible.builtin.command:
         argv:
-          - '/usr/local/bin/wp'
+          - '/usr/bin/wp'
           - 'eval'
           - 'require_once ABSPATH . "wp-admin/includes/file.php"; echo get_filesystem_method();'
           - '--path={{ __molecule__wordpress_dir }}'
@@ -170,7 +191,7 @@
             mode: 0o644
 
         - name: 'wp core version --path={{ __molecule__wordpress_minor_dir }} # before the update'
-          ansible.builtin.command: '/usr/local/bin/wp core version --path={{ __molecule__wordpress_minor_dir }} --allow-root'
+          ansible.builtin.command: '/usr/bin/wp core version --path={{ __molecule__wordpress_minor_dir }} --allow-root'
           register: '__molecule__wordpress_minor_before_result'
           changed_when: false
 
@@ -187,7 +208,7 @@
           changed_when: false
 
         - name: 'wp core version --path={{ __molecule__wordpress_minor_dir }} # after the update'
-          ansible.builtin.command: '/usr/local/bin/wp core version --path={{ __molecule__wordpress_minor_dir }} --allow-root'
+          ansible.builtin.command: '/usr/bin/wp core version --path={{ __molecule__wordpress_minor_dir }} --allow-root'
           register: '__molecule__wordpress_minor_after_result'
           changed_when: false
 
@@ -277,7 +298,7 @@
       loop: '{{ __molecule__wordpress_instances }}'
 
     - name: 'wp option get home of each instance'
-      ansible.builtin.command: '/usr/local/bin/wp option get home --path=/var/www/html/{{ item | urlsplit("hostname") }}{{ item | urlsplit("path") }}'
+      ansible.builtin.command: '/usr/bin/wp option get home --path=/var/www/html/{{ item | urlsplit("hostname") }}{{ item | urlsplit("path") }}'
       args:
         chdir: '/var/www/html/{{ item | urlsplit("hostname") }}{{ item | urlsplit("path") }}'
       become: true

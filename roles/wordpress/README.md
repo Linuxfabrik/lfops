@@ -12,6 +12,7 @@ Attention: It is intended that when you call `wordpress__url` you will get a whi
 
 * The WordPress core, `wp-config.php` and `wp-content/mu-plugins` belong to `root`, so code running in the web server cannot modify them. `wp-content` belongs to `apache`, so plugins, themes, translations and uploads can still be installed and updated from the web interface (`FS_METHOD` is `direct`).
 * WordPress therefore cannot update its core itself, and its automatic core updates are switched off (`WP_AUTO_UPDATE_CORE`). `wordpress-core-minor-update-<instance>.timer` installs the latest minor release hourly instead and reloads a running PHP-FPM afterwards, and `--tags wordpress:update` installs `wordpress__version`. The update button for the core in the web interface fails.
+* WP-CLI comes as the `wp-cli` package from the Linuxfabrik repository, with man page and bash completion, and is updated by the package manager; `wp cli update` refuses to run. The role removes `/usr/local/bin/wp` and `/etc/bash_completion.d/wp-completion.bash`, which older versions of the role downloaded from GitHub.
 * WP-CLI runs as `root` only for commands that do not load WordPress (core download, config, checksum verification). Everything that loads WordPress runs as `apache`, because loading it executes code from `wp-content`, which `apache` can write.
 * WordPress cannot write `.htaccess`, so pretty permalinks need either the `FallbackResource` from "Post-Installation Steps", or the rewrite rules WordPress displays after a change of the permalink structure, added to `.htaccess` by hand.
 * Everything that exists once per WordPress instance carries the host and path of `wordpress__url` as the name of the instance, with `/` replaced by `-` (`example.com`, `example.com-blog`): `wordpress-cron-<instance>.timer`, `wordpress-core-minor-update-<instance>.timer` and the export directory. The vHost belongs to the host name and is shared by all instances under it (`<host>.80.conf`). The role removes `wordpress-cron.timer` of older role versions, but not their vHost file `wordpress.conf`.
@@ -25,6 +26,7 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 * A web server (for example Apache httpd) must be installed, with a virtual host configured for WordPress (role: [linuxfabrik.lfops.apache_httpd](https://github.com/Linuxfabrik/lfops/tree/main/roles/apache_httpd)).
 * MariaDB 10+ must be installed (role: [linuxfabrik.lfops.mariadb_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/mariadb_server)).
 * PHP 7.4+ must be installed (role: [linuxfabrik.lfops.php](https://github.com/Linuxfabrik/lfops/tree/main/roles/php)).
+* The Linuxfabrik repository must be enabled (role: [linuxfabrik.lfops.repo_linuxfabrik](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_linuxfabrik)). The `wp-cli` package is served from it.
 
 
 ## Multiple Instances on One Host
@@ -40,7 +42,7 @@ Several WordPress instances can share a host as pseudo hosts in the inventory: o
 
 ## Post-Installation Steps
 
-* Enable automatic updates for the plugins, since the role leaves them to WordPress: in the web interface under Plugins > Installed Plugins, select all plugins and apply the bulk action "Enable Auto-updates", or run `sudo --user=apache /usr/local/bin/wp plugin auto-updates enable --all --path=/var/www/html/example.com`. Plugins installed later start with auto-updates off, so repeat this for them. WordPress updates the plugins in the background, triggered by `wordpress-cron-<instance>.timer`, and restores the previous version of an active plugin if the site shows a fatal error afterwards. For that check the host requests its own `wordpress__url`, so it has to reach it, behind a reverse proxy through the proxy: a request that cannot connect counts as a fatal error and rolls every update of an active plugin back.
+* Enable automatic updates for the plugins, since the role leaves them to WordPress: in the web interface under Plugins > Installed Plugins, select all plugins and apply the bulk action "Enable Auto-updates", or run `sudo --user=apache /usr/bin/wp plugin auto-updates enable --all --path=/var/www/html/example.com`. Plugins installed later start with auto-updates off, so repeat this for them. WordPress updates the plugins in the background, triggered by `wordpress-cron-<instance>.timer`, and restores the previous version of an active plugin if the site shows a fatal error afterwards. For that check the host requests its own `wordpress__url`, so it has to reach it, behind a reverse proxy through the proxy: a request that cannot connect counts as a fatal error and rolls every update of an active plugin back.
 
 * Let Apache hand requests for pretty permalinks to WordPress, so they work without rewrite rules in `.htaccess`. Add a `FallbackResource` for each instance to the `raw` variable of the vHost of its host name, where "Multiple Instances on One Host" puts the vHost settings. Each instance needs its own `<Directory>` block with the absolute path of its `index.php` in the URL; a relative path does not work for permalinks below the instance. A block for a sub-path takes precedence over the one of an instance at the root above it. The entry is merged into the vHost the role deploys, so `conf_server_name`, `virtualhost_port` and `raw` are enough. For example, with an instance at `https://example.com` and two at `https://other-example.com/instance1` and `https://other-example.com/instance2`:
 
@@ -201,7 +203,7 @@ wordpress__url: 'https://wordpress.example.com'
 
 `wordpress__plugins`
 
-* List of WordPress plugin slugs. To get a list of already installed plugins and whether they are active, use the WordPress CLI `sudo -u apache /usr/local/bin/wp plugin list`.
+* List of WordPress plugin slugs. To get a list of already installed plugins and whether they are active, use the WordPress CLI `sudo -u apache /usr/bin/wp plugin list`.
 * Type: List of dictionaries.
 * Default: `[]`
 * Subkeys:

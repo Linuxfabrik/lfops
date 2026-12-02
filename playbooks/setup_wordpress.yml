@@ -33,10 +33,9 @@
         - 'ansible_facts["os_family"] == "RedHat" and ansible_facts["distribution"] != "Fedora"'
         - 'not setup_wordpress__skip_repo_epel | d(false)'
 
-    # serves the acme.sh package, so it only runs together with acme_sh
+    # serves the wp-cli package of wordpress and the acme.sh package
     - role: 'linuxfabrik.lfops.repo_linuxfabrik'
       when:
-        - 'not setup_wordpress__skip_acme_sh | d(true)'
         - 'not setup_wordpress__skip_repo_linuxfabrik | d(false)'
 
     - role: 'linuxfabrik.lfops.repo_mydumper'

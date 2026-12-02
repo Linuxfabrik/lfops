@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **role:wordpress, playbook:setup_wordpress**: WP-CLI comes as the `wp-cli` package from the Linuxfabrik repository, which setup_wordpress now always deploys, and is updated by the package manager instead of `--tags wordpress:update`. The role removes the former `/usr/local/bin/wp`, so change scripts and cron jobs that call it to `wp` or `/usr/bin/wp`.
 * **role:rocketchat**: Rocket.Chat connects to `rocketchat__mongodb_host` only, instead of discovering the members of the replica set (`rocketchat__mongodb_direct_connection`), so it also reaches MongoDB on its own host with pasta, the default rootless network of Podman 5 and the only one on RHEL 10, instead of failing with "Topology is closed". A `default_rootless_network_cmd = "slirp4netns"` workaround is no longer needed, and `mongodb__repl_set_members` no longer has to name the host's FQDN. For a replica set with members on other hosts, set `rocketchat__mongodb_direct_connection: false`, otherwise Rocket.Chat talks to one member only and cannot write while it is a secondary.
 * **role:firewall**: With `firewall__firewall: 'fwbuilder'`, the role installs what a FirewallFabrik nftables script needs (`nftables`, `iproute`), and no longer `iptables`, so iptables-based scripts (Firewall Builder, FirewallFabrik iptables) are no longer supported on new hosts. On RHEL 9 it installs `iptables-nft`, so Podman and Docker no longer pull in iptables-legacy from EPEL. Hosts that already have it keep it; switch them with `dnf swap iptables-legacy iptables-nft` and a reboot.
 * **role:podman_containers**: On RHEL 9, Podman sets up the rules of its networks with nftables instead of iptables (`podman_containers__firewall_driver`), so rootless containers on a network of their own no longer fail to start with `could not insert 'ip_tables': Operation not permitted` where `iptables` is iptables-legacy, for example after a reboot with a FirewallFabrik nftables script. Reboot once after the run, so that all networks are set up with nftables. Set `podman_containers__firewall_driver: ''` to leave the choice to Podman as before.
@@ -303,6 +304,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:wordpress**: With WP-CLI 3.0, the role no longer reports active plugins as changed on every run.
 * **role:tools**: On Debian and Ubuntu, the LFOps Bash prompt also shows for root and all other users, whose `~/.bashrc` replaced it; the role now edits these files.
 * A run with `--check` no longer aborts on a host on which a role of `setup_basic` runs for the first time, because a package, a unit or a directory the run would create does not exist yet (aide, at, chrony, firewall with nftables, kernel_settings, lynis, postfix, python_venv, repo_linuxfabrik, rsyslog, schedule_reboot, systemd_journald, system_update).
 * **role:systemd_journald**: `/var/log/journal` gets the mode, group and ACLs of the tmpfiles.d rules of systemd as soon as the role creates it, instead of at the next boot, so AIDE no longer reports the directory after that boot.
