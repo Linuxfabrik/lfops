@@ -1,0 +1,41 @@
+argument_specs:
+  main:
+    options:
+
+      tools__editor:
+        type: 'str'
+        required: false
+        default: 'nano'
+        description: 'The standard editor, for example for editing crontabs.'
+
+      tools__icinga2_api_url:
+        type: 'str'
+        required: false
+        description: 'The URL of the Icinga2 API used by the reboot alias to set a downtime.'
+
+      tools__icinga2_api_user_login:
+        type: 'dict'
+        required: false
+        description: 'The Icinga2 API user (username/password) used by the reboot alias to set a downtime. Defaults to icinga2_master__downtime_api_user; no downtime is set when neither is set.'
+
+      tools__icinga2_hostname:
+        type: 'str'
+        required: false
+        description: 'The Icinga2 host name on which the downtime is set.'
+
+      tools__prompt_ps1:
+        type: 'str'
+        required: false
+        description: 'A custom primary prompt for bash. Unset, the prompt is green, yellow or red depending on the test or stage group of the host.'
+
+      tools__prompt_short_pwd:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Shortens every directory in the prompt but the last to its first character, like fish does.'
+
+      tools__prompt_use_fqdn:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Shows the FQDN instead of the short hostname in the prompt.'
