@@ -134,6 +134,18 @@
     changed_when: true
     when: 'not __wordpress__stat_result["stat"].exists'
 
+  # `wp plugin install --activate` prints "Plugin '<slug>' activated." for a plugin that was
+  # active already, so only the plugins that were inactive before count as activated. Verified
+  # with WP-CLI 3.0.0 on Rocky 9; 2.12.0 printed the warning "is already active." instead.
+  - name: 'wp plugin list --status=active --field=name --url={{ wordpress__url | quote }}'
+    ansible.builtin.command: '/usr/local/bin/wp plugin list --status=active --field=name --url={{ wordpress__url | quote }}'
+    args:
+      chdir: '{{ wordpress__install_dir }}'
+    become: true
+    become_user: 'apache'
+    register: '__wordpress__active_plugins_result'
+    changed_when: false
+
   - name: 'wp plugin uninstall --url={{ wordpress__url | quote }} {{ item["name"] | lower | quote }} --deactivate'
     ansible.builtin.command: '/usr/local/bin/wp plugin uninstall --url={{ wordpress__url | quote }} {{ item["name"] | lower | quote }} --deactivate'
     args:
@@ -157,7 +169,8 @@
     become_user: 'apache'
     register: '__wordpress__plugin_install_result'
     changed_when: '"Plugin already installed." not in __wordpress__plugin_install_result["stdout"]
-      or "activated." in __wordpress__plugin_install_result["stdout"]'
+      or ("activated." in __wordpress__plugin_install_result["stdout"]
+      and item["name"] | lower not in __wordpress__active_plugins_result["stdout_lines"])'
     when: 'item["state"] | d("present") != "absent"'
     loop: '{{ wordpress__plugins }}'
     loop_control:
@@ -296,10 +309,11 @@
     become: true
     become_user: 'apache'
     register: '__wordpress__disable_wp_rest_api_result'
-    # WP-CLI prints "Plugin already installed." for a present plugin, and "activated." only when
-    # it had to activate it
+    # WP-CLI prints "Plugin already installed." for a present plugin, and "activated." also for
+    # one that was active already, see `wp plugin list --status=active` above
     changed_when: '"Plugin already installed." not in __wordpress__disable_wp_rest_api_result["stdout"]
-      or "activated." in __wordpress__disable_wp_rest_api_result["stdout"]'
+      or ("activated." in __wordpress__disable_wp_rest_api_result["stdout"]
+      and "disable-wp-rest-api" not in __wordpress__active_plugins_result["stdout_lines"])'
 
   # Older versions of the role deployed wordpress-cron.service/.timer without the name of the
   # instance, so a second instance on the host replaced them. The vHost file wordpress.conf of

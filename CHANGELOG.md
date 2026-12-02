@@ -302,6 +302,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:wordpress**: With WP-CLI 3.0, the role no longer reports active plugins as changed on every run.
 * **role:tools**: On Debian and Ubuntu, the LFOps Bash prompt also shows for root and all other users, whose `~/.bashrc` replaced it; the role now edits these files.
 * A run with `--check` no longer aborts on a host on which a role of `setup_basic` runs for the first time, because a package, a unit or a directory the run would create does not exist yet (aide, at, chrony, firewall with nftables, kernel_settings, lynis, postfix, python_venv, repo_linuxfabrik, rsyslog, schedule_reboot, systemd_journald, system_update).
 * **role:systemd_journald**: `/var/log/journal` gets the mode, group and ACLs of the tmpfiles.d rules of systemd as soon as the role creates it, instead of at the next boot, so AIDE no longer reports the directory after that boot.
