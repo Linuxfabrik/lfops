@@ -20,6 +20,17 @@ selinux__fcontexts__dependent_var: []
 selinux__fcontexts__group_var: []
 selinux__fcontexts__host_var: []
 selinux__fcontexts__role_var: []
+selinux__logins__combined_var: '{{ (
+      selinux__logins__role_var +
+      selinux__logins__dependent_var +
+      selinux__logins__group_var +
+      selinux__logins__host_var
+    ) | linuxfabrik.lfops.combine_lod(unique_key="login")
+  }}'
+selinux__logins__dependent_var: []
+selinux__logins__group_var: []
+selinux__logins__host_var: []
+selinux__logins__role_var: []
 selinux__modules__combined_var: '{{ (
       selinux__modules__role_var +
       selinux__modules__dependent_var +

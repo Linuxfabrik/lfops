@@ -281,6 +281,35 @@
 
 - block:
 
+  - name: 'Combined SELinux login mappings:'
+    ansible.builtin.debug:
+      var: 'selinux__logins__combined_var'
+
+  # Deleting a mapping does not look the account up, so `state: 'absent'` also removes the
+  # mapping of an account that was deleted without `userdel --selinux-user`. libsemanage warns
+  # about such a stale mapping with "libsemanage.add_user: user <name> not in password file"
+  # whenever it rebuilds the policy (`semodule --build`, `semodule --install`). Adding a mapping
+  # requires the account to exist. Source: seobject.loginRecords of policycoreutils 3.6;
+  # verified with libsemanage 2.9, 3.6 and 3.11 on Rocky 8, 9 and 10.
+  - name: 'semanage login --add --seuser ... ...'
+    community.general.selogin:
+      login: '{{ item["login"] }}'
+      seuser: '{{ item["seuser"] | d(omit) }}'
+      serange: '{{ item["serange"] | d(omit) }}'
+      state: '{{ item["state"] | d("present") }}'
+      ignore_selinux_state: true
+    loop: '{{ selinux__logins__combined_var }}'
+    loop_control:
+      label: '{{ item["login"] }}'
+    when: 'selinux__state != "disabled"'
+
+  tags:
+    - 'selinux'
+    - 'selinux:login'
+
+
+- block:
+
   - name: 'Combined SELinux restorecons:'
     ansible.builtin.debug:
       var: 'selinux__restorecons__combined_var'

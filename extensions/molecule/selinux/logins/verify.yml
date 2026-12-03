@@ -1,0 +1,49 @@
+# The local login mappings are the end state the role produces. `getseuserbyname()` is the lookup
+# pam_selinux does at login, so it shows that an existing account actually gets the configured
+# SELinux user.
+- name: 'Verify the SELinux login mappings'
+  hosts: 'systems_under_test'
+  tasks:
+
+    - name: 'semanage login --list --locallist --noheading'
+      ansible.builtin.command: 'semanage login --list --locallist --noheading'
+      changed_when: false
+      register: '__molecule__semanage_login_result'
+
+    - name: 'Assert that the stale mapping of the deleted account is gone'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__semanage_login_result["stdout_lines"] | select("match", "molecule-deleted ") | list | length == 0'
+        fail_msg: '{{ __molecule__semanage_login_result["stdout_lines"] }}'
+        quiet: true
+
+    # RHEL 8 has no `python3` in PATH, only platform-python.
+    - name: 'python3 -c "import selinux; print(selinux.getseuserbyname(\"molecule-staff\")[1])"'
+      ansible.builtin.command:
+        argv:
+          - '{{ ansible_facts["python"]["executable"] }}'
+          - '-c'
+          - 'import selinux; print(selinux.getseuserbyname("molecule-staff")[1])'
+      changed_when: false
+      register: '__molecule__seuser_result'
+
+    - name: 'Assert that molecule-staff logs in as staff_u'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__seuser_result["stdout"] == "staff_u"'
+        fail_msg: 'molecule-staff maps to {{ __molecule__seuser_result["stdout"] }}, expected staff_u'
+        quiet: true
+
+    # The symptom an administrator sees: with a stale mapping, every policy rebuild warns
+    # "libsemanage.add_user: user molecule-deleted not in password file".
+    - name: 'semodule --build'
+      ansible.builtin.command: 'semodule --build'
+      changed_when: false
+      register: '__molecule__semodule_build_result'
+
+    - name: 'Assert that libsemanage no longer warns about the deleted account'
+      ansible.builtin.assert:
+        that:
+          - '"not in password file" not in __molecule__semodule_build_result["stderr"]'
+        fail_msg: '{{ __molecule__semodule_build_result["stderr"] }}'
+        quiet: true

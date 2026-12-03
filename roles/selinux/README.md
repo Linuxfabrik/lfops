@@ -6,6 +6,7 @@
 * toggles SELinux booleans using `setsebool`
 * sets SELinux file contexts using `semanage fcontext`. It does NOT automatically apply them using `restorecon` - have a look at `selinux__restorecons__*_var`
 * manages SELinux ports using `semanage port`
+* maps Linux accounts to SELinux users using `semanage login`
 * applies SELinux contexts to files using `restorecon`
 * compiles and installs custom SELinux policy modules from source (.te, .fc, .if files)
 
@@ -20,6 +21,8 @@ A policy module is compiled on the target host, because a compiled policy packag
 Compiling the same source twice yields a byte-identical policy package, so the role compares what it compiled against what is installed and only calls `semodule --install` when the two differ. Editing a module's source therefore deploys the new version, while an unchanged module reports no change. Removing a module by hand outside of Ansible reinstalls it on the next run.
 
 Under `--check` the role compiles and compares as usual, since that only writes to the temporary directory. It cannot report the resulting `semodule --install` though: Ansible skips command tasks in check mode.
+
+A Linux account deleted without `userdel --selinux-user` leaves its SELinux login mapping behind, and libsemanage then warns `libsemanage.add_user: user <name> not in password file` whenever the policy is rebuilt, for example during `semodule --install`. List such accounts in `selinux__logins__*_var` with `state: 'absent'` to remove the mapping; the [login](https://github.com/Linuxfabrik/lfops/tree/main/roles/login) role does this by itself for the accounts it removes. A mapping with `state: 'present'` can only be added for an account that exists.
 
 Switching SELinux on or off is the one change the running kernel cannot perform, so it only takes effect on the next boot. The role writes `/etc/selinux/config` and, when the [schedule_reboot](https://github.com/Linuxfabrik/lfops/tree/main/roles/schedule_reboot) mechanism is deployed, requests a reboot at the next maintenance window (spool entry `selinux`). Without it, the role only prints a message and leaves the reboot to the operator. Switching between `enforcing` and `permissive` needs no reboot and requests none. Only the run that rewrites the configuration files the request; a later run stays quiet while the reboot is still pending.
 
@@ -46,6 +49,7 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 * `setenforce ...`.
 * `setsebool -P ...`.
 * `semanage fcontext --add --type ...`.
+* `semanage login --add --seuser ...`.
 * `restorecon ...`.
 * `semodule -i ...`.
 * Triggers: none.
@@ -53,6 +57,12 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 `selinux:fcontext`
 
 * `semanage fcontext --add --type ...`.
+* Triggers: none.
+
+`selinux:login`
+
+* `semanage login --add --seuser ...`.
+* `semanage login --delete ...`.
 * Triggers: none.
 
 `selinux:modules`
@@ -124,6 +134,36 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
     * `state`:
 
         * Optional. Whether the SELinux file context must be `absent` or `present`.
+        * Type: String.
+        * Default: `'present'`
+
+`selinux__logins__host_var` / `selinux__logins__group_var`
+
+* A list of dictionaries mapping Linux accounts to SELinux users, like `semanage login`.
+* For the usage in `host_vars` / `group_vars` (can only be used in one group at a time).
+* Type: List of dictionaries.
+* Default: `[]`
+* Subkeys:
+
+    * `login`:
+
+        * Mandatory. Linux account, or a Linux group prefixed with `%`. The account or group must exist for `state: 'present'`.
+        * Type: String.
+
+    * `seuser`:
+
+        * Mandatory for `state: 'present'`. SELinux user, for example `staff_u` or `user_u` (see `semanage user --list`).
+        * Type: String.
+
+    * `serange`:
+
+        * Optional. MLS/MCS range of the mapping.
+        * Type: String.
+        * Default: `'s0'`
+
+    * `state`:
+
+        * Optional. Whether the mapping must be `absent` or `present`.
         * Type: String.
         * Default: `'present'`
 
@@ -247,6 +287,12 @@ selinux__fcontexts__host_var:
   - setype: 'httpd_sys_rw_content_t'
     target: '/var/www/html/nextcloud/.htaccess'
     state: 'present'
+selinux__logins__host_var:
+  - login: 'jdoe'
+    seuser: 'staff_u'
+    serange: 's0-s0:c0.c1023'
+  - login: 'olduser'  # account deleted without `userdel --selinux-user`
+    state: 'absent'
 selinux__modules__host_var:
   - name: 'custom_httpd'
     src: '{{ inventory_dir }}/host_files/{{ inventory_hostname }}/selinux/custom_httpd' # directory containing myapp_policy.te, myapp_policy.fc, myapp_policy.if
