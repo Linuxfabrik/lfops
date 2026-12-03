@@ -20,9 +20,10 @@
 # prove that its handler leaves the database alone in both cases where re-baselining would
 # accept unvetted changes: a database found without the role's check unit, and a last check
 # that reported changes. Finally the probe files are removed, the update-db-if-clean tasks of
-# the role (`--tags aide:update_db`) leave the database alone after that failed check, and the
-# update-db tasks (`--tags aide:update_db_force`) accept the current state, after which the
-# failed state is cleared and the check runs clean again. After that clean check,
+# the role (`--tags aide:update_db`) leave the database alone after that failed check, the
+# update-db-force tasks (`--tags aide:update_db_force`) refuse to run without a database and
+# accept the current state with one, after which the failed state is cleared and the check runs
+# clean again. After that clean check,
 # update-db-if-clean accepts a new file and its removal, and a run of the role that reverts a
 # hand edit of /etc/aide.conf has its handler update the database, so the second verify after
 # the idempotence step starts from the same state.
@@ -599,12 +600,43 @@
           - '__molecule__aide_db_after_if_clean_failed_result["stat"]["checksum"] == __molecule__aide_db_before_if_clean_failed_result["stat"]["checksum"]'
           - '__shared__end_of_play_messages | select("match", "aide: ") | list | length == 1'
 
-    # the same tasks `--tags aide:update_db_force` runs. they have to accept the unit and the config
+    # without a database, the tasks `--tags aide:update_db_force` runs have to stop before they
+    # call aide, and say why. the database is moved aside for this and back afterwards.
+    - name: 'mv /var/lib/aide/aide.db.gz /var/lib/aide/aide.db.gz.lfops-molecule'
+      ansible.builtin.command: 'mv /var/lib/aide/aide.db.gz /var/lib/aide/aide.db.gz.lfops-molecule'
+      changed_when: true
+
+    - block:
+
+      - name: 'Run the update-db-force tasks of the aide role (without a database)'
+        ansible.builtin.include_role:
+          name: 'linuxfabrik.lfops.aide'
+          tasks_from: 'update-db-force.yml'
+
+      - name: 'Fail, since update-db-force ran without a database'
+        ansible.builtin.fail:
+          msg: 'The update-db-force tasks of the aide role did not stop on a host without a database.'
+
+      rescue:
+
+      - name: 'Assert that update-db-force stopped on the missing database, not on the task above'
+        ansible.builtin.assert:
+          that:
+            - 'ansible_failed_task["name"] == "Check that an AIDE database exists"'
+          fail_msg: '{{ ansible_failed_task["name"] }}: {{ ansible_failed_result["msg"] | d("") }}'
+
+      always:
+
+      - name: 'mv /var/lib/aide/aide.db.gz.lfops-molecule /var/lib/aide/aide.db.gz'
+        ansible.builtin.command: 'mv /var/lib/aide/aide.db.gz.lfops-molecule /var/lib/aide/aide.db.gz'
+        changed_when: true
+
+    # the tasks `--tags aide:update_db_force` runs. they have to accept the unit and the config
     # that the two role runs above redeployed, and clear the failed state of the last check.
-    - name: 'Run the update-db tasks of the aide role'
+    - name: 'Run the update-db-force tasks of the aide role'
       ansible.builtin.include_role:
         name: 'linuxfabrik.lfops.aide'
-        tasks_from: 'update-db.yml'
+        tasks_from: 'update-db-force.yml'
 
     - name: 'systemctl is-failed aidecheck.service (after update-db)' # noqa command-instead-of-module (read-only state query)
       ansible.builtin.command: 'systemctl is-failed aidecheck.service'

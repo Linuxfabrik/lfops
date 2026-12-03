@@ -7,8 +7,9 @@
 # add a full check to every run. what changed since the last check is accepted along with the
 # role's change, see the README.
 
-# the same tasks `--tags aide:update_db_force` runs. handlers are not filtered by tags, so the
-# included tasks also run under --tags aide:configure or aide:state.
+# the update tasks `--tags aide:update_db_force` runs, without its check for a database, which
+# the guard covers. handlers are not filtered by tags, so the included tasks also run under
+# --tags aide:configure or aide:state.
 - name: 'aide: update the AIDE database'
   ansible.builtin.include_tasks: 'update-db.yml'
   listen: 'aide: update database'

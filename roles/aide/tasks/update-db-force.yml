@@ -1,0 +1,20 @@
+# what `--tags aide:update_db_force` runs: update-db.yml without the guard of the handler and
+# update-db-if-clean.yml, which only update an existing database. the tag runs without the rest
+# of the role, so on a host the role has not been deployed to, aide or its database is missing,
+# and `aide --update` fails with "flock: failed to execute aide: No such file or directory" (rc
+# 69) or "Couldn't open file /var/lib/aide/aide.db.gz for reading" (rc 18). Verified with
+# util-linux 2.32.1 and aide 0.16 on Rocky 8.
+- name: 'stat /var/lib/aide/aide.db.gz'
+  ansible.builtin.stat:
+    path: '/var/lib/aide/aide.db.gz'
+  register: '__aide__update_db_force_db_stat_result'
+
+- name: 'Check that an AIDE database exists'
+  ansible.builtin.assert:
+    that:
+      - '__aide__update_db_force_db_stat_result["stat"]["exists"]'
+    quiet: true
+    fail_msg: 'aide: There is no AIDE database (/var/lib/aide/aide.db.gz) on this host, so there is nothing to update. Deploy the role first by running the playbook without `--tags aide:update_db_force`.'
+
+- name: 'Update the AIDE database'
+  ansible.builtin.import_tasks: 'update-db.yml'

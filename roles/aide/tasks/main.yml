@@ -337,7 +337,7 @@
     - 'never'
 
 - name: 'Update the AIDE database'
-  ansible.builtin.import_tasks: 'update-db.yml'
+  ansible.builtin.import_tasks: 'update-db-force.yml'
   tags:
     - 'aide:update_db_force'
     - 'never'
