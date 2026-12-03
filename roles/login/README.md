@@ -15,6 +15,15 @@ IMPORTANT:
 
 The role sets a few policy keys in `/etc/login.defs` (`PASS_MAX_DAYS`, `PASS_MIN_DAYS`, `PASS_WARN_AGE`, `UMASK`) in place, leaving the rest of the distribution-provided file untouched. These settings apply to newly created accounts and the next password change only; the role does not retroactively re-age existing accounts (it does not run `chage`). Adjust an existing account's aging manually with `chage` if needed.
 
+On hosts with SELinux enabled, removing an account with `state: 'absent'` also removes its SELinux login mapping (`semanage login --delete`), if there is one. This also cleans up the mapping of an account that is already gone, which otherwise makes libsemanage warn `user <name> not in password file` whenever the policy is rebuilt, for example during `semodule --install`. Mappings of accounts not listed in `login__users__*_var` stay; remove them with the [selinux](https://github.com/Linuxfabrik/lfops/tree/main/roles/selinux) role.
+
+
+## Dependent Roles
+
+Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/README.md) that installs this role runs these for you. Optional ones can be disabled via the playbook's skip variables.
+
+* On Red Hat-family hosts, the SELinux Python bindings must be installed (role: [linuxfabrik.lfops.policycoreutils](https://github.com/Linuxfabrik/lfops/tree/main/roles/policycoreutils)), so that the role can remove the SELinux login mapping of an account it removes.
+
 
 ## Requirements
 
@@ -28,6 +37,7 @@ Manual steps:
 `login`
 
 * Manages users, their groups and SSH authorized_keys.
+* Removes the SELinux login mapping of removed users.
 * Triggers: none.
 
 `login:authorized_keys`

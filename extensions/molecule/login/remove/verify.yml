@@ -3,7 +3,6 @@
 # verify.yml never runs.
 - name: 'Verify the login account is removed'
   hosts: 'systems_under_test'
-  gather_facts: false
   tasks:
 
     - name: 'getent passwd'
@@ -44,3 +43,33 @@
     - name: 'Assert no lingering marker was left behind'
       ansible.builtin.assert:
         that: '"molecule-linger" not in (__molecule__linger_markers_result["files"] | map(attribute="path") | map("basename"))'
+
+    # The SELinux login mapping prepare.yml created. `userdel` keeps it, and libsemanage then warns
+    # "libsemanage.add_user: user molecule-linger not in password file" on every policy rebuild.
+    - name: 'semodule --build'
+      ansible.builtin.command: 'semodule --build'
+      changed_when: false
+      register: '__molecule__semodule_build_result'
+      when: 'ansible_facts["selinux"]["status"] == "enabled"'
+
+    - name: 'Assert that libsemanage no longer warns about the removed account'
+      ansible.builtin.assert:
+        that:
+          - '"not in password file" not in __molecule__semodule_build_result["stderr"]'
+        fail_msg: '{{ __molecule__semodule_build_result["stderr"] }}'
+        quiet: true
+      when: 'ansible_facts["selinux"]["status"] == "enabled"'
+
+    - name: 'grep molecule-linger /etc/selinux/targeted/seusers'
+      ansible.builtin.command: 'grep --count --regexp=^molecule-linger: /etc/selinux/targeted/seusers'
+      changed_when: false
+      failed_when: '__molecule__seusers_result["rc"] not in [0, 1]'
+      register: '__molecule__seusers_result'
+      when: 'ansible_facts["selinux"]["status"] == "enabled"'
+
+    - name: 'Assert that the SELinux login mapping is gone'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__seusers_result["stdout"] == "0"'
+        quiet: true
+      when: 'ansible_facts["selinux"]["status"] == "enabled"'
