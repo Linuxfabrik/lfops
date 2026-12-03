@@ -156,6 +156,10 @@
     in a clone of https://github.com/getgrav/grav for the latest release tag.
   action: 'Drop `grav__php__opcache_blacklist__dependent_var` and its use in `setup_grav`.'
   interval: 'quarterly'
+  last_checked: '2026-12-03'
+  last_result: >
+    Unchanged: Grav 2.2.36 (2026-11-30) still touches the filelist cache file
+    (ConfigServiceProvider.php:319).
 
 - id: 'hetzner-private-static-ip'
   what: >
@@ -224,6 +228,10 @@
     their tasks, plus `icingadb_web__patch_severity_sort`, or adapt the patterns in the
     script to the changed controllers.
   interval: 'quarterly'
+  last_checked: '2026-12-03'
+  last_result: >
+    Unchanged: icingadb-web#1285 and ipl-web#404 open; v1.5.1 (2026-12-02) still sorts
+    by severity and last state change, with the sort strings the script expects.
 
 - id: 'mariadb-socket-selinux'
   what: >
