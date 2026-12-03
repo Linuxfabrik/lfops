@@ -650,6 +650,26 @@ mongodb_max_connections = 1000
 # Specify and uncomment this if you want to include links to the stream in your stream alert mails.
 # This should define the fully qualified base url to your web interface exactly the same way as it is accessed by your users.
 #transport_email_web_interface_url = https://graylog.example.com
+{% if graylog_server__transport_email_enabled | bool %}
+transport_email_enabled = true
+transport_email_hostname = {{ graylog_server__transport_email_hostname }}
+transport_email_port = {{ graylog_server__transport_email_port }}
+transport_email_use_auth = {{ (graylog_server__transport_email_login is defined) | string | lower }}
+{% if graylog_server__transport_email_login is defined %}
+transport_email_auth_username = {{ graylog_server__transport_email_login["username"] }}
+transport_email_auth_password = {{ graylog_server__transport_email_login["password"] }}
+{% endif %}
+{% if graylog_server__transport_email_from_email | length > 0 %}
+transport_email_from_email = {{ graylog_server__transport_email_from_email }}
+{% endif %}
+transport_email_socket_connection_timeout = {{ graylog_server__transport_email_socket_connection_timeout }}
+transport_email_socket_timeout = {{ graylog_server__transport_email_socket_timeout }}
+transport_email_use_tls = {{ graylog_server__transport_email_use_tls | string | lower }}
+transport_email_use_ssl = {{ graylog_server__transport_email_use_ssl | string | lower }}
+{% if graylog_server__transport_email_web_interface_url | length > 0 %}
+transport_email_web_interface_url = {{ graylog_server__transport_email_web_interface_url }}
+{% endif %}
+{% endif %}
 
 # The default connect timeout for outgoing HTTP connections.
 # Values must be a positive duration (and between 1 and 2147483647 when converted to milliseconds).
