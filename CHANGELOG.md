@@ -7,7 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-tbd
+### Breaking Changes
+
+* **role:collabora**: From Collabora Online Enterprise 24.04.21 on, documents may only pull data (inserted graphics, `=WEBSERVICE()`, external cell references) from the WOPI hosts and the host they were loaded from, as upstream ships it: private networks, localhost and the `collabora__coolwsd_post_allow` hosts are no longer allowed as data sources. List other internal data sources in `collabora__coolwsd_lok_allow` before updating.
+
+### Added
+
+* **role:collabora**: Add support for Collabora Online Enterprise 24.04.21.
 
 
 ## [v10.0.0] - 2026-12-03
