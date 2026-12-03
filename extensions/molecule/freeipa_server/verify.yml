@@ -107,3 +107,45 @@
         fail_msg: '{{ __molecule__freeipa_server_healthcheck_log_result["content"] | b64decode | truncate(2000) }}'
       vars:
         __molecule__freeipa_server_healthcheck_report: '{{ __molecule__freeipa_server_healthcheck_log_result["content"] | b64decode | from_json }}'
+
+    # Ask ipa-healthcheck itself whether the KDC runs with one worker per CPU (`--all`, it
+    # only lists problems otherwise), and count the worker processes: the supervisor plus one
+    # child per worker. A host with one CPU runs the KDC without workers, as
+    # ipa-server-install sets it up there.
+    - name: 'getconf _NPROCESSORS_ONLN'
+      ansible.builtin.command: 'getconf _NPROCESSORS_ONLN'
+      changed_when: false
+      register: '__molecule__freeipa_server_cpus_result'
+
+    - name: 'ipa-healthcheck --all --source=ipahealthcheck.ipa.kdc --output-type=json'
+      ansible.builtin.command: 'ipa-healthcheck --all --source=ipahealthcheck.ipa.kdc --output-type=json'
+      changed_when: false
+      failed_when: false
+      register: '__molecule__freeipa_server_kdc_check_result'
+
+    - name: 'ps --no-headers -C krb5kdc -o args='
+      ansible.builtin.command: 'ps --no-headers -C krb5kdc -o args='
+      changed_when: false
+      register: '__molecule__freeipa_server_krb5kdc_ps_result'
+
+    - name: 'Assert that ipa-healthcheck accepts the KDC workers and the KDC runs one worker per CPU'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__freeipa_server_kdc_workers_check | length == 1'
+          - '__molecule__freeipa_server_kdc_workers_check[0]["result"] == "SUCCESS"'
+          - '__molecule__freeipa_server_krb5kdc_ps_result["stdout_lines"] | length == __molecule__freeipa_server_krb5kdc_processes | int'
+        fail_msg: >-
+          CPUs: {{ __molecule__freeipa_server_cpus }},
+          krb5kdc: {{ __molecule__freeipa_server_krb5kdc_ps_result["stdout_lines"] }},
+          ipa-healthcheck: {{ __molecule__freeipa_server_kdc_check_result["stdout"] }}
+      vars:
+        __molecule__freeipa_server_cpus: '{{ __molecule__freeipa_server_cpus_result["stdout"] | int }}'
+        __molecule__freeipa_server_kdc_workers_check: '{{
+            __molecule__freeipa_server_kdc_check_result["stdout"] | from_json
+            | selectattr("check", "eq", "KDCWorkersCheck") | list
+          }}'
+        # the supervisor plus one process per worker, or a single process without workers
+        __molecule__freeipa_server_krb5kdc_processes: '{{
+            (__molecule__freeipa_server_cpus | int + 1)
+            if __molecule__freeipa_server_cpus | int > 1 else 1
+          }}'
