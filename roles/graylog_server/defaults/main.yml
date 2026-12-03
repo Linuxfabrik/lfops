@@ -102,6 +102,15 @@ graylog_server__system_inputs:
     type: 'org.graylog2.inputs.syslog.udp.SyslogUDPInput'
 
 graylog_server__timezone: 'Europe/Zurich'
+graylog_server__transport_email_enabled: false
+graylog_server__transport_email_from_email: '{{ mailto_root__from | d("") }}'
+graylog_server__transport_email_hostname: ''
+graylog_server__transport_email_port: 25
+graylog_server__transport_email_socket_connection_timeout: '10s'
+graylog_server__transport_email_socket_timeout: '10s'
+graylog_server__transport_email_use_ssl: false
+graylog_server__transport_email_use_tls: true
+graylog_server__transport_email_web_interface_url: ''
 graylog_server__trusted_proxies: []
 
 # ---------------------------------------------------

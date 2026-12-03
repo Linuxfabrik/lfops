@@ -392,6 +392,77 @@ graylog_server__root_user:
 * Type: String.
 * Default: `'Europe/Zurich'`
 
+`graylog_server__transport_email_enabled`
+
+* Whether Graylog can send email, for example for email notifications of events. Requires `graylog_server__transport_email_hostname`.
+* Type: Bool.
+* Default: `false`
+
+`graylog_server__transport_email_from_email`
+
+* Sender address of the emails. When empty, every email notification has to set its own sender.
+* Type: String.
+* Default: `mailto_root__from` if defined, else `''`
+
+`graylog_server__transport_email_hostname`
+
+* Hostname or IP address of the SMTP server.
+* Type: String.
+* Default: `''`
+
+`graylog_server__transport_email_login`
+
+* Credentials for the SMTP server. When unset, Graylog sends without authentication.
+* Type: Dictionary.
+* Default: unset
+* Subkeys:
+
+    * `username`:
+
+        * Mandatory. Username.
+        * Type: String.
+
+    * `password`:
+
+        * Mandatory. Password.
+        * Type: String.
+
+`graylog_server__transport_email_port`
+
+* Port of the SMTP server.
+* Type: Number.
+* Default: `25`
+
+`graylog_server__transport_email_socket_connection_timeout`
+
+* Timeout for establishing the connection to the SMTP server.
+* Type: String.
+* Default: `'10s'`
+
+`graylog_server__transport_email_socket_timeout`
+
+* Timeout for reading from and writing to the SMTP server.
+* Type: String.
+* Default: `'10s'`
+
+`graylog_server__transport_email_use_ssl`
+
+* Use SMTP over SSL (SMTPS, usually port 465). Cannot be combined with `graylog_server__transport_email_use_tls`.
+* Type: Bool.
+* Default: `false`
+
+`graylog_server__transport_email_use_tls`
+
+* Use SMTP with STARTTLS (usually port 587). Cannot be combined with `graylog_server__transport_email_use_ssl`.
+* Type: Bool.
+* Default: `true`
+
+`graylog_server__transport_email_web_interface_url`
+
+* Base URL of the Graylog web interface, exactly as the users access it. Used for links in the emails.
+* Type: String.
+* Default: `''`
+
 `graylog_server__trusted_proxies`
 
 * List of trusted proxies that are allowed to set the client address with `X-Forwarded-For` header. May be subnets or hosts.
@@ -509,6 +580,18 @@ graylog_server__system_inputs:
     title: 'Syslog (1514/UDP - managed by Ansible - do not edit)'
     type: 'org.graylog2.inputs.syslog.udp.SyslogUDPInput'
 graylog_server__timezone: 'Europe/Zurich'
+graylog_server__transport_email_enabled: true
+graylog_server__transport_email_from_email: 'graylog@example.com'
+graylog_server__transport_email_hostname: 'mail.example.com'
+graylog_server__transport_email_login:
+  username: 'graylog@example.com'
+  password: 'linuxfabrik'
+graylog_server__transport_email_port: 587
+graylog_server__transport_email_socket_connection_timeout: '10s'
+graylog_server__transport_email_socket_timeout: '10s'
+graylog_server__transport_email_use_ssl: false
+graylog_server__transport_email_use_tls: true
+graylog_server__transport_email_web_interface_url: 'https://graylog.example.com'
 graylog_server__trusted_proxies:
   - '127.0.0.1/32'
   - '0:0:0:0:0:0:0:1/128'

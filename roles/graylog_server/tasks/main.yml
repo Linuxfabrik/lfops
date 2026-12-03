@@ -11,6 +11,20 @@
       fail_msg: 'graylog_server__password_secret must be at least 16 characters'
       quiet: true
 
+  # Graylog refuses to start without a hostname or with both STARTTLS and SMTPS
+  # (EmailConfiguration validators, verified against graylog2-server master fe9a4193de)
+  - name: 'Validate the graylog_server__transport_email_* settings'
+    ansible.builtin.assert:
+      that:
+        - 'graylog_server__transport_email_hostname | length > 0'
+        - 'not (graylog_server__transport_email_use_ssl | bool and graylog_server__transport_email_use_tls | bool)'
+      fail_msg: >
+        With graylog_server__transport_email_enabled, set graylog_server__transport_email_hostname,
+        and enable at most one of graylog_server__transport_email_use_ssl and
+        graylog_server__transport_email_use_tls
+      quiet: true
+    when: 'graylog_server__transport_email_enabled | bool'
+
   tags:
     - 'always'
 
