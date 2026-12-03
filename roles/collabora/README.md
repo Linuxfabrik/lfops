@@ -151,7 +151,7 @@ Manual steps:
 
 `collabora__coolwsd_lok_allow`
 
-* Allowed hosts as an external data source inside edited files, used for example by inserted graphics (PostMessage Action_InsertGraphic), the =WEBSERVICE() function and external cell references. Each entry is a network in CIDR notation, which only matches URLs with an IP address as host, or a regular expression matched against the host of the URL. The WOPI hosts and the host a document was loaded from are always allowed; every other host is denied. From Collabora Online 26.04.6 on, the post_allow hosts and private networks are not allowed implicitly.
+* Allowed hosts as an external data source inside edited files, used for example by inserted graphics (PostMessage Action_InsertGraphic), the =WEBSERVICE() function and external cell references. Each entry is a network in CIDR notation, which only matches URLs with an IP address as host, or a regular expression matched against the host of the URL. The WOPI hosts and the host a document was loaded from are always allowed; every other host is denied. From Collabora Online Enterprise 24.04.21 and CODE 26.04.6 on, the post_allow hosts and private networks are not allowed implicitly.
 * Type: List of strings.
 * Default: `[]`
 
@@ -228,7 +228,7 @@ Manual steps:
 * Controls whether the welcome screen should be shown to the users on new install and updates.
 * Type: Bool.
 * Default: `false`
-* Applies to the versions whose `coolwsd.xml` carries a `welcome` section: CODE 24.04.7 to 24.04.10 and 26.04.2, Enterprise 24.04.13 to 24.04.19, 25.04.12 to 25.04.14 and 26.04.2 to 26.04.5. The other versions ship no such section and ignore the variable.
+* Applies to the versions whose `coolwsd.xml` carries a `welcome` section: CODE 24.04.7 to 24.04.10 and 26.04.2, Enterprise 24.04.13 to 24.04.21, 25.04.12 to 25.04.14 and 26.04.2 to 26.04.5. The other versions ship no such section and ignore the variable.
 
 `collabora__language_packages__host_var` / `collabora__language_packages__group_var`
 
