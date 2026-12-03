@@ -113,6 +113,7 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 
 `php:update`
 
+* The package updates and the purge of other PHP stacks are not run by default, only when the tag is given explicitly.
 * Updates the PHP packages, composer and the PHP modules, and reasserts the ini, the pools and their `[global]` drop-in, the logrotate configuration, the service state and the alternatives. Do not forget to update the repo beforehand.
 * On Debian with `php__version` set, this is also how a major version change is carried out: raise `php__version`, then run this tag. It installs the declared version, moves the pools, alternatives and the FPM service over to it, and purges the stacks of all other versions.
 * Triggers: php-fpm.service restart.

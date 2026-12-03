@@ -60,6 +60,7 @@ Manual steps:
 
 `icinga2_agent:update`
 
+* Not run by default, only when the tag is given explicitly.
 * Updates the Icinga2 package and restarts the service.
 * Triggers: icinga2.service restart.
 

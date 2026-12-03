@@ -148,7 +148,7 @@ Known limitation: `post_tasks` do not run when the play fails (`force_handlers` 
 
 * Naming scheme: `role_name` and `role_name:section`, e.g. `apache_httpd:vhosts`.
 * A tag does only what its name says: `mariadb:users` only manages MariaDB users.
-* The README lists the tags and what they do.
+* The README lists the tags and what they do. A tag whose tasks also carry `never` starts its entry with `* Not run by default, only when the tag is given explicitly.`; if only part of it does, that bullet names the part (see `php:update`).
 * Set tags in the role, not in the playbook.
 * Base package installation needs no tag like `apache:install`.
 * A task usually has multiple tags; consider every area it belongs to.

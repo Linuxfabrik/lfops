@@ -260,6 +260,7 @@ This is a post-installation step and not managed by the role, because `cluster.d
 
 `opensearch:generate_certs`
 
+* Not run by default, only when the tag is given explicitly.
 * Generates self-signed TLS certificates on the Ansible controller using the SearchGuard TLS Tool.
 * Triggers: none.
 

@@ -117,6 +117,7 @@ Manual steps:
 
 `mariadb_server:upgrade`
 
+* Not run by default, only when the tag is given explicitly.
 * Remove old mariadb-server package.
 * Install latest mariadb-server.
 * Update mariadb-client, mariadb-common, mariadb-shared on Red Hat.
@@ -124,7 +125,6 @@ Manual steps:
 * Deploy MariaDB logrotate configuration file.
 * Enable/Disable `mariadb.service`.
 * Run `mysql_upgrade`.
-* Must be explicitly called.
 * Triggers: mariadb.service restart.
 
 `mariadb_server:users`

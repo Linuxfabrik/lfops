@@ -87,6 +87,7 @@ Manual steps:
 
 `monitoring_plugins:remove`
 
+* Not run by default, only when the tag is given explicitly.
 * Removes the Linuxfabrik Monitoring Plugins, whether installed as a package, by this role from source, by the one-line installer or by hand: the packages including their version locks (purged on Debian and Ubuntu), everything listed in the install manifest, every file any release ever placed into `/usr/lib64/nagios/plugins` unless another package owns it, the virtual environment, the sudoers drop-ins, the bash completion and the SELinux policy module. `nagios_run_sudo` is left as it is. Custom plugins are kept unless they carry the name of a Linuxfabrik plugin.
 * Triggers: none.
 
