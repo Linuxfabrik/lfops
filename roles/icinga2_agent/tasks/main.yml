@@ -237,6 +237,30 @@
       group: 'root'
       mode: 0o644
 
+  # Look the host up first instead of telling "already exists" from the error text of a POST:
+  # a web server in front of the Director (`ProxyErrorOverride On`) replaces the JSON body of
+  # the 422 with its own error page, while the status code always gets through. The Director
+  # answers 404 for an unknown name (Director 1.11.9 and 1.12.1 source, ObjectController).
+  - name: 'curl {{ icinga2_agent__icingaweb2_url }}/director/host?name={{ icinga2_agent__cn }}'
+    ansible.builtin.uri:
+      url: '{{ icinga2_agent__icingaweb2_url }}/director/host?name={{ icinga2_agent__cn | urlencode }}'
+      user: '{{ icinga2_agent__icingaweb2_user_login["username"] }}'
+      password: '{{ icinga2_agent__icingaweb2_user_login["password"] }}'
+      force_basic_auth: true
+      method: 'GET'
+      status_code:
+        - 200
+        - 404
+      headers:
+        Accept: 'application/json'
+      validate_certs: '{{ icinga2_agent__validate_certs | bool }}'
+    register: '__icinga2_agent__director_host_lookup'
+    check_mode: false # read-only, the POST below needs its answer also under --check
+    retries: 3 # ride out a brief outage of the Director
+    delay: 10
+    when:
+      - 'icinga2_agent__icingaweb2_user_login is defined and icinga2_agent__icingaweb2_user_login | length > 0'
+
   - name: 'add host to icinga director at {{ icinga2_agent__icingaweb2_url }}/director/host'
     ansible.builtin.uri:
       url: '{{ icinga2_agent__icingaweb2_url }}/director/host'
@@ -254,22 +278,14 @@
         }
       status_code:
         - 201
-        - 422
       body_format: 'json'
       headers:
         Accept: 'application/json'
-      validate_certs: '{{ icinga2_agent__validate_certs }}'
-    register: '__icinga2_agent__director_host_result'
-    # The Director answers 422 "Trying to recreate icinga_host" for a host it already has, which
-    # is the expected answer on every run after the first one. Every other answer is an error
-    # (wrong login, Director or IcingaWeb2 down, another 422), and without a response there is
-    # neither a status nor a JSON body.
-    changed_when: '__icinga2_agent__director_host_result["status"] | d(0) == 201'
-    failed_when:
-      - '__icinga2_agent__director_host_result["status"] | d(0) != 201'
-      - '"Trying to recreate" not in (__icinga2_agent__director_host_result["json"] | d({}))["error"] | d("")'
+      validate_certs: '{{ icinga2_agent__validate_certs | bool }}'
+    changed_when: true # the host was created, every other answer fails the task
     when:
       - 'icinga2_agent__icingaweb2_user_login is defined and icinga2_agent__icingaweb2_user_login | length > 0'
+      - '__icinga2_agent__director_host_lookup["status"] == 404'
 
   # block
   when: 'ansible_facts["os_family"] != "Windows"'
