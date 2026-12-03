@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:selinux**: Maps Linux accounts to SELinux users with `selinux__logins__host_var` / `selinux__logins__group_var`, which also removes the stale mapping of a deleted account that makes libsemanage warn "user ... not in password file".
 * **role:graylog_server**: Graylog can send email, configured with the `graylog_server__transport_email_*` variables.
 * **role:collabora**: Add support for Collabora Online Enterprise 24.04.21.
 
