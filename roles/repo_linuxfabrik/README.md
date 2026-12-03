@@ -3,7 +3,7 @@
 This role deploys the [Linuxfabrik package repository](https://repo.linuxfabrik.ch/), which serves the packages Linuxfabrik builds, for example FirewallFabrik and Glances. The repository has two channels: `release`, which is enabled, and `testing`, which is configured but disabled. New versions go to `testing` first and move to `release` after 7 days.
 
 
-*Available in the next LFOps release.*
+*Available since LFOps `10.0.0`.*
 
 
 ## How the Role Behaves

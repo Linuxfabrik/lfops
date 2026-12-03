@@ -5,7 +5,7 @@ This role installs and configures [RStudio Server Open Source](https://posit.co/
 RStudio Server authenticates against the accounts of the host through PAM and runs the R session of a signed-in user under that user's own account. The role installs and configures the service; the accounts themselves come from wherever the host gets its users.
 
 
-*Available in the next LFOps release.*
+*Available since LFOps `10.0.0`.*
 
 
 ## How the Role Behaves

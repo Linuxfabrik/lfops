@@ -5,7 +5,7 @@ This role installs [R](https://www.r-project.org/) together with pandoc, points 
 EPEL ships R itself but next to no CRAN packages: around two dozen `R-*` packages per RHEL generation, among which `R-shiny`, `R-rmarkdown`, `R-dplyr` and `R-data.table` are not. Everything beyond the base therefore comes through `install.packages()`, which this role drives.
 
 
-*Available in the next LFOps release.*
+*Available since LFOps `10.0.0`.*
 
 
 ## How the Role Behaves

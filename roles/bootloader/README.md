@@ -5,7 +5,7 @@ This role manages the kernel command line of a host, for parameters that only ta
 On the Red Hat family the boot entries are written with `grubby`. Debian and Ubuntu do not package `grubby`, so there the role deploys a GRUB drop-in of its own and regenerates the boot loader configuration.
 
 
-*Available in the next LFOps release.*
+*Available since LFOps `10.0.0`.*
 
 
 ## How the Role Behaves

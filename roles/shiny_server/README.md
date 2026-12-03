@@ -5,7 +5,7 @@ This role installs and configures [Shiny Server Open Source](https://posit.co/pr
 Shiny Server Open Source knows no users, no authentication and no roles. The separation therefore does not happen inside the application but in front of it, in the reverse proxy, and below it, in separate application instances and system accounts.
 
 
-*Available in the next LFOps release.*
+*Available since LFOps `10.0.0`.*
 
 
 ## How the Role Behaves

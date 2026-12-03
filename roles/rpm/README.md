@@ -3,7 +3,7 @@
 This role checks that the RPM database can be read, before any package task depends on it. A damaged database otherwise makes the first package task of a later role abort with `rpmdb open failed` and no hint at the cause. The `setup_basic` playbook runs it first on every host; on Debian and Ubuntu, it does nothing.
 
 
-*Available in the next LFOps release.*
+*Available since LFOps `10.0.0`.*
 
 
 ## How the Role Behaves

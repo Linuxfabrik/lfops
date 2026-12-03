@@ -10,7 +10,7 @@ This role is compatible with the following aide versions:
 * 0.19 (Debian 13, RHEL 9, RHEL 10, Ubuntu 26.04)
 
 
-*Available in the next LFOps release.*
+*Available since LFOps `10.0.0`.*
 
 
 ## How the Role Behaves

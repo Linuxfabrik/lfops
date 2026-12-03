@@ -5,7 +5,7 @@ This role sets options in the `[main]` section of the DNF configuration, `/etc/d
 The role edits the file in place with `community.general.ini_file` instead of deploying a template like most LFOps roles. Only the listed options change, settings added by hand such as `proxy=` or `exclude=` stay, and the file carries no `ansible_managed` header.
 
 
-*Available in the next LFOps release.*
+*Available since LFOps `10.0.0`.*
 
 
 ## How the Role Behaves

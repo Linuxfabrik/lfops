@@ -3,7 +3,7 @@
 This role runs the collaboration server of the [Nextcloud Whiteboard](https://github.com/nextcloud/whiteboard) app as a rootless Podman container. Users of a whiteboard see each other's changes and cursors in real time only through this server, and it records whiteboard sessions with a headless Chromium. Without it, the Whiteboard app works for one user at a time and Nextcloud reports "WebSocket server URL is not configured".
 
 
-*Available in the next LFOps release.*
+*Available since LFOps `10.0.0`.*
 
 
 ## How the Role Behaves

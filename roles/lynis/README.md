@@ -3,7 +3,7 @@
 This role installs [Lynis](https://cisofy.com/lynis/), the security auditing tool, runs an audit of the host once a day through a systemd timer, and deploys `/etc/lynis/custom.prf`, which lists the Lynis tests accepted on the host. The results are left in `/var/log/lynis.log` and `/var/log/lynis-report.dat` for the [lynis-logfile monitoring plugin](https://github.com/Linuxfabrik/monitoring-plugins/tree/main/check-plugins/lynis-logfile) to evaluate.
 
 
-*Available in the next LFOps release.*
+*Available since LFOps `10.0.0`.*
 
 
 ## How the Role Behaves

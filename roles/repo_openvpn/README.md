@@ -3,7 +3,7 @@
 This role deploys the [OpenVPN 2.7 release repository](https://copr.fedorainfracloud.org/coprs/g/OpenVPN/openvpn-release-2.7/), which the OpenVPN community maintains on Fedora Copr.
 
 
-*Available in the next LFOps release.*
+*Available since LFOps `10.0.0`.*
 
 
 ## How the Role Behaves

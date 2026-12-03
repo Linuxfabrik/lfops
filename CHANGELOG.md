@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+tbd
+
+
+## [v10.0.0] - 2026-12-03
+
 **Highlights:** Hosts set up with `setup_basic` follow more of the CIS Benchmarks: root can no longer log in over SSH and USB storage is blocked, so before updating make sure Ansible logs in with an unprivileged user, and allow USB storage on hosts that need it. apache_httpd needs `apache_httpd__mod_security_coreruleset_version` for the OWASP Core Rule Set, and grafana_grizzly and openvpn_server read their files from `host_files/<host>/`. fail2ban follows the sshd port; on hosts with a non-standard port, add trusted networks to `fail2ban__jail_default_ignoreip` first. Apache Solr runs on Debian, Ubuntu and RHEL 10, Nextcloud keeps the apps changed in its web interface, and the `compact` and `dashboard` stdout callbacks make large runs easier to follow.
 
 ### Breaking Changes
@@ -1646,7 +1651,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 * **module_util:gnupg**: Add new module util
 
 
-[Unreleased]: https://github.com/Linuxfabrik/lfops/compare/v9.0.0...HEAD
+[Unreleased]: https://github.com/Linuxfabrik/lfops/compare/v10.0.0...HEAD
+[v10.0.0]: https://github.com/Linuxfabrik/lfops/compare/v9.0.0...v10.0.0
 [v9.0.0]: https://github.com/Linuxfabrik/lfops/compare/v8.0.0...v9.0.0
 [v8.0.0]: https://github.com/Linuxfabrik/lfops/compare/v7.0.0...v8.0.0
 [v7.0.0]: https://github.com/Linuxfabrik/lfops/compare/v6.0.1...v7.0.0
