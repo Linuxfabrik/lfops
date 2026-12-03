@@ -28,7 +28,8 @@ Manual steps:
 
 `icingaweb2_module_director:basket`
 
-* Only runs if explicitly called. Deploys the baskets from the [Linuxfabrik Monitoring Plugins](https://github.com/Linuxfabrik/monitoring-plugins).
+* Not run by default, only when the tag is given explicitly.
+* Deploys the baskets from the [Linuxfabrik Monitoring Plugins](https://github.com/Linuxfabrik/monitoring-plugins).
 * Triggers: none.
 
 `icingaweb2_module_director:configure`

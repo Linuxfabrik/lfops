@@ -81,6 +81,7 @@ Several WordPress instances can share a host as pseudo hosts in the inventory: o
 
 `wordpress:export`
 
+* Not run by default, only when the tag is given explicitly.
 * Exports the site content (posts, pages, comments, custom fields, categories and tags) as a wxr file to `/backup/wordpress-export/<instance>`, which only `apache` and `root` can read.
 * Triggers: none.
 
@@ -92,6 +93,7 @@ Several WordPress instances can share a host as pseudo hosts in the inventory: o
 
 `wordpress:update`
 
+* Not run by default, only when the tag is given explicitly.
 * Updates the WordPress core to `wordpress__version`. Also applies all DB migrations, and updates all plugins and themes.
 * Reloads a running PHP-FPM after the core and again after the plugin and theme updates, so that OPcache does not keep serving old files.
 * Triggers: none.

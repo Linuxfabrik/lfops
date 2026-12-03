@@ -97,7 +97,8 @@ On a replica set with several members, upgrade one member per run with `--limit`
 
 `mongodb:upgrade`
 
-* Upgrades MongoDB to the newest version the repository offers, see [Upgrading MongoDB](#upgrading-mongodb). Only runs if explicitly requested, not with the `mongodb` tag.
+* Not run by default, only when the tag is given explicitly.
+* Upgrades MongoDB to the newest version the repository offers, see [Upgrading MongoDB](#upgrading-mongodb).
 * Triggers: none.
 
 `mongodb:users`

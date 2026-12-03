@@ -48,7 +48,8 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 
 `moodle:moosh_run`
 
-* Runs user-defined Moosh commands. Does not run automatically, manually call with `--tags moodle:moosh_run`.
+* Not run by default, only when the tag is given explicitly.
+* Runs user-defined Moosh commands.
 * Triggers: none.
 
 `moodle:state`

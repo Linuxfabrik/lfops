@@ -37,7 +37,8 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 
 `icingadb:migration`
 
-* Only executed on demand. Prepares the migration of the history from the IDO feature to Icinga DB.
+* Not run by default, only when the tag is given explicitly.
+* Prepares the migration of the history from the IDO feature to Icinga DB.
 * Triggers: none.
 
 

@@ -20,6 +20,7 @@ This role manages LVM (Logical Volume Manager) including partitions, physical vo
 
 `lvm:info`
 
+* Not run by default, only when the tag is given explicitly.
 * Displays current LVM state (lsblk, df, pvs, vgs, lvs).
 * Triggers: none.
 

@@ -32,7 +32,8 @@ Manual steps:
 
 `icingaweb2_module_grafana:monitoring_plugins_graphs`
 
-* Only runs if explicitly called. Deploys the graph configuration for the [Linuxfabrik Monitoring Plugins](https://github.com/Linuxfabrik/monitoring-plugins).
+* Not run by default, only when the tag is given explicitly.
+* Deploys the graph configuration for the [Linuxfabrik Monitoring Plugins](https://github.com/Linuxfabrik/monitoring-plugins).
 * Triggers: none.
 
 

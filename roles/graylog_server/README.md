@@ -58,7 +58,7 @@ Manual steps:
 
 `graylog_server:configure_defaults`
 
-* Only executed on demand.
+* Not run by default, only when the tag is given explicitly.
 * Configures Graylog system inputs via the API.
 * Creates and sets the default index set.
 * Triggers: none.
