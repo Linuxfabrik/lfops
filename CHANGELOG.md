@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 * **role:freeipa_server**: The KDC runs one worker per CPU, also after adding CPUs to the server, which ipa-healthcheck warned about.
 
+### Fixed
+
+* **role:icinga2_agent**: No longer fails with "HTTP Error 422" for hosts that already exist in the Director.
+
 
 ## [v10.0.0] - 2026-12-03
 

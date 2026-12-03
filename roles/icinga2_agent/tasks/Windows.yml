@@ -118,6 +118,27 @@
     tags:
       - 'icinga2_agent:update'
 
+  # Look the host up first, see the same tasks in main.yml for why.
+  - name: 'curl {{ icinga2_agent__icingaweb2_url }}/director/host?name={{ icinga2_agent__cn }}'
+    ansible.windows.win_uri:
+      url: '{{ icinga2_agent__icingaweb2_url }}/director/host?name={{ icinga2_agent__cn | urlencode }}'
+      url_username: '{{ icinga2_agent__icingaweb2_user_login["username"] }}'
+      url_password: '{{ icinga2_agent__icingaweb2_user_login["password"] }}'
+      force_basic_auth: true
+      method: 'GET'
+      status_code:
+        - 200
+        - 404
+      headers:
+        Accept: 'application/json'
+      validate_certs: '{{ icinga2_agent__validate_certs | bool }}'
+    register: '__icinga2_agent__director_host_lookup'
+    check_mode: false # read-only, the POST below needs its answer also under --check
+    retries: 3 # ride out a brief outage of the Director
+    delay: 10
+    when:
+      - 'icinga2_agent__icingaweb2_user_login is defined and icinga2_agent__icingaweb2_user_login | length > 0'
+
   - name: 'add host to icinga director at {{ icinga2_agent__icingaweb2_url }}/director/host'
     ansible.windows.win_uri:
       url: '{{ icinga2_agent__icingaweb2_url }}/director/host'
@@ -136,19 +157,13 @@
       content_type: 'application/json'
       status_code:
         - 201
-        - 422
       headers:
         Accept: 'application/json'
-      validate_certs: '{{ icinga2_agent__validate_certs }}'
-    register: '__icinga2_agent__director_host_result'
-    # The Director answers 422 "Trying to recreate icinga_host" for a host it already has, which
-    # is the expected answer on every run after the first one.
-    changed_when: '__icinga2_agent__director_host_result["status_code"] == 201'
-    failed_when:
-      - '__icinga2_agent__director_host_result["status_code"] != 201'
-      - '"Trying to recreate" not in (__icinga2_agent__director_host_result["json"] | d({}))["error"] | d("")'
+      validate_certs: '{{ icinga2_agent__validate_certs | bool }}'
+    changed_when: true # the host was created, every other answer fails the task
     when:
       - 'icinga2_agent__icingaweb2_user_login is defined and icinga2_agent__icingaweb2_user_login | length > 0'
+      - '__icinga2_agent__director_host_lookup["status_code"] == 404'
 
   tags:
     - 'icinga2_agent'
