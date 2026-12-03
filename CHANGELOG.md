@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 * **role:collabora**: Add support for Collabora Online Enterprise 24.04.21.
 
+### Changed
+
+* **role:freeipa_server**: The KDC runs one worker per CPU, also after adding CPUs to the server, which ipa-healthcheck warned about.
+
 
 ## [v10.0.0] - 2026-12-03
 

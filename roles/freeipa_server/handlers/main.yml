@@ -1,3 +1,8 @@
 - name: 'freeipa_server: systemctl daemon-reload'
   ansible.builtin.systemd:
     daemon_reload: true
+
+- name: 'freeipa_server: systemctl restart krb5kdc'
+  ansible.builtin.service:
+    name: 'krb5kdc'
+    state: 'restarted'

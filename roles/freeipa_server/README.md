@@ -8,6 +8,11 @@ Ideally, the FreeIPA should be installed on a separate server. If that is not po
 *Available since LFOps `2.0.0`.*
 
 
+## How the Role Behaves
+
+* The role sets the number of KDC worker processes (`KRB5KDC_ARGS='-w <n>'` in `/etc/sysconfig/krb5kdc`) to the number of online CPUs on every run, as `ipa-server-install` does once at installation, and restarts `krb5kdc` when the number changes. A host that got more CPUs after the installation would otherwise keep a single KDC process, and `ipa-healthcheck` warns about it. On a host with one CPU, `KRB5KDC_ARGS` stays empty.
+
+
 ## Known Limitations
 
 * The role must be run with Ansible's `linear` strategy (the default). It is incompatible with strategies that reuse the target Python interpreter, such as Mitogen's `mitogen_linear`, because the underlying ansible-freeipa modules use `ipalib`'s global API singleton and fail with `API.bootstrap() already called` on the second module call. The bundled `playbooks/freeipa_server.yml` sets `strategy: 'linear'` explicitly.
@@ -66,12 +71,12 @@ Manual steps:
 
 * Installs and configures FreeIPA as a server.
 * Installs and configures `ipa-healthcheck` and runs it daily through `ipa-healthcheck.timer`, and once right away while there is no report yet.
-* Triggers: none.
+* Triggers: `systemctl daemon-reload`, `systemctl restart krb5kdc`.
 
 `freeipa_server:configure`
 
-* Manages all FreeIPA resources (everything except installation).
-* Triggers: none.
+* Manages all FreeIPA resources (everything except installation), and sets the number of KDC worker processes to the number of CPUs.
+* Triggers: `systemctl restart krb5kdc`.
 
 `freeipa_server:group`
 
