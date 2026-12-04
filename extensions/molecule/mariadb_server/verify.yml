@@ -145,15 +145,15 @@
 
     # ask the running server, the cnf file alone proves nothing. innodb_linux_aio is the role
     # default per OS family, and innodb_use_native_aio shows that InnoDB did not fall back to
-    # simulated AIO.
-    - name: 'mariadb --execute="SELECT @@table_definition_cache, @@innodb_linux_aio, @@innodb_use_native_aio, @@innodb_snapshot_isolation, @@skip_name_resolve, @@table_open_cache_instances"'
-      ansible.builtin.command: 'mariadb --user=mariadb-admin --password=linuxfabrik --host=127.0.0.1 --batch --skip-column-names --execute="SELECT @@table_definition_cache, @@innodb_linux_aio, @@innodb_use_native_aio, @@innodb_snapshot_isolation, @@skip_name_resolve, @@table_open_cache_instances"'
+    # simulated AIO. innodb_log_file_size is a quarter of the default buffer pool of 512M.
+    - name: 'mariadb --execute="SELECT @@table_definition_cache, @@innodb_linux_aio, @@innodb_use_native_aio, @@innodb_snapshot_isolation, @@skip_name_resolve, @@table_open_cache_instances, @@innodb_buffer_pool_size, @@innodb_log_file_size"'
+      ansible.builtin.command: 'mariadb --user=mariadb-admin --password=linuxfabrik --host=127.0.0.1 --batch --skip-column-names --execute="SELECT @@table_definition_cache, @@innodb_linux_aio, @@innodb_use_native_aio, @@innodb_snapshot_isolation, @@skip_name_resolve, @@table_open_cache_instances, @@innodb_buffer_pool_size, @@innodb_log_file_size"'
       register: '__molecule__mariadb_variables_result'
       changed_when: false
 
     - name: 'Assert that the server uses the configured values'
       ansible.builtin.assert:
-        that: '__molecule__mariadb_variables_result["stdout"].split() == ["600", ("aio" if ansible_facts["os_family"] == "RedHat" else "auto"), "1", "1", "1", "16"]'
+        that: '__molecule__mariadb_variables_result["stdout"].split() == ["600", ("aio" if ansible_facts["os_family"] == "RedHat" else "auto"), "1", "1", "1", "16", "536870912", "134217728"]'
         fail_msg: '{{ __molecule__mariadb_variables_result["stdout"] }}'
 
     # With skip_name_resolve, MariaDB warns about every grant bound to a host name whenever it

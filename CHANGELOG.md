@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:mariadb_server**: The InnoDB redo log grows with the buffer pool (a quarter of it, between 96M and 2G), so MariaDB restarts once on hosts with a buffer pool above 384M that do not set `innodb_log_file_size` themselves.
 * **role:freeipa_server**: The KDC runs one worker per CPU, also after adding CPUs to the server, which ipa-healthcheck warned about.
 
 ### Fixed
