@@ -9,12 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
-* **role:collabora**: From Collabora Online Enterprise 24.04.21 on, documents may only pull data (inserted graphics, `=WEBSERVICE()`, external cell references) from the WOPI hosts and the host they were loaded from, as upstream ships it: private networks, localhost and the `collabora__coolwsd_post_allow` hosts are no longer allowed as data sources. List other internal data sources in `collabora__coolwsd_lok_allow` before updating.
+* **role:collabora**: From Collabora Online Enterprise 24.04.21, 25.04.15 and 26.04.6 on, documents may only pull data (inserted graphics, `=WEBSERVICE()`, external cell references) from the WOPI hosts and the host they were loaded from, as upstream ships it: private networks, localhost and the `collabora__coolwsd_post_allow` hosts are no longer allowed as data sources. List other internal data sources in `collabora__coolwsd_lok_allow` before updating.
 
 ### Added
 
 * **role:graylog_server**: Graylog can send email, configured with the `graylog_server__transport_email_*` variables.
-* **role:collabora**: Add support for Collabora Online Enterprise 24.04.21.
+* **role:collabora**: Add support for Collabora Online Enterprise 24.04.21, 25.04.15 and 26.04.6.
 
 ### Changed
 
