@@ -13,7 +13,9 @@
 # change of /root/.lfops-molecule is reported, which only its own rule does, not the default
 # '/root/\..* PERMS' of the same directory, and so is a content change of
 # /boot/efi/lfops-molecule. A certificate renewed in place is not reported, while a certificate
-# with a changed mode and a changed trust bundle in the same directory are. This only works if
+# with a changed mode and a changed trust bundle in the same directory are. Likewise a GeoLite2
+# database replaced as update-maxmind does it is not reported, one with a changed mode is. This
+# only works if
 # the rules and the raw part from the inventory are in effect, since /srv is not monitored
 # otherwise and /opt is by default.
 # In between, the role is run again twice, each time after a change it has to revert, to
@@ -423,6 +425,21 @@
       when:
         - 'not __molecule__aide_trust_bundle_result["stat"]["islnk"]'
 
+    # the way update-maxmind of the maxmind_geoip role does it
+    - name: 'cp GeoLite2-City.mmdb /usr/share/GeoIP/ (replace the probe GeoLite2 database)'
+      ansible.builtin.shell:
+        cmd: >
+          echo lfops-molecule-updated > /tmp/GeoLite2-City.mmdb
+          && \cp /tmp/GeoLite2-City.mmdb /usr/share/GeoIP/
+          && rm -f /tmp/GeoLite2-City.mmdb
+        executable: '/bin/bash'
+      changed_when: true # the content changes on every run
+
+    - name: 'chmod 0600 /usr/share/GeoIP/GeoLite2-Country.mmdb'
+      ansible.builtin.file:
+        path: '/usr/share/GeoIP/GeoLite2-Country.mmdb'
+        mode: 0o600
+
     - name: 'systemctl start --wait aidecheck.service (changed host)' # noqa command-instead-of-module (wait for the check to finish and read its Result)
       ansible.builtin.command: 'systemctl start --wait aidecheck.service'
       changed_when: false
@@ -461,6 +478,8 @@
           - '(__molecule__aide_cert_dir ~ "/lfops-molecule.crt") not in __molecule__aide_changed_log_result["stdout"]'
           - '(__molecule__aide_cert_dir ~ "/lfops-molecule-chain.crt") in __molecule__aide_changed_log_result["stdout"]'
           - '__molecule__aide_trust_bundle in __molecule__aide_changed_log_result["stdout"]'
+          - '"/usr/share/GeoIP/GeoLite2-City.mmdb" not in __molecule__aide_changed_log_result["stdout"]'
+          - '"/usr/share/GeoIP/GeoLite2-Country.mmdb" in __molecule__aide_changed_log_result["stdout"]'
           - '__molecule__aide_changed_log_result["stdout"] is not search("/var/log\\s*(:|$)", multiline=True)'
         fail_msg: '{{ __molecule__aide_changed_log_result["stdout"] }}'
 
@@ -553,6 +572,17 @@
       loop:
         - 'lfops-molecule.crt'
         - 'lfops-molecule-chain.crt'
+
+    - name: 'Restore the probe GeoLite2 databases'
+      ansible.builtin.copy:
+        content: 'lfops-molecule'
+        dest: '/usr/share/GeoIP/{{ item }}'
+        owner: 'root'
+        group: 'root'
+        mode: 0o644
+      loop:
+        - 'GeoLite2-City.mmdb'
+        - 'GeoLite2-Country.mmdb'
 
     - name: 'ln -sfn the trust bundle back to its original path'
       ansible.builtin.file:

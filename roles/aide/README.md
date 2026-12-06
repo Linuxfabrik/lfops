@@ -128,6 +128,7 @@ This role is compatible with the following aide versions:
     * `/opt/*/.bash_history` is checked for permissions only (`PERMS`), like the dot files of root.
     * `/var/log/dnf.log`, `dnf.librepo.log`, `dnf.rpm.log` and `dnf5.log` are checked without their SELinux context, since dnf rotates them by renaming, and each file keeps the SELinux user of whoever ran dnf when it was started.
     * `!/usr/lib/sysimage/rpm` is added. The RPM database lives there on RHEL 10, and every rpm or dnf query rewrites it.
+    * `/usr/share/GeoIP/GeoLite2-ASN.mmdb`, `GeoLite2-City.mmdb` and `GeoLite2-Country.mmdb` are checked for permissions only (`PERMS`), since the maxmind_geoip role replaces them with a new download every week.
     * The audit tool rules of the CIS benchmarks are added.
     * `/etc/ld.so.cache` and `/etc/udev/hwdb.bin` are checked without their inode (`DATAONLY`), since systemd rebuilds both on the first boot after an update.
     * `/boot/efi` is checked without the inode (`DATAONLY`), since the kernel assigns new inode numbers on the vfat EFI system partition at runtime.

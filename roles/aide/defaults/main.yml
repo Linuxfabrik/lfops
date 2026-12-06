@@ -101,6 +101,12 @@ aide__rules__role_var:
     type: 'negative'
   - path: '/usr/share/httpd/\.config/libreoffice'
     type: 'negative'
+  # Not in the shipped list. The update-maxmind timer of the maxmind_geoip role overwrites the
+  # GeoLite2 databases here every week with a new download, with the same owner, mode and
+  # SELinux context, so PERMS still reports anything but the new content. Other files in the
+  # directory, such as those of the geolite2-* packages, keep NORMAL.
+  - path: '/usr/share/GeoIP/GeoLite2-(ASN|City|Country)\.mmdb$'
+    attributes: 'PERMS'
 
   # Admins dot files constantly change, just check perms
   - path: '/root/\..*'
