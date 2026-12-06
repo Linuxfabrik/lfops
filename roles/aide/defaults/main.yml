@@ -64,7 +64,11 @@ aide__rules__role_var:
   # poll, its logs and the caches of Laravel, which the writable directories of the upstream
   # install guide hold, and the git metadata, which its nightly daily.sh fetches. The code and
   # .env stay covered, so an update to a new release is reported. Verified with LibreNMS
-  # 26.10.2 and aide 0.19.2 on Rocky 10.
+  # 26.10.2 and aide 0.19.2 on Rocky 10. /opt/librenms is also the home of the librenms user,
+  # where daily.sh refreshes the caches of Composer and pip below .cache (composer_wrapper.php
+  # and `pip3 install -r requirements.txt` in daily.sh).
+  - path: '/opt/librenms/\.cache'
+    type: 'negative'
   - path: '/opt/librenms/\.git'
     type: 'negative'
   - path: '/opt/librenms/bootstrap/cache'
