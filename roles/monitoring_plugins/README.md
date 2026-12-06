@@ -58,6 +58,8 @@ Manual steps:
 
 ## Switching from the Package to the Source Install
 
+The source install would overwrite the files of the package. As long as a `linuxfabrik-monitoring-plugins` package is installed, the role therefore aborts before changing anything.
+
 1. Set `monitoring_plugins__install_method: 'source'` for the host.
 2. Remove the package and its version lock. The Linuxfabrik package repository stays, as other packages may come from it:
 
