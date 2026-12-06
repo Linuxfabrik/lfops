@@ -634,6 +634,18 @@ aide__rules__role_var:
   # Debian and Ubuntu counterpart, not in the shipped list
   - path: '/boot/grub/grubenv'
     type: 'negative'
+  # Not in the shipped list. On UEFI hosts of the Red Hat family that were installed with RHEL 8,
+  # /boot/grub2/grubenv is only a symlink to ../efi/EFI/<vendor>/grubenv (grub.macros in the
+  # grub2 package of Rocky 8), which aide does not follow, so the rule above leaves the file
+  # itself to '/boot/efi DATAONLY'. Seen with grub2 2.02 on Rocky 8.
+  - path: '/boot/efi/EFI/[^/]+/grubenv$'
+    type: 'negative'
+  # Not in the shipped list. OVMF, the UEFI firmware of KVM guests, keeps the UEFI variables in
+  # this file on the first file system it can write to if the guest has no flash variable store,
+  # and rewrites it on every boot and every change of a variable (ConnectNvVarsToFileSystem() and
+  # UpdateNvVarsOnFileSystem() in OvmfPkg/Library/NvVarsFileLib, verified against edk2 2ca674c).
+  - path: '/boot/efi/NvVars$'
+    type: 'negative'
 aide__service_enabled: true
 aide__timer_enabled: true
 aide__timer_state: 'started'

@@ -12,7 +12,7 @@
 # keyboxd or a new LVM metadata archive, while a new file next to the sockets is. A content
 # change of /root/.lfops-molecule is reported, which only its own rule does, not the default
 # '/root/\..* PERMS' of the same directory, and so is a content change of
-# /boot/efi/lfops-molecule. A certificate renewed in place is not reported, while a certificate
+# /boot/efi/lfops-molecule, but not of a grubenv below /boot/efi/EFI. A certificate renewed in place is not reported, while a certificate
 # with a changed mode and a changed trust bundle in the same directory are. Likewise a GeoLite2
 # database replaced as update-maxmind does it is not reported, one with a changed mode is. This
 # only works if
@@ -384,6 +384,13 @@
       when:
         - '__molecule__efi_fstype_result["stdout"] == "vfat"'
 
+    - name: 'Change the content of /boot/efi/EFI/lfops-molecule/grubenv' # noqa risky-file-permissions (vfat has no modes)
+      ansible.builtin.copy:
+        content: 'lfops-molecule-changed'
+        dest: '/boot/efi/EFI/lfops-molecule/grubenv'
+      when:
+        - '__molecule__efi_fstype_result["stdout"] == "vfat"'
+
     - name: 'Set the paths of the certificate directory and the trust bundle'
       ansible.builtin.set_fact:
         __molecule__aide_cert_dir: '{{ (ansible_facts["os_family"] == "RedHat") | ternary("/etc/pki/tls/certs", "/etc/ssl/certs") }}'
@@ -483,10 +490,11 @@
           - '__molecule__aide_changed_log_result["stdout"] is not search("/var/log\\s*(:|$)", multiline=True)'
         fail_msg: '{{ __molecule__aide_changed_log_result["stdout"] }}'
 
-    - name: 'Assert that the check reports the changed content of /boot/efi/lfops-molecule'
+    - name: 'Assert that the check reports the changed content of /boot/efi/lfops-molecule, but not of the grubenv'
       ansible.builtin.assert:
         that:
           - '"/boot/efi/lfops-molecule" in __molecule__aide_changed_log_result["stdout"]'
+          - '"/boot/efi/EFI/lfops-molecule/grubenv" not in __molecule__aide_changed_log_result["stdout"]'
         fail_msg: '{{ __molecule__aide_changed_log_result["stdout"] }}'
       when:
         - '__molecule__efi_fstype_result["stdout"] == "vfat"'
@@ -559,6 +567,13 @@
       ansible.builtin.copy:
         content: 'lfops-molecule'
         dest: '/boot/efi/lfops-molecule'
+      when:
+        - '__molecule__efi_fstype_result["stdout"] == "vfat"'
+
+    - name: 'Restore the content of /boot/efi/EFI/lfops-molecule/grubenv' # noqa risky-file-permissions (vfat has no modes)
+      ansible.builtin.copy:
+        content: 'lfops-molecule'
+        dest: '/boot/efi/EFI/lfops-molecule/grubenv'
       when:
         - '__molecule__efi_fstype_result["stdout"] == "vfat"'
 
