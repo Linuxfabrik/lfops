@@ -135,6 +135,7 @@ This role is compatible with the following aide versions:
     * `!/boot/efi/EFI/[^/]+/grubenv$` and `!/boot/efi/NvVars$` are added. On RHEL 8 with UEFI, `/boot/grub2/grubenv` is a symlink to the grubenv on the EFI system partition, which GRUB rewrites on every boot, and the UEFI firmware of KVM guests without a flash variable store keeps its variables in `NvVars`.
     * `/etc/aliases.db` is checked for permissions only (`PERMS`), since postfix on the Red Hat family rebuilds it on its start.
     * `/etc/resolv.conf` is checked for permissions only (`PERMS`), since DHCP clients and NetworkManager rewrite it at runtime.
+    * The configs `*.conf` below `/etc/acme.sh` are checked without their SELinux context, since acme.sh replaces them with every change, and each copy gets the SELinux user of whoever ran acme.sh, Ansible or its timer.
     * The certificates `*.crt` in `/etc/pki/tls/certs` and `/etc/ssl/certs` are checked for permissions only (`PERMS`), since acme.sh and other tools renew them in place. The trust bundles `ca-bundle.crt`, `ca-bundle.trust.crt` and `ca-certificates.crt` and the private keys stay fully checked, so a replaced key or a new trusted CA is still reported.
     * `/etc/fwupd/fwupd.conf` is checked without its mode, since fwupd sets the file to 0640 whenever its daemon starts.
     * `/var/log` itself is checked without its link count, which follows its subdirectories.

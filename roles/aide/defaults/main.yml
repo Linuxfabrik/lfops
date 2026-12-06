@@ -395,6 +395,14 @@ aide__rules__role_var:
     attributes: 'NORMAL'
   - path: '/etc/ssl/certs/[^/]+\.crt$'
     attributes: 'PERMS'
+  # Not in the shipped list. acme.sh rewrites its account, CA and certificate configs through a
+  # temporary copy that it renames over the original (_write_conf(), acme.sh 3.1.7). `cp -p`
+  # keeps mode and owner, but the copy gets the SELinux user of whoever runs acme.sh:
+  # `unconfined_u` from Ansible or an SSH session, `system_u` from acme-sh.timer. The default
+  # '/etc PERMS' would report every switch. The keys and certificates keep their rules. Seen with
+  # acme.sh 3.1.7 on Rocky 10.
+  - path: '/etc/acme\.sh/.*\.conf$'
+    attributes: 'PERMS-selinux-xattrs'
   - path: '/etc/pki'
     attributes: 'NORMAL'
   - path: '/etc/ssl'
