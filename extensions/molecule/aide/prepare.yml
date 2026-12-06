@@ -129,10 +129,70 @@
         - 'lfops-molecule-chain.crt'
 
 
+# Two GeoLite2 databases that the database has to contain from the start, so that verify.yml can
+# replace one of them, which the default rule '/usr/share/GeoIP/GeoLite2-(ASN|City|Country)\.mmdb$
+# PERMS' does not report, and change the mode of the other, which it does. The content is no real
+# database, aide does not parse it.
+- name: 'Deploy the probe GeoLite2 databases'
+  hosts: 'systems_under_test'
+
+  tasks:
+
+    - name: 'mkdir -p /usr/share/GeoIP'
+      ansible.builtin.file:
+        path: '/usr/share/GeoIP'
+        state: 'directory'
+        owner: 'root'
+        group: 'root'
+        mode: 0o755
+
+    - name: 'Deploy the probe GeoLite2 databases'
+      ansible.builtin.copy:
+        content: 'lfops-molecule'
+        dest: '/usr/share/GeoIP/{{ item }}'
+        owner: 'root'
+        group: 'root'
+        mode: 0o644
+      loop:
+        - 'GeoLite2-City.mmdb'
+        - 'GeoLite2-Country.mmdb'
+
+
+# Two acme.sh configs that the database has to contain from the start, so that verify.yml can
+# change the SELinux user of one of them, as acme.sh does when acme-sh.timer rewrites a config
+# that Ansible wrote, which the default rule '/etc/acme\.sh/.*\.conf$ PERMS-selinux-xattrs' does
+# not report, and change the mode of the other, which it does.
+- name: 'Deploy the probe acme.sh configs'
+  hosts: 'systems_under_test'
+
+  tasks:
+
+    - name: 'mkdir -p /etc/acme.sh/certs/lfops-molecule_ecc'
+      ansible.builtin.file:
+        path: '/etc/acme.sh/certs/lfops-molecule_ecc'
+        state: 'directory'
+        owner: 'root'
+        group: 'root'
+        mode: 0o700
+
+    - name: 'Deploy the probe acme.sh configs'
+      ansible.builtin.copy:
+        content: "Le_Domain='lfops-molecule'\n"
+        dest: '/etc/acme.sh/certs/lfops-molecule_ecc/{{ item }}'
+        owner: 'root'
+        group: 'root'
+        mode: 0o644
+        seuser: '{{ (ansible_facts["selinux"]["status"] == "enabled") | ternary("unconfined_u", omit) }}'
+      loop:
+        - 'lfops-molecule.conf'
+        - 'lfops-molecule.csr.conf'
+
+
 # A file on the EFI system partition that the database has to contain from the start, so that
 # verify.yml can show that the default rule '/boot/efi DATAONLY' ignores the inode numbers vfat
-# hands out anew, but still reports a changed content. No owner, group or mode: vfat has none
-# per file, the mount options set them.
+# hands out anew, but still reports a changed content, while a changed grubenv below
+# /boot/efi/EFI is not reported. No owner, group or mode: vfat has none per file, the mount
+# options set them.
 - name: 'Deploy /boot/efi/lfops-molecule'
   hosts: 'systems_under_test'
 
@@ -148,6 +208,22 @@
       ansible.builtin.copy:
         content: 'lfops-molecule'
         dest: '/boot/efi/lfops-molecule'
+      when:
+        - '__molecule__efi_fstype_result["stdout"] == "vfat"'
+
+    # a grubenv below /boot/efi/EFI/<vendor>, as on RHEL 8 with UEFI, which the default rule
+    # '!/boot/efi/EFI/[^/]+/grubenv$' has to leave out of the check
+    - name: 'mkdir -p /boot/efi/EFI/lfops-molecule' # noqa risky-file-permissions (vfat has no modes)
+      ansible.builtin.file:
+        path: '/boot/efi/EFI/lfops-molecule'
+        state: 'directory'
+      when:
+        - '__molecule__efi_fstype_result["stdout"] == "vfat"'
+
+    - name: 'Deploy /boot/efi/EFI/lfops-molecule/grubenv' # noqa risky-file-permissions (vfat has no modes)
+      ansible.builtin.copy:
+        content: 'lfops-molecule'
+        dest: '/boot/efi/EFI/lfops-molecule/grubenv'
       when:
         - '__molecule__efi_fstype_result["stdout"] == "vfat"'
 

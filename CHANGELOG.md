@@ -23,6 +23,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:aide**: The check no longer reports the acme.sh configs in `/etc/acme.sh` when their SELinux user changes, which happens whenever the acme.sh timer renews a certificate that Ansible issued.
+* **role:aide**: The check no longer reports the Composer and pip caches that the nightly LibreNMS update refreshes in `/opt/librenms/.cache`.
+* **role:aide**: The check no longer reports the GRUB environment on the EFI system partition of RHEL 8 hosts, which changes on every boot, nor the `NvVars` file of KVM guests without a UEFI variable store.
+* **role:aide**: The check no longer reports the weekly update of the GeoLite2 databases by the maxmind_geoip role, while their permissions stay checked.
 * **role:icinga2_agent**: No longer fails with "HTTP Error 422" for hosts that already exist in the Director.
 
 
