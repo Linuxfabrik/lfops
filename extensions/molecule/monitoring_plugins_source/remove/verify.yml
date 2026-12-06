@@ -59,9 +59,8 @@
 
     - name: 'Find the files of the former repository'
       ansible.builtin.find:
-        paths:
-          - '/etc/apt/sources.list.d'
-          - '/etc/yum.repos.d'
+        # only the directory of the platform, a missing one makes find warn
+        paths: '{{ "/etc/yum.repos.d" if ansible_facts["os_family"] == "RedHat" else "/etc/apt/sources.list.d" }}'
         patterns: 'linuxfabrik-monitoring-plugins*'
       register: '__molecule__repo_files'
 
