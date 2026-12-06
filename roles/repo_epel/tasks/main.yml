@@ -27,6 +27,31 @@
       shared__remove_rpmnew_rpmsave_config_file: '{{ item }}'
     loop: '{{ __repo_epel__repo_files }}'
 
+  # Earlier versions of this role deployed epel-modular.repo and epel-testing-modular.repo.
+  # Their repositories are retired upstream (https://pagure.io/epel/issue/198), so the role
+  # stopped deploying them, but the files stayed on the hosts and may still point to a
+  # mirror. A file the epel-release package owns is left alone: the package ships both
+  # disabled, and an update would restore them. Verified against epel-release-8-22 on Rocky 8.
+  - name: 'rpm --query --file /etc/yum.repos.d/epel-modular.repo /etc/yum.repos.d/epel-testing-modular.repo' # noqa command-instead-of-module (no module maps a file to its owning package)
+    ansible.builtin.command: 'rpm --query --file {{ item }}'
+    register: '__repo_epel__modular_owner_result'
+    loop:
+      - '/etc/yum.repos.d/epel-modular.repo'
+      - '/etc/yum.repos.d/epel-testing-modular.repo'
+    changed_when: false
+    failed_when: false # rc 1 for a file that no package owns or that does not exist
+    check_mode: false # run task even if `--check` is specified
+
+  - name: 'Remove the EPEL modular repo files that no package owns'
+    ansible.builtin.file:
+      path: '{{ item["item"] }}'
+      state: 'absent'
+    loop: '{{ __repo_epel__modular_owner_result["results"] }}'
+    loop_control:
+      label: '{{ item["item"] }}'
+    when:
+      - 'item["rc"] != 0'
+
   - name: 'curl {{ __repo_epel__gpg_key_url }} --output /tmp/ansible.{{ __repo_epel__gpg_key_dest | basename }}'
     ansible.builtin.get_url:
       url: '{{ __repo_epel__gpg_key_url }}'

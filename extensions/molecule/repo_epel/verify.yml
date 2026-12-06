@@ -47,3 +47,19 @@
       ansible.builtin.assert:
         that: '__molecule__repoquery_result["stdout"] is search("^htop-")'
         fail_msg: 'dnf found no htop in epel: {{ __molecule__repoquery_result["stdout"] }} {{ __molecule__repoquery_result["stderr"] }}'
+
+    - name: 'stat /etc/yum.repos.d/epel-modular.repo /etc/yum.repos.d/epel-testing-modular.repo'
+      ansible.builtin.stat:
+        path: '/etc/yum.repos.d/{{ item }}.repo'
+      loop:
+        - 'epel-modular'
+        - 'epel-testing-modular'
+      register: '__molecule__modular_stat_result'
+
+    - name: 'Assert the EPEL modular repo files that no package owns are gone'
+      ansible.builtin.assert:
+        that: 'not item["stat"]["exists"]'
+        fail_msg: '{{ item["item"] }}.repo is still there'
+      loop: '{{ __molecule__modular_stat_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] }}'
