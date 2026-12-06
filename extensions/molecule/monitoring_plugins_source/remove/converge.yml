@@ -4,8 +4,9 @@
 
 # A playbook cannot select tags for itself, so this play calls the playbook under test as separate
 # ansible-playbook runs against the same inventory and limit, the way an admin does it. The first
-# run installs the package, the second removes it with the tags the README names. Every converge,
-# the idempotence run included, goes through the whole switch again.
+# run installs the package, the second asks for the source install and has to be refused, the third
+# removes the package with the tags the README names. Every converge, the idempotence run included,
+# goes through the whole switch again.
 - name: 'Install the monitoring plugins from the package'
   hosts: 'localhost'
   gather_facts: false
@@ -26,6 +27,61 @@
       environment:
         ANSIBLE_RETRY_FILES_ENABLED: 'false'
       changed_when: false # reports whether the run succeeded, the run itself is not under test
+
+
+# The inventory asks for the source install while the package is installed. The run has to abort
+# in the preflight check of the role, before it writes anything of the source install.
+- name: 'Run the source install over the package'
+  hosts: 'localhost'
+  gather_facts: false
+  become: false
+  tasks:
+
+    - name: 'ansible-playbook linuxfabrik.lfops.monitoring_plugins'
+      ansible.builtin.command:
+        argv: '{{
+            ["ansible-playbook"]
+            + (ansible_inventory_sources | map("regex_replace", "^", "--inventory=") | list)
+            + ["--limit=" ~ ansible_limit | d("all"),
+               "linuxfabrik.lfops.monitoring_plugins"]
+          }}'
+      environment:
+        ANSIBLE_RETRY_FILES_ENABLED: 'false'
+        # the dashboard callback of config.yml summarizes a failure and drops its message
+        ANSIBLE_STDOUT_CALLBACK: 'ansible.builtin.default'
+      register: '__molecule__source_over_package_result'
+      changed_when: false # the run is expected to fail before it changes anything
+      failed_when: false # asserted below
+
+    - name: 'Assert that the preflight check refused the source install on every host'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__source_over_package_result["rc"] != 0'
+          - '__molecule__source_over_package_output is search("Make sure no monitoring plugins package is installed for the source install")'
+          - '__molecule__source_over_package_output is search("installed\\s+as\\s+a\\s+package")'
+        fail_msg: '{{ __molecule__source_over_package_output.splitlines() | select("search", "fatal|FAILED|TASK") | list }}'
+      vars:
+        __molecule__source_over_package_output: '{{
+            __molecule__source_over_package_result["stdout"]
+            ~ __molecule__source_over_package_result["stderr"]
+          }}'
+
+
+- name: 'Assert that the refused run left no source install behind'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  tasks:
+
+    - name: 'stat /usr/lib64/linuxfabrik-monitoring-plugins/install-manifest.txt'
+      ansible.builtin.stat:
+        path: '/usr/lib64/linuxfabrik-monitoring-plugins/install-manifest.txt'
+      register: '__molecule__manifest_stat'
+
+    - name: 'Assert that the source install did not run'
+      ansible.builtin.assert:
+        that:
+          - 'not __molecule__manifest_stat["stat"]["exists"]'
+        fail_msg: 'the source install wrote its manifest over the package'
 
 
 # A plugin of the admin's own, which the removal has to leave alone.

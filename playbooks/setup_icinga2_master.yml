@@ -154,6 +154,16 @@
         - 'grafana_grizzly'
         - 'grafana_grizzly:apply'
 
+    - name: 'Run the preflight checks of the monitoring_plugins role'
+      ansible.builtin.include_role:
+        name: 'linuxfabrik.lfops.monitoring_plugins'
+        tasks_from: 'preflight.yml'
+      when:
+        - 'not setup_icinga2_master__monitoring_plugins__skip_role__internal_var'
+      tags:
+        - 'monitoring_plugins'
+        - 'monitoring_plugins:custom'
+
 
   roles:
 
