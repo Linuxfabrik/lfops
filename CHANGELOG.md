@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **role:acme_sh**: Certificates are issued as ECDSA P-384 instead of P-256, and existing P-256 certificates are reissued on the next run. Set `acme_sh__key_length: 'ec-256'` to keep them.
 * **role:monitoring_plugins**: With `monitoring_plugins__install_method: 'source'`, the role and the `setup_basic` and `setup_icinga2_master` playbooks abort as long as a `linuxfabrik-monitoring-plugins` package is installed, instead of overwriting its files. Remove the package first with `--tags monitoring_plugins:remove`, as the role README describes.
 * **role:collabora**: From Collabora Online Enterprise 24.04.21, 25.04.15 and 26.04.6 on, documents may only pull data (inserted graphics, `=WEBSERVICE()`, external cell references) from the WOPI hosts and the host they were loaded from, as upstream ships it: private networks, localhost and the `collabora__coolwsd_post_allow` hosts are no longer allowed as data sources. List other internal data sources in `collabora__coolwsd_lok_allow` before updating.
 

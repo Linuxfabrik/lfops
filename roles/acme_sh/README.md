@@ -20,7 +20,7 @@ acme.sh is installed as the `acme.sh` package and updated by the package manager
 
 A host on which acme.sh was installed to `/opt/acme.sh` by an earlier version of this role is migrated on the next run: once the package is installed, the role removes `/opt/acme.sh` and the lines that the installer added to the rc files of root (`.bash_profile`, `.bashrc`, `.cshrc`, `.profile`, `.tcshrc`, `.zshrc`). It also removes `/root/.acme.sh` if it holds nothing but a copy of the acme.sh program; with anything else in it, such as certificates or an account, the directory is kept and reported at the end of the play. `/etc/acme.sh` stays untouched, so certificates and renewals carry on. If the package cannot be installed, the run aborts before this cleanup and the old installation keeps working.
 
-Certificates are issued with the key type set by `acme_sh__key_length`, which defaults to ECDSA P-256 (`ec-256`). ECDSA P-256 offers security equivalent to RSA-3072 at a lower handshake cost and is universally supported by current clients. A certificate that was previously issued as RSA is reissued as ECDSA: acme.sh keeps RSA and ECDSA certificates in separate stores, so the ECDSA certificate is issued next to the existing RSA one and then installed to the same paths under `/etc/pki/`. Apache picks up the new certificate on reload without any vHost change. The superseded RSA certificate is dropped from acme.sh's renewal list, and its files are left in place. To keep issuing RSA, set `acme_sh__key_length` to an RSA value such as `4096`.
+Certificates are issued with the key type set by `acme_sh__key_length`, which defaults to ECDSA P-384 (`ec-384`). A certificate that exists with a different key type or length is reissued on the next run, even if it is not yet due for renewal. acme.sh keeps RSA and ECDSA certificates in separate stores, so an ECDSA certificate replacing an RSA one is issued next to it and then installed to the same paths under `/etc/pki/`; a change within one key type (e.g. `ec-256` to `ec-384`) replaces the certificate in its store. Apache picks up the new certificate on reload without any vHost change. After a switch from RSA to ECDSA, the superseded RSA certificate is dropped from acme.sh's renewal list, and its files are left in place. To keep issuing RSA, set `acme_sh__key_length` to an RSA value such as `4096`.
 
 The role installs a certificate and runs the reload command only when it just (re)issued that certificate, or when the installed file differs from the one acme.sh issued (self-heal). It does not reinstall and reload on every run. Ongoing renewals are installed and reloaded by acme.sh itself, driven by the `acme-sh` systemd timer, using the paths saved at install time.
 
@@ -144,7 +144,8 @@ acme_sh__certificates:
 
 * Key type and length of the certificates to issue. RSA: `2048`, `3072`, `4096`. ECDSA: `ec-256` (P-256), `ec-384` (P-384), `ec-521` (P-521).
 * Type: String.
-* Default: `'ec-256'`
+* Default: `'ec-384'`
+* Deviates from the acme.sh default `ec-256`: Chrome stops trusting CAs with P-256 keys, and Let's Encrypt advises against requesting P-256 certificates, recommending P-384 or RSA-3072 instead.
 
 `acme_sh__reload_cmd`
 
@@ -165,7 +166,7 @@ acme_sh__deploy_to_host: 'proxy02.example.com'
 acme_sh__deploy_to_host_hook: 'ssh'
 acme_sh__deploy_to_host_reload_cmd: 'systemctl reload nginx'
 acme_sh__deploy_to_host_user: 'root'
-acme_sh__key_length: 'ec-256'
+acme_sh__key_length: 'ec-384'
 acme_sh__timer_enabled: true
 acme_sh__reload_cmd: 'systemctl reload nginx'
 ```
