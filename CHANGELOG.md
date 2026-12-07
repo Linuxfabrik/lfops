@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:grafana_grizzly**: No longer warns "Unable to find ... grafana_grizzly" on hosts without own grizzly resources in `host_files/<host>/grafana_grizzly/`.
 * **role:repo_epel**: Removes the leftover `epel-modular.repo` and `epel-testing-modular.repo` of earlier role versions, which could still point to a mirror.
 * **role:aide**: The check no longer reports the acme.sh configs in `/etc/acme.sh` when their SELinux user changes, which happens whenever the acme.sh timer renews a certificate that Ansible issued.
 * **role:aide**: The check no longer reports the Composer and pip caches that the nightly LibreNMS update refreshes in `/opt/librenms/.cache`.
