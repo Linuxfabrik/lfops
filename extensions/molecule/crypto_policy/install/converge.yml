@@ -1,0 +1,2 @@
+- name: 'Converge crypto_policy playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.crypto_policy'
