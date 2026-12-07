@@ -1,0 +1,2 @@
+# Molecule scenario marker for the 'install' sub-scenario, run with
+# `molecule test --scenario-name crypto_policy/install`.

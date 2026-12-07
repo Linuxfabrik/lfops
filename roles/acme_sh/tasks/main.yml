@@ -210,9 +210,9 @@
            | list }}
 
   # Names that do not yet have a certificate with the requested key length, so they need to be
-  # (re)issued. This drives the RSA -> ECDSA conversion too: changing the key length makes the
-  # existing RSA line stop matching, so the name lands here and acme.sh issues a fresh
-  # certificate into the ECC store (a different directory), without needing `--force`.
+  # (re)issued. This drives a key type change too: changing the key length makes the existing
+  # line stop matching, so the name lands here. RSA -> ECDSA issues into the ECC store (a
+  # different directory); a change within one store relies on `--force` in issue-cert.yml.
   - name: 'Determine which certificates need to be issued'
     ansible.builtin.set_fact:
       __acme_sh__to_issue: >-

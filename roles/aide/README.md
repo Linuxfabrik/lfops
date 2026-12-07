@@ -120,7 +120,7 @@ This role is compatible with the following aide versions:
     * `!/opt/cool/cache` is added. Collabora caches the settings it fetches from the WOPI host there, per host and per user, and deletes them after some time of disuse.
     * `!/opt/cool/child-roots` is added. Collabora creates a jail per process there, under a new name on every start.
     * `!/opt/gitlab/sv/[^/]+/(log/)?supervise` and `!/opt/gitlab/var` are added. GitLab writes the pid and the state of its services there whenever it starts them.
-    * `!/opt/librenms/\.git`, `!/opt/librenms/bootstrap/cache`, `!/opt/librenms/logs`, `!/opt/librenms/rrd` and `!/opt/librenms/storage` are added. LibreNMS writes its time series, logs and caches there with every poll, and its nightly `daily.sh` fetches the git metadata. The code and `.env` stay covered, so an update to a new release is reported.
+    * `!/opt/librenms/\.cache`, `!/opt/librenms/\.git`, `!/opt/librenms/bootstrap/cache`, `!/opt/librenms/logs`, `!/opt/librenms/rrd` and `!/opt/librenms/storage` are added. LibreNMS writes its time series, logs and caches there with every poll, and its nightly `daily.sh` fetches the git metadata and refreshes the caches of Composer and pip. The code and `.env` stay covered, so an update to a new release is reported.
     * `!/opt/[^/]+/\.local/share/containers` is added. Rootless podman of service users with their home below `/opt` rewrites its container storage on every container start and image update.
     * `!/root/\.mongodb/mongosh` is added. mongosh writes a log file per session there and removes the old ones itself.
     * `!/root/\.wp-cli/cache` is added. WP-CLI keeps every WordPress release that the wordpress role downloads as root there.
@@ -128,11 +128,14 @@ This role is compatible with the following aide versions:
     * `/opt/*/.bash_history` is checked for permissions only (`PERMS`), like the dot files of root.
     * `/var/log/dnf.log`, `dnf.librepo.log`, `dnf.rpm.log` and `dnf5.log` are checked without their SELinux context, since dnf rotates them by renaming, and each file keeps the SELinux user of whoever ran dnf when it was started.
     * `!/usr/lib/sysimage/rpm` is added. The RPM database lives there on RHEL 10, and every rpm or dnf query rewrites it.
+    * `/usr/share/GeoIP/GeoLite2-ASN.mmdb`, `GeoLite2-City.mmdb` and `GeoLite2-Country.mmdb` are checked for permissions only (`PERMS`), since the maxmind_geoip role replaces them with a new download every week.
     * The audit tool rules of the CIS benchmarks are added.
     * `/etc/ld.so.cache` and `/etc/udev/hwdb.bin` are checked without their inode (`DATAONLY`), since systemd rebuilds both on the first boot after an update.
     * `/boot/efi` is checked without the inode (`DATAONLY`), since the kernel assigns new inode numbers on the vfat EFI system partition at runtime.
+    * `!/boot/efi/EFI/[^/]+/grubenv$` and `!/boot/efi/NvVars$` are added. On RHEL 8 with UEFI, `/boot/grub2/grubenv` is a symlink to the grubenv on the EFI system partition, which GRUB rewrites on every boot, and the UEFI firmware of KVM guests without a flash variable store keeps its variables in `NvVars`.
     * `/etc/aliases.db` is checked for permissions only (`PERMS`), since postfix on the Red Hat family rebuilds it on its start.
     * `/etc/resolv.conf` is checked for permissions only (`PERMS`), since DHCP clients and NetworkManager rewrite it at runtime.
+    * The configs `*.conf` below `/etc/acme.sh` are checked without their SELinux context, since acme.sh replaces them with every change, and each copy gets the SELinux user of whoever ran acme.sh, Ansible or its timer.
     * The certificates `*.crt` in `/etc/pki/tls/certs` and `/etc/ssl/certs` are checked for permissions only (`PERMS`), since acme.sh and other tools renew them in place. The trust bundles `ca-bundle.crt`, `ca-bundle.trust.crt` and `ca-certificates.crt` and the private keys stay fully checked, so a replaced key or a new trusted CA is still reported.
     * `/etc/fwupd/fwupd.conf` is checked without its mode, since fwupd sets the file to 0640 whenever its daemon starts.
     * `/var/log` itself is checked without its link count, which follows its subdirectories.

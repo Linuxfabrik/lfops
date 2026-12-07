@@ -64,6 +64,30 @@
            else ["/usr/local/bin/update-and-reboot"])
       }}'
 
+  # the scripts used to write their scratch files to fixed names in /tmp, where they stayed
+  # behind. Lynis reports such files as old (FILE-6354) once they were not read for 90 days.
+  - name: 'rm -f the scratch files of earlier script versions in /tmp'
+    ansible.builtin.file:
+      path: '/tmp/{{ item }}'
+      state: 'absent'
+    loop:
+      - 'autoremove-output'
+      - 'check-update'
+      - 'dpkg-configure-output'
+      - 'makecache-stderr'
+      - 'needs-restarting'
+      - 'reboothint'
+      - 'security-check-stderr'
+      - 'security-needs-restarting'
+      - 'security-reboothint'
+      - 'security-update'
+      - 'security-update-packages'
+      - 'security-update-stderr'
+      - 'system-update-check-stderr'
+      - 'system-update-stderr'
+      - 'update_output'
+      - 'update_output.new'
+
   - name: 'Deploy /etc/systemd/system/notify-and-schedule.service'
     ansible.builtin.template:
       backup: true

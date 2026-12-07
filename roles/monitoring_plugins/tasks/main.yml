@@ -1,3 +1,7 @@
+- name: 'Run the preflight checks'
+  ansible.builtin.import_tasks: 'preflight.yml'
+
+
 - name: 'Set platform/version specific variables'
   ansible.builtin.import_role:
     name: 'shared'

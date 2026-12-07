@@ -9,21 +9,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
-* **role:collabora**: From Collabora Online Enterprise 24.04.21 on, documents may only pull data (inserted graphics, `=WEBSERVICE()`, external cell references) from the WOPI hosts and the host they were loaded from, as upstream ships it: private networks, localhost and the `collabora__coolwsd_post_allow` hosts are no longer allowed as data sources. List other internal data sources in `collabora__coolwsd_lok_allow` before updating.
+* **role:crypto_policy**: On RHEL 9, the default policy adds the `PQ` sub-policy, so TLS and SSH use the hybrid post-quantum key exchange with clients that support it, after the reboot the role requests. Hosts whose repositories stop before RHEL 9.7 fail with `Unknown policy 'PQ'`; set `crypto_policy__policy` to the previous value there.
+* **role:acme_sh**: Certificates are issued as ECDSA P-384 instead of P-256, and existing P-256 certificates are reissued on the next run. Set `acme_sh__key_length: 'ec-256'` to keep them.
+* **role:monitoring_plugins**: With `monitoring_plugins__install_method: 'source'`, the role and the `setup_basic` and `setup_icinga2_master` playbooks abort as long as a `linuxfabrik-monitoring-plugins` package is installed, instead of overwriting its files. Remove the package first with `--tags monitoring_plugins:remove`, as the role README describes.
+* **role:collabora**: From Collabora Online Enterprise 24.04.21, 25.04.15 and 26.04.6 on, documents may only pull data (inserted graphics, `=WEBSERVICE()`, external cell references) from the WOPI hosts and the host they were loaded from, as upstream ships it: private networks, localhost and the `collabora__coolwsd_post_allow` hosts are no longer allowed as data sources. List other internal data sources in `collabora__coolwsd_lok_allow` before updating.
 
 ### Added
 
 * **role:selinux**: Maps Linux accounts to SELinux users with `selinux__logins__host_var` / `selinux__logins__group_var`, which also removes the stale mapping of a deleted account that makes libsemanage warn "user ... not in password file".
 * **role:graylog_server**: Graylog can send email, configured with the `graylog_server__transport_email_*` variables.
-* **role:collabora**: Add support for Collabora Online Enterprise 24.04.21.
+* **role:collabora**: Add support for Collabora Online Enterprise 24.04.21, 25.04.15 and 26.04.6.
 
 ### Changed
 
+* **role:mariadb_server**: The InnoDB redo log grows with the buffer pool (a quarter of it, between 96M and 2G), so MariaDB restarts once on hosts with a buffer pool above 384M that do not set `innodb_log_file_size` themselves.
 * **role:freeipa_server**: The KDC runs one worker per CPU, also after adding CPUs to the server, which ipa-healthcheck warned about.
 
 ### Fixed
 
 * **role:login, playbook:login**: Removing an account also removes its SELinux login mapping, which made libsemanage warn "user ... not in password file" on every policy rebuild; on RHEL the login playbook installs `policycoreutils-python-utils` for this ([#733](https://github.com/Linuxfabrik/lfops/issues/733)).
+* **role:acme_sh**: Changing `acme_sh__key_length` within ECDSA or within RSA (e.g. `ec-256` to `ec-384`) no longer aborts the run with exit code 2.
+* **role:system_update**: The update scripts no longer leave files in `/tmp`, which Lynis reported as old (FILE-6354), and the role removes those of earlier versions.
+* **role:grafana_grizzly**: No longer warns "Unable to find ... grafana_grizzly" on hosts without own grizzly resources in `host_files/<host>/grafana_grizzly/`.
+* **role:repo_epel**: Removes the leftover `epel-modular.repo` and `epel-testing-modular.repo` of earlier role versions, which could still point to a mirror.
+* **role:aide**: The check no longer reports the acme.sh configs in `/etc/acme.sh` when their SELinux user changes, which happens whenever the acme.sh timer renews a certificate that Ansible issued.
+* **role:aide**: The check no longer reports the Composer and pip caches that the nightly LibreNMS update refreshes in `/opt/librenms/.cache`.
+* **role:aide**: The check no longer reports the GRUB environment on the EFI system partition of RHEL 8 hosts, which changes on every boot, nor the `NvVars` file of KVM guests without a UEFI variable store.
+* **role:aide**: The check no longer reports the weekly update of the GeoLite2 databases by the maxmind_geoip role, while their permissions stay checked.
 * **role:icinga2_agent**: No longer fails with "HTTP Error 422" for hosts that already exist in the Director.
 
 

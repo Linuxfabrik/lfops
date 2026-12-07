@@ -41,7 +41,7 @@ argument_specs:
       acme_sh__key_length:
         type: 'str'
         required: false
-        default: 'ec-256'
+        default: 'ec-384'
         choices:
           - '2048'
           - '3072'

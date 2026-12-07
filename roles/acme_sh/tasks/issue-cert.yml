@@ -15,9 +15,14 @@
     that: '"it works" in acme_sh__curl_result.content'
     fail_msg: 'could not reach http://{{ certificate["name"] }}/.well-known/acme-challenge/index.html. please make sure the url is reachable for acme.sh to work.'
 
-- name: 'acme.sh --config-home /etc/acme.sh --issue ...'
+# Only names without a certificate of the requested key length get here. `--force` is needed
+# when the key length changes within the same store (ec-256 -> ec-384, 2048 -> 4096): acme.sh
+# compares only the domain names against the existing certificate, prints "Domains not
+# changed. Skipping." and exits with 2 (RENEW_SKIP) until it is due for renewal. Verified
+# against acme.sh 3.1.6 (`issue()` in acme.sh) and acme.sh 3.1.7 on Rocky 9.
+- name: 'acme.sh --config-home /etc/acme.sh --issue --force ...'
   ansible.builtin.command: |-
-    acme.sh --config-home /etc/acme.sh --issue \
+    acme.sh --config-home /etc/acme.sh --issue --force \
     --domain '{{ certificate["name"] }}' \
     {% for item in certificate["alternative_names"] | d([]) %}
     --domain '{{ item }}' \

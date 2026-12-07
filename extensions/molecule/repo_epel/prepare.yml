@@ -1,0 +1,29 @@
+# Wait for the systems under test and gather their facts, exactly as every other scenario does.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../playbooks/vm-prepare.yml'
+
+
+# Leave the modular repo files behind the way earlier versions of the role did: owned by no
+# package and pointing to a mirror. Without them the cleanup in the role would have nothing to
+# remove, and verify.yml would pass on a host that was never in that state.
+- name: 'Leave the EPEL modular repo files of earlier role versions behind'
+  hosts: 'systems_under_test'
+  become: true
+
+  tasks:
+
+    - name: 'Deploy /etc/yum.repos.d/epel-modular.repo and epel-testing-modular.repo'
+      ansible.builtin.copy:
+        content: |
+          [{{ item }}]
+          name=Extra Packages for Enterprise Linux Modular
+          baseurl=https://mirror.example.com/epel/8/Modular/$basearch
+          enabled=0
+          gpgcheck=1
+        dest: '/etc/yum.repos.d/{{ item }}.repo'
+        owner: 'root'
+        group: 'root'
+        mode: 0o644
+      loop:
+        - 'epel-modular'
+        - 'epel-testing-modular'

@@ -1,0 +1,68 @@
+# Checks that need nothing changed on the host. Imported at the top of tasks/main.yml, and
+# included by playbooks that run many roles (e.g. setup_basic) in their pre_tasks, so a missing
+# prerequisite aborts the run before any role changes the host.
+#
+# The source install writes to the paths the package owns. With both on the host, `rpm --verify`
+# reports the plugins as modified, and the next package update or removal overwrites or deletes
+# files of the source install.
+#
+# rpm and dpkg-query rather than ansible.builtin.package_facts, which needs python3-apt on Debian
+# and Ubuntu and fails without it (ansible-core 2.16), and the preflight check runs ahead of any
+# role that would install it.
+- block:
+
+  - name: 'rpm --query --all --queryformat %{NAME}\n linuxfabrik-monitoring-plugins*'
+    ansible.builtin.command:
+      argv:
+        - 'rpm'
+        - '--query'
+        - '--all'
+        - '--queryformat'
+        - '%{NAME}\n'
+        - 'linuxfabrik-monitoring-plugins*'
+    register: '__monitoring_plugins__preflight_rpm_result'
+    changed_when: false # read-only
+    check_mode: false # run task even if `--check` is specified
+    when:
+      - 'ansible_facts["os_family"] in ["RedHat", "Suse"]'
+
+  # dpkg-query exits with 1 if the pattern matches no package it knows of, and also lists removed
+  # packages, whose status is not `i` (installed). Verified against dpkg 1.22 on Debian 13, and
+  # the rpm query above, which exits with 0 without a match, against rpm 4.16 on Rocky 9.
+  - name: 'dpkg-query --show linuxfabrik-monitoring-plugins*'
+    ansible.builtin.shell:
+      cmd: |
+        set -o pipefail
+        { dpkg-query --show --showformat='${Package} ${db:Status-Abbrev}\n' \
+            'linuxfabrik-monitoring-plugins*' 2>/dev/null || true; } \
+          | awk '$2 ~ /^.i/ {print $1}'
+      executable: '/bin/bash'
+    register: '__monitoring_plugins__preflight_dpkg_result'
+    changed_when: false # read-only
+    check_mode: false # run task even if `--check` is specified
+    when:
+      - 'ansible_facts["os_family"] == "Debian"'
+
+  - name: 'Make sure no monitoring plugins package is installed for the source install'
+    ansible.builtin.assert:
+      that:
+        - '__monitoring_plugins__preflight_packages | length == 0'
+      fail_msg: >-
+        `monitoring_plugins__install_method` is 'source', but
+        {{ __monitoring_plugins__preflight_packages | join(", ") }} is installed as a package,
+        whose files the source install would overwrite. Remove the package first with
+        `--tags monitoring_plugins:remove`, see "Switching from the Package to the Source Install"
+        in the README of the monitoring_plugins role.
+      quiet: true
+    vars:
+      __monitoring_plugins__preflight_packages: '{{
+          __monitoring_plugins__preflight_rpm_result["stdout_lines"] | d([])
+          + __monitoring_plugins__preflight_dpkg_result["stdout_lines"] | d([])
+        }}'
+
+  when:
+    - 'ansible_facts["os_family"] != "Windows"'
+    - 'monitoring_plugins__install_method == "source"'
+  tags:
+    - 'monitoring_plugins'
+    - 'monitoring_plugins:custom'

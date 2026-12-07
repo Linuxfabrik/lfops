@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # {{ ansible_managed }}
-# 2026111701
+# 2026120701
 
 # Apply all available updates, then request a reboot if one is needed by dropping a
 # file into the /run/schedule-reboot spool. This script never reboots itself; the
 # schedule-reboot.service (ordered After= this one) performs the reboot at the window.
 
 export LC_ALL=C
+
+# scratch files of this run, in a directory of its own that is removed on exit. Fixed names
+# in /tmp would be predictable for other users, and they stayed behind between runs.
+WORKDIR=$(mktemp --directory --tmpdir system-update.XXXXXXXXXX) || {
+    printf '%s\n' 'Creating the scratch directory failed'
+    exit 1
+}
+trap 'rm --recursive --force -- "$WORKDIR"' EXIT
 
 # log progress to stdout so systemd captures it in the journal (journalctl -u
 # update-and-reboot.service); journald already prefixes a timestamp and the unit name.
@@ -50,7 +58,7 @@ makecache_with_retry () {
     # metadata refresh so those blips self-heal without re-running the transaction.
     local attempt
     for attempt in 1 2 3; do
-        if yum "$@" makecache 1> /dev/null 2> /tmp/makecache-stderr; then
+        if yum "$@" makecache 1> /dev/null 2> "$WORKDIR/makecache-stderr"; then
             return 0
         fi
         [ "$attempt" -lt 3 ] && { log "Metadata refresh attempt $attempt failed; retrying in 60s"; sleep 60; }
@@ -78,14 +86,14 @@ run_waiting_for_lock () {
     # notify-and-schedule, and losing the update over them would cost a whole week. So retry
     # for as long as DPkg::Lock::Timeout lets the other calls wait, but only on a lock error.
     # $1 is where the command's stdout goes; a redirection on the call would swallow the
-    # log lines of this function as well. Writes stderr to /tmp/system-update-stderr.
+    # log lines of this function as well. Writes stderr to $WORKDIR/system-update-stderr.
     # Verified against apt 2.0 (Ubuntu 20.04) and 3.0 (Debian 13).
     local attempt out="$1" rc
     shift
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
-        "$@" > "$out" 2> /tmp/system-update-stderr && return 0
+        "$@" > "$out" 2> "$WORKDIR/system-update-stderr" && return 0
         rc=$?
-        grep --quiet --extended-regexp 'Could not get lock|(is|was) locked by' /tmp/system-update-stderr || return "$rc"
+        grep --quiet --extended-regexp 'Could not get lock|(is|was) locked by' "$WORKDIR/system-update-stderr" || return "$rc"
         [ "$attempt" -lt 10 ] && { log "Waiting for the package manager lock (attempt $attempt of 10)"; sleep 60; }
     done
     return "$rc"
@@ -93,7 +101,7 @@ run_waiting_for_lock () {
 
 list_autoremovable () {
     # the packages apt considers no longer needed, one per line
-    apt-get --simulate autoremove 2> /tmp/system-update-stderr | awk '$1 == "Remv" { print $2 }'
+    apt-get --simulate autoremove 2> "$WORKDIR/system-update-stderr" | awk '$1 == "Remv" { print $2 }'
     return "${PIPESTATUS[0]}"
 }
 
@@ -129,7 +137,7 @@ autoremove_checked () {
 
     autoremovable=$(list_autoremovable) || return 1
     # shellcheck disable=SC2086 # word splitting is intended, one argument per package
-    simulated=$(apt-get --simulate remove $candidates 2> /tmp/system-update-stderr) || return 1
+    simulated=$(apt-get --simulate remove $candidates 2> "$WORKDIR/system-update-stderr") || return 1
     if printf '%s\n' "$simulated" | grep --quiet '^Inst '; then
         log "Keeping $what, removing them would install other packages:$candidates"
         return 0
@@ -144,7 +152,7 @@ autoremove_checked () {
 
     log "Removing $what:$candidates"
     # shellcheck disable=SC2086 # word splitting is intended, one argument per package
-    apt-get -y -o DPkg::Lock::Timeout=600 remove $candidates > /tmp/autoremove-output 2> /tmp/system-update-stderr || return 1
+    apt-get -y -o DPkg::Lock::Timeout=600 remove $candidates > "$WORKDIR/autoremove-output" 2> "$WORKDIR/system-update-stderr" || return 1
     REMOVED_REPORT="${REMOVED_REPORT}Removed ${what}:${candidates}"$'\n'
 }
 
@@ -245,15 +253,15 @@ log "Applying all available updates"
 # refresh metadata first, retrying transient mirrorlist failures; the transaction
 # below then runs once against the freshly cached metadata.
 if ! makecache_with_retry; then
-    log "Metadata refresh failed; see /tmp/makecache-stderr"
-    send_msg "$SUBJECT_PREFIX - System update failed" "$(</tmp/makecache-stderr)"
+    log "Metadata refresh failed: $(<"$WORKDIR/makecache-stderr")"
+    send_msg "$SUBJECT_PREFIX - System update failed" "$(<"$WORKDIR/makecache-stderr")"
     exit 1
 fi
 {% endif %}
 TXN_BEFORE=$(last_txn_id)
-if ! yum -y update {{ system_update__cache_only | bool | ternary("--cacheonly --setopt=metadata_timer_sync=0", "") }} 1> /dev/null 2> /tmp/system-update-stderr; then
-    log "System update failed; see /tmp/system-update-stderr"
-    send_msg "$SUBJECT_PREFIX - System update failed" "$(</tmp/system-update-stderr)"
+if ! yum -y update {{ system_update__cache_only | bool | ternary("--cacheonly --setopt=metadata_timer_sync=0", "") }} 1> /dev/null 2> "$WORKDIR/system-update-stderr"; then
+    log "System update failed: $(<"$WORKDIR/system-update-stderr")"
+    send_msg "$SUBJECT_PREFIX - System update failed" "$(<"$WORKDIR/system-update-stderr")"
     exit 1
 fi
 
@@ -281,11 +289,11 @@ REMOVED_REPORT=''
 # Verified against dpkg 1.22 on Debian 13.
 if compgen -G '/var/lib/dpkg/updates/[0-9]*' > /dev/null; then
     log "dpkg was interrupted; running dpkg --configure -a"
-    if ! run_waiting_for_lock /tmp/dpkg-configure-output dpkg --force-confdef --force-confold --configure -a; then
-        log "dpkg --configure -a failed; see /tmp/system-update-stderr"
+    if ! run_waiting_for_lock "$WORKDIR/dpkg-configure-output" dpkg --force-confdef --force-confold --configure -a; then
+        log "dpkg --configure -a failed: $(<"$WORKDIR/system-update-stderr")"
         send_msg "$SUBJECT_PREFIX - System update failed" "dpkg was interrupted earlier, and dpkg --configure -a could not repair it:
 
-$(cat /tmp/system-update-stderr /tmp/dpkg-configure-output)"
+$(cat "$WORKDIR/system-update-stderr" "$WORKDIR/dpkg-configure-output")"
         exit 1
     fi
 fi
@@ -296,23 +304,23 @@ fi
 # configuration, not a mirror outage, unlike the retry loop of the RedHat lane.
 # Verified against apt 2.6 on Debian 12.
 if ! run_waiting_for_lock /dev/null apt-get update {{ system_update__cache_only | bool | ternary("--no-download", "") }}; then
-    log "Metadata refresh failed; see /tmp/system-update-stderr"
-    send_msg "$SUBJECT_PREFIX - System update failed" "$(</tmp/system-update-stderr)"
+    log "Metadata refresh failed: $(<"$WORKDIR/system-update-stderr")"
+    send_msg "$SUBJECT_PREFIX - System update failed" "$(<"$WORKDIR/system-update-stderr")"
     exit 1
 fi
 # keep those warnings in the journal, since they are the only trace of a mirror outage.
-[ -s /tmp/system-update-stderr ] && log "$(</tmp/system-update-stderr)"
+[ -s "$WORKDIR/system-update-stderr" ] && log "$(<"$WORKDIR/system-update-stderr")"
 
 if ! remove_unused_kernels; then
-    log "Removing unused kernel packages failed; see /tmp/system-update-stderr"
-    send_msg "$SUBJECT_PREFIX - System update failed" "$(cat /tmp/system-update-stderr /tmp/autoremove-output 2> /dev/null)"
+    log "Removing unused kernel packages failed: $(<"$WORKDIR/system-update-stderr")"
+    send_msg "$SUBJECT_PREFIX - System update failed" "$(cat "$WORKDIR/system-update-stderr" "$WORKDIR/autoremove-output" 2> /dev/null)"
     exit 1
 fi
 
 # what was already unused before the upgrade stays installed, see below
 if ! AUTOREMOVABLE_BEFORE=$(list_autoremovable); then
-    log "Listing the unused packages failed; see /tmp/system-update-stderr"
-    send_msg "$SUBJECT_PREFIX - System update failed" "$(</tmp/system-update-stderr)"
+    log "Listing the unused packages failed: $(<"$WORKDIR/system-update-stderr")"
+    send_msg "$SUBJECT_PREFIX - System update failed" "$(<"$WORKDIR/system-update-stderr")"
     exit 1
 fi
 
@@ -339,9 +347,9 @@ fi
 # stderr.
 # Verified against apt 2.0, dpkg 1.19, ucf 3.0038 (Ubuntu 20.04), apt 2.6 (Debian 12),
 # and apt 3.0, dpkg 1.22, ucf 3.0052 (Debian 13).
-if ! apt-get -y -o DPkg::Lock::Timeout=600 -o DPkg::options::="--force-confdef" -o DPkg::options::="--force-confold" --with-new-pkgs upgrade < /dev/null > /tmp/update_output 2> /tmp/system-update-stderr; then
-    log "System update failed; see /tmp/system-update-stderr"
-    send_msg "$SUBJECT_PREFIX - System update failed" "$(cat /tmp/system-update-stderr /tmp/update_output)"
+if ! apt-get -y -o DPkg::Lock::Timeout=600 -o DPkg::options::="--force-confdef" -o DPkg::options::="--force-confold" --with-new-pkgs upgrade < /dev/null > "$WORKDIR/update_output" 2> "$WORKDIR/system-update-stderr"; then
+    log "System update failed: $(<"$WORKDIR/system-update-stderr")"
+    send_msg "$SUBJECT_PREFIX - System update failed" "$(cat "$WORKDIR/system-update-stderr" "$WORKDIR/update_output")"
     exit 1
 fi
 
@@ -350,14 +358,14 @@ fi
 # which is why unattended-upgrades also removes only these by default
 # (Remove-New-Unused-Dependencies), and the full autoremove only on request.
 if ! AUTOREMOVABLE_AFTER=$(list_autoremovable); then
-    log "Listing the unused packages failed; see /tmp/system-update-stderr"
-    send_msg "$SUBJECT_PREFIX - System update failed" "$(</tmp/system-update-stderr)"
+    log "Listing the unused packages failed: $(<"$WORKDIR/system-update-stderr")"
+    send_msg "$SUBJECT_PREFIX - System update failed" "$(<"$WORKDIR/system-update-stderr")"
     exit 1
 fi
 mapfile -t NEW_AUTOREMOVABLE < <(comm -13 <(printf '%s\n' "$AUTOREMOVABLE_BEFORE" | sort) <(printf '%s\n' "$AUTOREMOVABLE_AFTER" | sort) | grep .)
 if ! autoremove_checked 'packages no longer needed after the upgrade' "${NEW_AUTOREMOVABLE[@]}"; then
-    log "Removing the packages no longer needed failed; see /tmp/system-update-stderr"
-    send_msg "$SUBJECT_PREFIX - System update failed" "$(cat /tmp/system-update-stderr /tmp/autoremove-output 2> /dev/null)"
+    log "Removing the packages no longer needed failed: $(<"$WORKDIR/system-update-stderr")"
+    send_msg "$SUBJECT_PREFIX - System update failed" "$(cat "$WORKDIR/system-update-stderr" "$WORKDIR/autoremove-output" 2> /dev/null)"
     exit 1
 fi
 
@@ -366,16 +374,16 @@ fi
 # as a no-op when packages are held back ("... and N not upgraded"). apt 3.0 reworked
 # the output of `apt` but left this `apt-get` line untouched.
 # Verified against apt 2.6 (Debian 12), 3.0 (Debian 13) and 2.7 (Ubuntu 24.04).
-if grep --quiet '^0 upgraded, 0 newly installed, 0 to remove ' /tmp/update_output && [ -z "$REMOVED_REPORT" ]; then
+if grep --quiet '^0 upgraded, 0 newly installed, 0 to remove ' "$WORKDIR/update_output" && [ -z "$REMOVED_REPORT" ]; then
     UPDATED=0
     log "No packages were changed in this run"
 else
     UPDATED=1
 fi
-# the removals are changes of their own, and the mails below are built from /tmp/update_output
+# the removals are changes of their own, and the mails below are built from $WORKDIR/update_output
 if [ -n "$REMOVED_REPORT" ]; then
-    { printf '%s\n' "$REMOVED_REPORT"; cat /tmp/update_output; } > /tmp/update_output.new
-    \mv /tmp/update_output.new /tmp/update_output
+    { printf '%s\n' "$REMOVED_REPORT"; cat "$WORKDIR/update_output"; } > "$WORKDIR/update_output.new"
+    \mv "$WORKDIR/update_output.new" "$WORKDIR/update_output"
 fi
 {% endif %}
 
@@ -427,10 +435,10 @@ done
 # only explanation the admin gets when the reboot is carried over from an earlier window
 # and this run changed nothing.
 # Verified against dnf-utils on Rocky 9.
-needs-restarting --reboothint > /tmp/reboothint 2>&1
+needs-restarting --reboothint > "$WORKDIR/reboothint" 2>&1
 if [ $? -eq 1 ]; then
     log "Reboot required (kernel/core component update); requesting reboot via the spool"
-    MSGBODY=$(cat /tmp/reboothint; printf '%s\n' "$TXN_REPORT")
+    MSGBODY=$(cat "$WORKDIR/reboothint"; printf '%s\n' "$TXN_REPORT")
 {% if system_update__post_update_code is defined and system_update__post_update_code | length %}
     post_update_code
 {% endif %}
@@ -439,10 +447,10 @@ if [ $? -eq 1 ]; then
     exit 0
 fi
 
-needs-restarting 2> /dev/null > /tmp/needs-restarting
-if [ -s /tmp/needs-restarting ]; then
+needs-restarting 2> /dev/null > "$WORKDIR/needs-restarting"
+if [ -s "$WORKDIR/needs-restarting" ]; then
     log "Reboot required (running services still use pre-update libraries); requesting reboot via the spool"
-    MSGBODY=$(cat /tmp/needs-restarting; printf '%s\n' "$TXN_REPORT")
+    MSGBODY=$(cat "$WORKDIR/needs-restarting"; printf '%s\n' "$TXN_REPORT")
 {% if system_update__post_update_code is defined and system_update__post_update_code | length %}
     post_update_code
 {% endif %}
@@ -467,7 +475,7 @@ if [ -f /var/run/reboot-required ] || [ "$NEEDRESTART_RC" -ne 0 ]; then
             printf 'Packages requiring the reboot:\n%s\n\n' "$(sort --unique /var/run/reboot-required.pkgs)"
         fi
         printf 'needrestart: %s\n\n' "$NEEDRESTART"
-        cat /tmp/update_output
+        cat "$WORKDIR/update_output"
     )
 {% if system_update__post_update_code is defined and system_update__post_update_code | length %}
     post_update_code
@@ -497,5 +505,5 @@ send_msg "$SUBJECT_PREFIX - System updated without Reboot" "$TXN_REPORT"
 
 {% if ansible_facts['os_family'] == 'Debian' %}
 log "System updated, no reboot required"
-send_msg "$SUBJECT_PREFIX - System updated without Reboot" "$(cat /tmp/update_output)"
+send_msg "$SUBJECT_PREFIX - System updated without Reboot" "$(cat "$WORKDIR/update_output")"
 {% endif %}

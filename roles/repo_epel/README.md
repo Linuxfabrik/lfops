@@ -12,6 +12,7 @@ This role deploys the [Extra Packages for Enterprise Linux (EPEL) Repository](ht
 * EPEL stops updating the repository of a minor release once RHEL has moved on to the next one. Until the rebuild follows with its own minor release, such a host gets no EPEL updates.
 * CentOS Stream 10 has no minor releases and gets `10s`, which always points to the newest EPEL 10 minor release, the one built against CentOS Stream.
 * With `repo_epel__mirror_url` set, the host uses whatever the mirror provides below `epel/10/`, regardless of its minor release.
+* The EPEL modular repositories are retired upstream. The role removes `epel-modular.repo` and `epel-testing-modular.repo` unless they belong to the `epel-release` package, which ships them disabled.
 
 
 ## Dependent Roles
@@ -26,6 +27,7 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 `repo_epel`
 
 * Deploys the EPEL Repository.
+* Removes the EPEL modular repo files that no package owns.
 * Triggers: none.
 
 

@@ -676,7 +676,8 @@ Variables for `z00-linuxfabrik.cnf` directives and their default values, defined
 
 * [mariadb.com](https://mariadb.com/docs/server/server-usage/storage-engines/innodb/innodb-system-variables#innodb_log_file_size)
 * Type: String.
-* Default: `'96M'`
+* Default: a quarter of `mariadb_server__cnf_innodb_buffer_pool_size`, at least `'96M'` and at most `'2048M'` (`'128M'` with the default buffer pool of `'512M'`)
+* Deviates from the upstream default `'96M'`: a redo log that is small compared to the buffer pool forces frequent checkpoints and limits write throughput. The cap keeps shutdown and crash recovery short, since a larger redo log lets more changed pages pile up that a clean shutdown has to write first, and a shutdown that exceeds `mariadb_server__service_timeout_stop_sec` is killed and followed by a crash recovery. Raise it on a host with heavy write load where `mysql-innodb-log-waits` reports redo log pressure.
 
 `mariadb_server__cnf_innodb_max_dirty_pages_pct__group_var` / `mariadb_server__cnf_innodb_max_dirty_pages_pct__host_var`
 
@@ -997,7 +998,7 @@ mariadb_server__cnf_innodb_flush_log_at_trx_commit__host_var: 1
 mariadb_server__cnf_innodb_flush_neighbors__host_var: 0
 mariadb_server__cnf_innodb_io_capacity__host_var: 200
 mariadb_server__cnf_innodb_log_buffer_size__host_var: '20M'
-mariadb_server__cnf_innodb_log_file_size__host_var: '96M'
+mariadb_server__cnf_innodb_log_file_size__host_var: '1G'
 mariadb_server__cnf_innodb_max_dirty_pages_pct__host_var: 90
 mariadb_server__cnf_innodb_max_purge_lag__host_var: 0
 mariadb_server__cnf_innodb_monitor_disable__host_var: 'all'
