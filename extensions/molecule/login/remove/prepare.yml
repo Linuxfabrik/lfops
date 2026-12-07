@@ -9,13 +9,15 @@
 # user manager still owns processes - which is exactly what converge has to handle.
 - name: 'Create a lingering account for the login playbook to remove'
   hosts: 'systems_under_test'
-  gather_facts: false
   tasks:
 
-    - name: 'useradd --create-home --shell /bin/bash molecule-linger'
+    # On SELinux hosts, the account also gets a login mapping (`useradd --selinux-user`), which
+    # `userdel` without `--selinux-user` leaves behind.
+    - name: 'useradd --create-home --shell /bin/bash --selinux-user staff_u molecule-linger'
       ansible.builtin.user:
         name: 'molecule-linger'
         create_home: true
+        seuser: '{{ "staff_u" if ansible_facts["selinux"]["status"] == "enabled" else omit }}'
         shell: '/bin/bash'
         state: 'present'
       register: '__molecule__user_result'

@@ -19,6 +19,11 @@
 
   roles:
 
+    - role: 'linuxfabrik.lfops.policycoreutils'
+      when:
+        - 'ansible_facts["os_family"] == "RedHat"'
+        - 'not login__skip_policycoreutils | d(false)'
+
     - role: 'linuxfabrik.lfops.login'
 
 

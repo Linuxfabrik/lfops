@@ -113,6 +113,23 @@
     loop_control:
       label: '{{ item["name"] }}'
 
+  # `userdel` only removes the SELinux login mapping of an account with `--selinux-user`, which
+  # ansible.builtin.user does not pass. A leftover mapping makes libsemanage warn
+  # "libsemanage.add_user: user <name> not in password file" whenever it rebuilds the policy.
+  # Deleting a mapping does not look the account up, so this also works after the account is
+  # gone. Source: seobject.loginRecords of policycoreutils 3.6; verified with libsemanage 2.9,
+  # 3.6 and 3.11 on Rocky 8, 9 and 10.
+  - name: 'semanage login --delete {{ item["name"] }} # for items with state=absent'
+    community.general.selogin:
+      login: '{{ item["name"] }}'
+      state: 'absent'
+    loop: '{{ login__users__combined_var }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+    when:
+      - 'ansible_facts["selinux"]["status"] == "enabled"'
+      - 'item["state"] | d("present") == "absent"'
+
   - name: 'loginctl enable-linger {{ item["name"] }}'
     ansible.builtin.command: 'loginctl enable-linger {{ item["name"] }}'
     args:

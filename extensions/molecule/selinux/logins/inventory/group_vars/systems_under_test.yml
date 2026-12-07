@@ -1,0 +1,12 @@
+selinux__logins__group_var:
+  - login: 'molecule-deleted'
+    state: 'absent'
+  - login: 'molecule-staff'
+    seuser: 'staff_u'
+
+# None of them is needed to manage login mappings: the SELinux state stays as the image ships it
+# (enforcing), so no reboot is requested, and postfix and schedule_reboot would need a mail
+# configuration.
+selinux__skip_mailto_root: true
+selinux__skip_postfix: true
+selinux__skip_schedule_reboot: true

@@ -1,0 +1,45 @@
+# Wait for the systems under test and gather their facts, exactly as every other scenario does.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../../playbooks/vm-prepare.yml'
+
+
+# Leave the stale login mapping behind that a real host ends up with: an account mapped to an
+# SELinux user and deleted without `userdel --selinux-user`. semanage refuses to add a mapping for
+# an account that does not exist, so the account has to be there first. Also create the account
+# the inventory maps, which the selinux role does not create itself.
+- name: 'Leave a stale SELinux login mapping behind'
+  hosts: 'systems_under_test'
+
+  tasks:
+
+    - name: 'dnf install policycoreutils-python-utils'
+      ansible.builtin.package:
+        name:
+          - 'policycoreutils-python-utils'
+        state: 'present'
+      retries: 3 # ride out a brief outage of the package repository
+      delay: 10
+
+    - name: 'useradd molecule-deleted molecule-staff'
+      ansible.builtin.user:
+        name: '{{ item }}'
+        state: 'present'
+      loop:
+        - 'molecule-deleted'
+        - 'molecule-staff'
+
+    - name: 'semanage login --add --seuser staff_u molecule-deleted'
+      ansible.builtin.command:
+        argv:
+          - 'semanage'
+          - 'login'
+          - '--add'
+          - '--seuser=staff_u'
+          - 'molecule-deleted'
+      changed_when: true # prepare runs once per scenario
+
+    - name: 'userdel --remove molecule-deleted'
+      ansible.builtin.user:
+        name: 'molecule-deleted'
+        remove: true
+        state: 'absent'

@@ -1,0 +1,9 @@
+# Molecule scenario marker for the 'logins' sub-scenario, run with
+# `molecule test --scenario-name selinux/logins`.
+#
+# Covers `selinux__logins__*_var`: prepare.yml leaves the stale login mapping of a deleted
+# account behind, as `userdel` without `--selinux-user` does, and verify.yml checks that the
+# role removed it and mapped an existing account to the configured SELinux user.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'
