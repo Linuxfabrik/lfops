@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:acme_sh**: Changing `acme_sh__key_length` within ECDSA or within RSA (e.g. `ec-256` to `ec-384`) no longer aborts the run with exit code 2.
 * **role:system_update**: The update scripts no longer leave files in `/tmp`, which Lynis reported as old (FILE-6354), and the role removes those of earlier versions.
 * **role:grafana_grizzly**: No longer warns "Unable to find ... grafana_grizzly" on hosts without own grizzly resources in `host_files/<host>/grafana_grizzly/`.
 * **role:repo_epel**: Removes the leftover `epel-modular.repo` and `epel-testing-modular.repo` of earlier role versions, which could still point to a mirror.
