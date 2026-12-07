@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # {{ ansible_managed }}
-# 2026111601
+# 2026120701
 
 # Apply Rocky Linux security hot-fixes from the dedicated `security` repository,
 # together with the dependencies they need from the other enabled repositories,
@@ -9,6 +9,14 @@
 # schedule-reboot.service (ordered After= this one) performs the reboot at the window.
 
 export LC_ALL=C
+
+# scratch files of this run, in a directory of its own that is removed on exit. Fixed names
+# in /tmp would be predictable for other users, and they stayed behind between runs.
+WORKDIR=$(mktemp --directory --tmpdir system-update.XXXXXXXXXX) || {
+    printf '%s\n' 'Creating the scratch directory failed'
+    exit 1
+}
+trap 'rm --recursive --force -- "$WORKDIR"' EXIT
 
 REPOS="{{ system_update__security_repos | join(',') }}"
 
@@ -53,7 +61,7 @@ makecache_with_retry () {
     # metadata refresh so those blips self-heal without re-running the transaction.
     local attempt
     for attempt in 1 2 3; do
-        if yum "$@" makecache 1> /dev/null 2> /tmp/makecache-stderr; then
+        if yum "$@" makecache 1> /dev/null 2> "$WORKDIR/makecache-stderr"; then
             return 0
         fi
         [ "$attempt" -lt 3 ] && { log "Metadata refresh attempt $attempt failed; retrying in 60s"; sleep 60; }
@@ -108,8 +116,8 @@ fi
 # refresh the security repo metadata first, retrying transient mirrorlist failures;
 # the listing and the upgrade below then run against the freshly cached metadata.
 if ! makecache_with_retry --disablerepo="*" --enablerepo="$REPOS"; then
-    log "Security metadata refresh failed; see /tmp/makecache-stderr"
-    send_msg "$SUBJECT_PREFIX - Security update check failed" "$(</tmp/makecache-stderr)"
+    log "Security metadata refresh failed: $(<"$WORKDIR/makecache-stderr")"
+    send_msg "$SUBJECT_PREFIX - Security update check failed" "$(<"$WORKDIR/makecache-stderr")"
     exit 1
 fi
 
@@ -120,12 +128,12 @@ fi
 # to install, and the post-update code further down always runs after the pre-update code.
 # Unlike `check-update`, `repoquery --upgrades` does not list a package that only obsoletes
 # an installed one, so this lane leaves such a package to the regular update lane.
-if ! yum repoquery --upgrades --latest-limit 1 --disablerepo="*" --enablerepo="$REPOS" --queryformat '%{name}-%{evr}.%{arch}\n' 1> /tmp/security-update-packages 2> /tmp/security-check-stderr; then
-    log "Security update check failed; see /tmp/security-check-stderr"
-    send_msg "$SUBJECT_PREFIX - Security update check failed" "$(</tmp/security-check-stderr)"
+if ! yum repoquery --upgrades --latest-limit 1 --disablerepo="*" --enablerepo="$REPOS" --queryformat '%{name}-%{evr}.%{arch}\n' 1> "$WORKDIR/security-update-packages" 2> "$WORKDIR/security-check-stderr"; then
+    log "Security update check failed: $(<"$WORKDIR/security-check-stderr")"
+    send_msg "$SUBJECT_PREFIX - Security update check failed" "$(<"$WORKDIR/security-check-stderr")"
     exit 1
 fi
-SECURITY_PKGS=$(sort --unique /tmp/security-update-packages)
+SECURITY_PKGS=$(sort --unique "$WORKDIR/security-update-packages")
 if [ -z "$SECURITY_PKGS" ]; then
     log "No security updates pending; nothing to do"
     exit 0
@@ -188,9 +196,9 @@ log "Applying security hot-fixes from $REPOS: ${SECURITY_PKGS//$'\n'/ }"
 TXN_BEFORE=$(last_txn_id)
 # word splitting of $SECURITY_PKGS is intended, one argument per package
 # shellcheck disable=SC2086
-if ! yum -y upgrade $SECURITY_PKGS 1> /tmp/security-update 2> /tmp/security-update-stderr; then
-    log "Security update failed; see /tmp/security-update-stderr"
-    send_msg "$SUBJECT_PREFIX - Security update failed" "$(</tmp/security-update-stderr)"
+if ! yum -y upgrade $SECURITY_PKGS 1> "$WORKDIR/security-update" 2> "$WORKDIR/security-update-stderr"; then
+    log "Security update failed: $(<"$WORKDIR/security-update-stderr")"
+    send_msg "$SUBJECT_PREFIX - Security update failed" "$(<"$WORKDIR/security-update-stderr")"
     exit 1
 fi
 
@@ -224,9 +232,9 @@ fi
 
 # request a reboot if a core component (kernel, glibc, ...) needs it, or if running
 # services still use the pre-update libraries.
-needs-restarting --reboothint > /tmp/security-reboothint 2>&1
+needs-restarting --reboothint > "$WORKDIR/security-reboothint" 2>&1
 reboothint_rc=$?
-needs-restarting 2> /dev/null > /tmp/security-needs-restarting
+needs-restarting 2> /dev/null > "$WORKDIR/security-needs-restarting"
 
 {% if system_update__security_post_update_code | length %}
 # below the two probes above, not above them, so that post-update code which restarts
@@ -238,7 +246,7 @@ needs-restarting 2> /dev/null > /tmp/security-needs-restarting
 post_update_code
 
 {% endif %}
-if [ "$reboothint_rc" -eq 1 ] || [ -s /tmp/security-needs-restarting ]; then
+if [ "$reboothint_rc" -eq 1 ] || [ -s "$WORKDIR/security-needs-restarting" ]; then
     log "Reboot required after security update; requesting reboot via the spool"
     # request a reboot; do-reboot sends the single notification at reboot time. keep
     # whichever check fired: the hint names the core packages, the list the services
@@ -246,8 +254,8 @@ if [ "$reboothint_rc" -eq 1 ] || [ -s /tmp/security-needs-restarting ]; then
     # earlier run arrives with nothing but "No packages were changed in this run.".
     # Verified against dnf-utils on Rocky 9.
     {
-        [ "$reboothint_rc" -eq 1 ] && cat /tmp/security-reboothint
-        [ -s /tmp/security-needs-restarting ] && cat /tmp/security-needs-restarting
+        [ "$reboothint_rc" -eq 1 ] && cat "$WORKDIR/security-reboothint"
+        [ -s "$WORKDIR/security-needs-restarting" ] && cat "$WORKDIR/security-needs-restarting"
         printf '%s\n' "$TXN_REPORT"
     } > /run/schedule-reboot/security_update
     exit 0
@@ -261,4 +269,4 @@ if [ "$UPDATED" -eq 0 ]; then
 fi
 
 log "Security update installed, no reboot required"
-send_msg "$SUBJECT_PREFIX - Security update installed without reboot" "$(cat /tmp/security-update)"
+send_msg "$SUBJECT_PREFIX - Security update installed without reboot" "$(cat "$WORKDIR/security-update")"
