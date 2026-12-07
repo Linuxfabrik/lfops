@@ -1,0 +1,19 @@
+# Wait for the systems under test and gather their facts, exactly as every other scenario does.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../../playbooks/vm-prepare.yml'
+
+
+# A scratch file the update scripts of earlier role versions left in /tmp, so verify.yml can
+# check that the role removes it.
+- name: 'Create a scratch file of an earlier role version'
+  hosts: 'systems_under_test'
+
+  tasks:
+
+    - name: 'touch /tmp/makecache-stderr'
+      ansible.builtin.file:
+        path: '/tmp/makecache-stderr'
+        state: 'touch'
+        owner: 'root'
+        group: 'root'
+        mode: 0o644

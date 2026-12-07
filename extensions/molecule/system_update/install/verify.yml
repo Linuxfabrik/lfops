@@ -10,6 +10,8 @@
 # the hooks once nothing is left to install. sendmail (the transport the scripts use)
 # is available. Finally the regular update lane itself runs twice,
 # so the second run lands on a host that is genuinely up to date and must stay quiet.
+# The role removes the scratch files earlier versions left in /tmp, and no run of any lane
+# leaves its own behind.
 #
 # gather_facts is on here because the security-lane checks branch on
 # ansible_facts["distribution"].
@@ -53,6 +55,16 @@
         auto: true
 
   tasks:
+
+    # prepare.yml left this scratch file of an earlier role version
+    - name: 'stat /tmp/makecache-stderr'
+      ansible.builtin.stat:
+        path: '/tmp/makecache-stderr'
+      register: '__molecule__old_scratch_file_stat_result'
+
+    - name: 'Assert the role removed the scratch file of an earlier role version'
+      ansible.builtin.assert:
+        that: 'not __molecule__old_scratch_file_stat_result["stat"]["exists"]'
 
     - name: 'systemctl is-enabled the regular-lane and reboot timers' # noqa command-instead-of-module (read-only state query)
       ansible.builtin.command: 'systemctl is-enabled {{ item }}'
@@ -830,3 +842,17 @@
       ansible.builtin.file:
         path: '/etc/molecule-system_update.conf.rpmnew'
         state: 'absent'
+
+    # every lane ran above, on Rocky the security lane with a transaction. Each run keeps its
+    # scratch files in a directory of its own and removes it on exit, so nothing is left.
+    - name: 'find /tmp -maxdepth 1 -name "system-update.*"'
+      ansible.builtin.find:
+        paths: '/tmp'
+        patterns: 'system-update.*'
+        file_type: 'any'
+      register: '__molecule__scratch_dirs_result'
+
+    - name: 'Assert no update run left its scratch directory behind'
+      ansible.builtin.assert:
+        that: '__molecule__scratch_dirs_result["matched"] == 0'
+        fail_msg: 'Left behind: {{ __molecule__scratch_dirs_result["files"] | map(attribute="path") | list }}'

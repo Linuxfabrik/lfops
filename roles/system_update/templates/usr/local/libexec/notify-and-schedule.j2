@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # {{ ansible_managed }}
-# 2026102901
+# 2026120701
 
 # Check for available updates and notify the administrators. This is informational
 # only: the update is applied later by update-and-reboot.service at the maintenance
 # window, and a reboot, if needed, follows via schedule-reboot.service.
 
 export LC_ALL=C
+
+# scratch files of this run, in a directory of its own that is removed on exit. Fixed names
+# in /tmp would be predictable for other users, and they stayed behind between runs.
+WORKDIR=$(mktemp --directory --tmpdir system-update.XXXXXXXXXX) || {
+    printf '%s\n' 'Creating the scratch directory failed'
+    exit 1
+}
+trap 'rm --recursive --force -- "$WORKDIR"' EXIT
 
 # log progress to stdout so systemd captures it in the journal (journalctl -u
 # notify-and-schedule.service); journald already prefixes a timestamp and the unit name.
@@ -44,7 +52,7 @@ makecache_with_retry () {
     # metadata refresh so those blips self-heal without re-running the transaction.
     local attempt
     for attempt in 1 2 3; do
-        if yum "$@" makecache 1> /dev/null 2> /tmp/makecache-stderr; then
+        if yum "$@" makecache 1> /dev/null 2> "$WORKDIR/makecache-stderr"; then
             return 0
         fi
         [ "$attempt" -lt 3 ] && { log "Metadata refresh attempt $attempt failed; retrying in 60s"; sleep 60; }
@@ -61,14 +69,14 @@ run_waiting_for_lock () {
     # report from stale package lists. So retry for up to 10 minutes, but only on a lock
     # error, like update-and-reboot does.
     # $1 is where the command's stdout goes; a redirection on the call would swallow the
-    # log lines of this function as well. Writes stderr to /tmp/system-update-check-stderr.
+    # log lines of this function as well. Writes stderr to $WORKDIR/system-update-check-stderr.
     # Verified against apt 2.0 (Ubuntu 20.04) and 3.0 (Debian 13).
     local attempt out="$1" rc
     shift
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
-        "$@" > "$out" 2> /tmp/system-update-check-stderr && return 0
+        "$@" > "$out" 2> "$WORKDIR/system-update-check-stderr" && return 0
         rc=$?
-        grep --quiet --extended-regexp 'Could not get lock|(is|was) locked by' /tmp/system-update-check-stderr || return "$rc"
+        grep --quiet --extended-regexp 'Could not get lock|(is|was) locked by' "$WORKDIR/system-update-check-stderr" || return "$rc"
         [ "$attempt" -lt 10 ] && { log "Waiting for the package manager lock (attempt $attempt of 10)"; sleep 60; }
     done
     return "$rc"
@@ -93,7 +101,7 @@ if [ -z "$NEXT_RUN" ] || [ "$NEXT_RUN" = "n/a" ]; then
     NEXT_RUN="the next maintenance window"
 fi
 
-cat > /tmp/check-update << EOF
+cat > "$WORKDIR/check-update" << EOF
 Please reply to this mail if you have any concerns.
 These updates will be applied automatically at $NEXT_RUN.
 A reboot, if necessary, follows.
@@ -107,21 +115,21 @@ log "Checking for available updates"
 {% if not system_update__cache_only | bool %}
 yum clean all 1> /dev/null 2>&1
 if ! makecache_with_retry; then
-    log "Metadata refresh failed; see /tmp/makecache-stderr"
-    send_msg "$SUBJECT_PREFIX - System update check failed" "$(</tmp/makecache-stderr)"
+    log "Metadata refresh failed: $(<"$WORKDIR/makecache-stderr")"
+    send_msg "$SUBJECT_PREFIX - System update check failed" "$(<"$WORKDIR/makecache-stderr")"
     exit 1
 fi
 {% endif %}
-yum check-update {{ system_update__cache_only | bool | ternary("--cacheonly", "") }} >> /tmp/check-update 2> /tmp/system-update-check-stderr
+yum check-update {{ system_update__cache_only | bool | ternary("--cacheonly", "") }} >> "$WORKDIR/check-update" 2> "$WORKDIR/system-update-check-stderr"
 retc=$?
 
 if [ "$retc" -eq 100 ]; then
     # updates are available, so inform
     log "Updates pending; notification sent (will be applied at $NEXT_RUN)"
-    send_msg "$SUBJECT_PREFIX - Update at $NEXT_RUN" "$(cat /tmp/check-update)"
+    send_msg "$SUBJECT_PREFIX - Update at $NEXT_RUN" "$(cat "$WORKDIR/check-update")"
 elif [ "$retc" -eq 1 ]; then
-    log "Update check failed; see /tmp/system-update-check-stderr"
-    send_msg "$SUBJECT_PREFIX - System update check failed" "$(</tmp/system-update-check-stderr)"
+    log "Update check failed: $(<"$WORKDIR/system-update-check-stderr")"
+    send_msg "$SUBJECT_PREFIX - System update check failed" "$(<"$WORKDIR/system-update-check-stderr")"
     exit 1
 else
     log "No updates pending"
@@ -136,17 +144,17 @@ apt-get clean 1> /dev/null 2>&1
 # such as an unreadable sources list or a lock held for longer than the retries wait.
 # Verified against apt 2.6 on Debian 12.
 if ! run_waiting_for_lock /dev/null apt-get update; then
-    log "Metadata refresh failed; see /tmp/system-update-check-stderr"
-    send_msg "$SUBJECT_PREFIX - System update check failed" "$(</tmp/system-update-check-stderr)"
+    log "Metadata refresh failed: $(<"$WORKDIR/system-update-check-stderr")"
+    send_msg "$SUBJECT_PREFIX - System update check failed" "$(<"$WORKDIR/system-update-check-stderr")"
     exit 1
 fi
 {% endif %}
-apt list --upgradable >> /tmp/check-update
+apt list --upgradable >> "$WORKDIR/check-update"
 
-if [ $(grep upgradable /tmp/check-update | wc -l) -gt 0 ]; then
+if [ $(grep upgradable "$WORKDIR/check-update" | wc -l) -gt 0 ]; then
     # updates are available, so inform
     log "Updates pending; notification sent"
-    send_msg "$SUBJECT_PREFIX - Update at $NEXT_RUN" "$(cat /tmp/check-update)"
+    send_msg "$SUBJECT_PREFIX - Update at $NEXT_RUN" "$(cat "$WORKDIR/check-update")"
 else
     log "No updates pending"
 fi
