@@ -1,0 +1,87 @@
+# A crypto policy only shows in the processes started after it was set: the running services keep
+# theirs until the reboot the role requests. verify.yml therefore asks freshly started programs,
+# `sshd -T` for the effective sshd configuration and an `openssl s_server` for what a TLS server
+# linked against the system OpenSSL negotiates. On RHEL 8, sshd gets the policy from the
+# environment of its unit, not from its configuration, so `sshd -T` does not show it there, and
+# its OpenSSL 1.1.1 has no ML-KEM; the checks of the effect therefore run on RHEL 9 and 10.
+- name: 'Verify the system crypto policy is active'
+  hosts: 'systems_under_test'
+  gather_facts: true
+  become: true
+  tasks:
+
+    - name: 'update-crypto-policies --show'
+      ansible.builtin.command: 'update-crypto-policies --show'
+      register: '__molecule__crypto_policy_show_result'
+      changed_when: false
+
+    - name: 'Assert that the Linuxfabrik sub-policies are active'
+      ansible.builtin.assert:
+        that: '__molecule__crypto_policy_show_result["stdout"]
+            is match("DEFAULT:LINUXFABRIK-NO-SHA1:LINUXFABRIK-NO-WEAKMAC:LINUXFABRIK-SSH-NO-CBC:LINUXFABRIK-SSH-NO-CHACHA20")'
+        fail_msg: '{{ __molecule__crypto_policy_show_result["stdout"] }}'
+
+    # The converge run changed the policy, and the host is not rebooted during the test, so the
+    # request waits in the schedule_reboot spool on both verify runs.
+    - name: 'slurp /run/schedule-reboot/crypto_policy'
+      ansible.builtin.slurp:
+        src: '/run/schedule-reboot/crypto_policy'
+      register: '__molecule__reboot_request_result'
+
+    - name: 'Assert that the request names the role'
+      ansible.builtin.assert:
+        that: '"system-wide crypto policy changed (linuxfabrik.lfops.crypto_policy role)"
+            in (__molecule__reboot_request_result["content"] | ansible.builtin.b64decode)'
+
+    - name: 'Verify what sshd and a TLS server started now negotiate'
+      when:
+        - 'ansible_facts["distribution_major_version"] | int >= 9'
+      block:
+
+        - name: 'sshd -T'
+          ansible.builtin.command: 'sshd -T'
+          register: '__molecule__sshd_effective_config_result'
+          changed_when: false
+
+        # mlkem768x25519-sha256 comes from the PQ sub-policy on RHEL 9 and from DEFAULT on RHEL 10.
+        # The ciphers and MACs show the LINUXFABRIK-SSH-* sub-policies.
+        - name: 'Assert that sshd prefers the hybrid post-quantum key exchange and drops CBC, ChaCha20 and EtM'
+          ansible.builtin.assert:
+            that:
+              - '__molecule__sshd_kex[0] == "mlkem768x25519-sha256"'
+              - '__molecule__sshd_ciphers | select("search", "-cbc|chacha20") | list | length == 0'
+              - '__molecule__sshd_macs | select("search", "-etm@") | list | length == 0'
+            fail_msg: '{{ __molecule__sshd_effective_config_result["stdout_lines"]
+                | select("search", "^(ciphers|kexalgorithms|macs) ") | list }}'
+          vars:
+            __molecule__sshd_ciphers: '{{ (__molecule__sshd_effective_config_result["stdout_lines"]
+                | select("match", "ciphers ") | first).split(" ")[1].split(",") }}'
+            __molecule__sshd_kex: '{{ (__molecule__sshd_effective_config_result["stdout_lines"]
+                | select("match", "kexalgorithms ") | first).split(" ")[1].split(",") }}'
+            __molecule__sshd_macs: '{{ (__molecule__sshd_effective_config_result["stdout_lines"]
+                | select("match", "macs ") | first).split(" ")[1].split(",") }}'
+
+        # The client offers X25519MLKEM768 and X25519, as browsers do. The server picks the group
+        # by the system policy: without the hybrid group in the policy, it settles on X25519.
+        - name: 'openssl s_server; openssl s_client -groups X25519MLKEM768:X25519'
+          ansible.builtin.shell:
+            cmd: |
+              set -o errexit -o pipefail
+              tmp="$(mktemp --directory)"
+              trap 'kill "${pid:-}" 2>/dev/null; rm -rf "${tmp:?}"' EXIT
+              openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes -days 1 \
+                -subj '/CN=localhost' -keyout "${tmp}/key.pem" -out "${tmp}/cert.pem" 2>/dev/null
+              openssl s_server -accept 127.0.0.1:44330 -key "${tmp}/key.pem" \
+                -cert "${tmp}/cert.pem" -www >/dev/null 2>&1 &
+              pid=$!
+              sleep 1
+              openssl s_client -connect 127.0.0.1:44330 -groups X25519MLKEM768:X25519 </dev/null 2>/dev/null \
+                | grep 'Negotiated TLS1.3 group'
+            executable: '/bin/bash'
+          register: '__molecule__tls_group_result'
+          changed_when: false
+
+        - name: 'Assert that a TLS server negotiates the hybrid post-quantum key exchange'
+          ansible.builtin.assert:
+            that: '__molecule__tls_group_result["stdout"] is search("X25519MLKEM768$")'
+            fail_msg: '{{ __molecule__tls_group_result["stdout"] }}'

@@ -94,13 +94,14 @@
 
     # The vHosts can only have started because the role created the certificates they point at.
     # Ask the running Apache which certificate it presents: the self-signed placeholder carries
-    # the vHost name as both subject and issuer.
-    - name: 'openssl s_client -servername <vhost> | openssl x509 -noout -subject -issuer'
+    # the vHost name as both subject and issuer, and a P-384 key.
+    - name: 'openssl s_client -servername <vhost> | openssl x509 -noout -subject -issuer -text'
       ansible.builtin.shell:
         cmd: |
           set -o pipefail
-          openssl s_client -connect 127.0.0.1:443 -servername '{{ item["name"] }}' </dev/null 2>/dev/null \
-            | openssl x509 -noout -subject -issuer -nameopt RFC2253
+          cert="$(openssl s_client -connect 127.0.0.1:443 -servername '{{ item["name"] }}' </dev/null 2>/dev/null)"
+          openssl x509 -noout -subject -issuer -nameopt RFC2253 <<<"${cert}"
+          openssl x509 -noout -text <<<"${cert}" | grep --only-matching 'NIST CURVE: .*'
         executable: '/bin/bash'
       register: '__molecule__apache_httpd_placeholder_result'
       changed_when: false
@@ -112,7 +113,7 @@
       ansible.builtin.assert:
         that:
           - '__molecule__apache_httpd_placeholder_result["results"][__molecule__index]["stdout_lines"]
-             == ["subject=CN=" ~ item["name"], "issuer=CN=" ~ item["name"]]'
+             == ["subject=CN=" ~ item["name"], "issuer=CN=" ~ item["name"], "NIST CURVE: P-384"]'
         fail_msg: '{{ __molecule__apache_httpd_placeholder_result["results"][__molecule__index]["stdout_lines"] }}'
       loop: '{{ apache_httpd__placeholder_certificates__group_var }}'
       loop_control:
