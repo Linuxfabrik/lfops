@@ -203,7 +203,7 @@
   - name: 'openssl req -x509 -newkey ec -subj /CN=... -extensions v3_req -keyout <name>.key -out <name>.crt'
     ansible.builtin.command:
       cmd: >-
-        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes -days 365
         -subj '/CN={{ item["name"] }}'
         -extensions 'v3_req'
         -keyout '{{ item["key_path"] }}/{{ item["name"] }}.key'
