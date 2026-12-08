@@ -7,8 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+**Highlights:** Apache: The HSTS header is sent on every response, `includeSubDomains` and `preload` are opt-in.
+
 ### Breaking Changes
 
+* **role:apache_httpd**: The HSTS header no longer carries `includeSubDomains` and `preload` by default, so a visit to one host name no longer locks browsers out of other subdomains that lack a valid certificate. Domains on the HSTS preload list, or meant to get there, set `apache_httpd__mod_headers_strict_transport_security: 'max-age=63072000; includeSubDomains; preload'`, otherwise they may be dropped from the list.
 * **role:crypto_policy**: On RHEL 9, the default policy adds the `PQ` sub-policy, so TLS and SSH use the hybrid post-quantum key exchange with clients that support it, after the reboot the role requests. Hosts whose repositories stop before RHEL 9.7 fail with `Unknown policy 'PQ'`; set `crypto_policy__policy` to the previous value there.
 * **role:acme_sh**: Certificates are issued as ECDSA P-384 instead of P-256, and existing P-256 certificates are reissued on the next run. Set `acme_sh__key_length: 'ec-256'` to keep them.
 * **role:monitoring_plugins**: With `monitoring_plugins__install_method: 'source'`, the role and the `setup_basic` and `setup_icinga2_master` playbooks abort as long as a `linuxfabrik-monitoring-plugins` package is installed, instead of overwriting its files. Remove the package first with `--tags monitoring_plugins:remove`, as the role README describes.
@@ -30,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:apache_httpd**: The HSTS header is also sent on redirects and error pages, and only once when a proxied application sets it itself. Before, a domain whose apex only redirects (e.g. to `www`) could not be submitted to the HSTS preload list.
 * **role:login, playbook:login**: Removing an account also removes its SELinux login mapping, which made libsemanage warn "user ... not in password file" on every policy rebuild; on RHEL the login playbook installs `policycoreutils-python-utils` for this ([#733](https://github.com/Linuxfabrik/lfops/issues/733)).
 * **role:acme_sh**: Changing `acme_sh__key_length` within ECDSA or within RSA (e.g. `ec-256` to `ec-384`) no longer aborts the run with exit code 2.
 * **role:system_update**: The update scripts no longer leave files in `/tmp`, which Lynis reported as old (FILE-6354), and the role removes those of earlier versions.

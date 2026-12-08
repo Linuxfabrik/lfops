@@ -64,6 +64,16 @@ apache_httpd__mods__group_var:
     enabled: true
     state: 'present'
     template: 'filter'
+  # The HSTS check in verify.yml proxies a request to the localhost vHost, see
+  # h2.example.com below.
+  - filename: 'proxy'
+    enabled: true
+    state: 'present'
+    template: 'proxy'
+  - filename: 'proxy_http'
+    enabled: true
+    state: 'present'
+    template: 'proxy_http'
 
 # Two TLS vHosts on the same port, differing in one key. The first inherits the server-wide
 # protocol preference (apache_httpd__mod_http2_protocols, 'h2 http/1.1'), the second overrides it
@@ -132,6 +142,14 @@ apache_httpd__vhosts__group_var:
           </RequireAll>
       </Location>
 
+      # Responses for the HSTS check in verify.yml that httpd does not answer from a
+      # file: a redirect of its own, and a response of a proxied backend that sets HSTS
+      # itself (the localhost vHost on port 80, which answers a missing file with 404
+      # and its own header).
+      Redirect 301 /molecule-hsts-redirect https://h1.example.com/
+      # "localhost", because the localhost vHost forbids any other Host header.
+      ProxyPass /molecule-hsts-proxy/ http://localhost/
+
   - comment: |-
       Overrides the server-wide protocol preference, so it has to stay on HTTP/1.1.
     template: 'app'
@@ -144,6 +162,9 @@ apache_httpd__vhosts__group_var:
       - 'h1-alias.example.com'
     conf_server_name: 'h1.example.com'
     raw: !unsafe |-
+      # headers_module: overrides the server-wide HSTS value the way the role README
+      # describes.
+      Header always set Strict-Transport-Security "max-age=1"
       # ssl_module
       SSLEngine on
       SSLCertificateFile    /etc/pki/tls/certs/h1.example.com.crt

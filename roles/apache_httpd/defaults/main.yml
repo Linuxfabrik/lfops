@@ -220,6 +220,9 @@ apache_httpd__conf_trace_enable: 'Off'
 # mod_dir
 apache_httpd__mod_dir_directory_index: 'index.html index.htm index.txt'
 
+# mod_headers
+apache_httpd__mod_headers_strict_transport_security: 'max-age=63072000'
+
 # mod_http2
 apache_httpd__mod_http2_early_hints: 'off'
 apache_httpd__mod_http2_max_session_streams: 100
