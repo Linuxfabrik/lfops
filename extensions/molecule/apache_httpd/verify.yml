@@ -662,3 +662,21 @@
       loop: '{{ __molecule__apache_httpd_fpm_status_result["results"] }}'
       loop_control:
         label: '{{ item["item"]["query"] }}'
+
+    # An app vHost waits for its backend (ProxyTimeout) as long as conf_proxy_timeout says, and
+    # as long as its Timeout without it, which is what httpd does when ProxyTimeout is not set.
+    - name: 'grep Timeout and ProxyTimeout in the app vHosts'
+      ansible.builtin.command: 'grep --extended-regexp "^\s*(Proxy)?Timeout " {{ (ansible_facts["os_family"] == "Debian") | ternary("/etc/apache2/lfops-sites-available", "/etc/httpd/sites-available") }}/{{ item }}.443.conf'
+      register: '__molecule__apache_httpd_timeout_result'
+      changed_when: false
+      loop:
+        - 'h1.example.com'
+        - 'h2.example.com'
+
+    - name: 'Assert the app vHosts keep the client to 10 seconds and wait for the backend as configured'
+      ansible.builtin.assert:
+        that: 'item["stdout_lines"] | map("trim") | list == ["Timeout 10", "ProxyTimeout " ~ ((item["item"] == "h2.example.com") | ternary("300", "10"))]'
+        fail_msg: '{{ item["item"] }}: {{ item["stdout_lines"] | join(" | ") }}'
+      loop: '{{ __molecule__apache_httpd_timeout_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] }}'

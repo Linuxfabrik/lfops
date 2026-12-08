@@ -32,7 +32,9 @@ wordpress__apache_httpd__vhosts__dependent_var:
     conf_directory_index: 'index.php'
     conf_document_root: '{{ __wordpress__document_root }}'
     conf_options: 'FollowSymLinks'
-    conf_timeout: 30
+    # the client gets the default Timeout of 10 seconds; PHP-FPM ends a script itself
+    # (request_terminate_timeout), so Apache waits longer for it than any pool allows
+    conf_proxy_timeout: 300
 
 wordpress__mariadb_server__databases__dependent_var:
   - name: '{{ wordpress__database_name }}'
