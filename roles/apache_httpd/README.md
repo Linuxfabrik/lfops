@@ -27,6 +27,8 @@ We avoid using `<IfModule>` in vHost definitions and in the global `httpd.conf` 
 
 `mod_info` is not enabled. It serves the complete configuration on `/server-info`, including the credentials other modules carry in their directives. The endpoint stays configured in the localhost vHost and answers with an empty response until the `info` module is enabled via `apache_httpd__mods__group_var` / `apache_httpd__mods__host_var`.
 
+Text responses (CSS, HTML, JavaScript, Markdown, plain text, RSS, WebAssembly, XML) are compressed with Brotli for clients that offer it, otherwise with gzip, see `conf-available/deflate.conf`. Responses a proxied backend has compressed already pass through unchanged. Compression makes the response size depend on its content, which an attacker can use to recover secrets reflected in a page next to their own input over TLS ([BREACH](https://www.breachattack.com/)). Applications that mix secrets such as CSRF tokens with user input in one response protect against this themselves, for example by masking the token per response. Where that is not the case, switch compression off for the vHost with `SetEnv no-gzip 1` and `SetEnv no-brotli 1` in its `raw`, or for the whole server by disabling the `brotli`, `deflate` and `filter` modules via `apache_httpd__mods__group_var` / `apache_httpd__mods__host_var`.
+
 For flexibility, use the `raw` variable to configure the following topics (see [EXAMPLES.md](https://github.com/Linuxfabrik/lfops/blob/main/roles/apache_httpd/EXAMPLES.md) for vHost configuration examples):
 
 * SSL/TLS Certificates.

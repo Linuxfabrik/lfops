@@ -48,22 +48,12 @@ apache_httpd__placeholder_certificates__group_var:
     key_path: '/etc/pki/tls/private'
 
 # mod_security2 is off by default and needed for the Core Rule Set above.
-# The role enables the deflate conf, but leaves mod_deflate and mod_filter off, and the deflate conf
-# sits inside <IfModule> blocks for both. Without them nothing is compressed, so the compression
-# check in verify.yml needs them loaded, the way a reverse proxy that compresses has them.
+# The compression check in verify.yml relies on the modules the role loads by default.
 apache_httpd__mods__group_var:
   - filename: 'security2'
     enabled: true
     state: 'present'
     template: 'security2'
-  - filename: 'deflate'
-    enabled: true
-    state: 'present'
-    template: 'deflate'
-  - filename: 'filter'
-    enabled: true
-    state: 'present'
-    template: 'filter'
   # The HSTS check in verify.yml proxies a request to the localhost vHost, see
   # h2.example.com below.
   - filename: 'proxy'
