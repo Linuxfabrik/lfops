@@ -68,6 +68,11 @@ apache_httpd__mods__role_var:
     state: 'present'
     template: 'autoindex'
 
+  - filename: 'brotli'
+    enabled: true
+    state: 'present'
+    template: 'brotli'
+
   - filename: 'cgi'
     enabled: false
     state: 'present'
@@ -79,7 +84,7 @@ apache_httpd__mods__role_var:
     template: 'cgid'
 
   - filename: 'deflate'
-    enabled: false
+    enabled: true
     state: 'present'
     template: 'deflate'
 
@@ -99,7 +104,7 @@ apache_httpd__mods__role_var:
     template: 'expires'
 
   - filename: 'filter'
-    enabled: false
+    enabled: true
     state: 'present'
     template: 'filter'
 

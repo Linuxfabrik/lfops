@@ -8,7 +8,7 @@
 # Every assertion below therefore comes from a request that was really made.
 #
 # The htpasswd files are checked the same way: by logging in through Apache, not by reading them.
-# So is the compression: by the Content-Encoding of a real response, not by the deflate conf.
+# So is the compression: by the Content-Encoding of real responses, not by the deflate conf.
 # And the OWASP Core Rule Set: by an attack that the running Apache blocks, not by the rule files.
 # And the PHP handler and mod_remoteip: by the status of a request for a missing PHP file and by the
 # client address Apache logs for it.
@@ -386,10 +386,12 @@
       loop_control:
         label: '{{ item["item"][0]["user_agent"] }} -> /{{ item["item"][1] }}/'
 
-    # text/markdown is in the DEFLATE list of the deflate conf, and the scenario loads mod_deflate
-    # and mod_filter (see group_vars), so a client offering gzip has to get such a response
-    # compressed. The first vHost forces the type onto markdown.txt (see group_vars). Checking the
-    # configured type list instead would pass on a host where either module is not loaded.
+    # text/markdown is in the type list of the deflate conf, and the role loads mod_brotli,
+    # mod_deflate and mod_filter by default, so a client offering Brotli has to get such a
+    # response Brotli-compressed, a client offering only gzip gzip-compressed, and a client
+    # offering neither an uncompressed one. The first vHost forces the type onto markdown.txt
+    # (see group_vars). Checking the configured type list instead would pass on a host where
+    # one of the modules is not loaded.
     - name: 'Deploy markdown.txt into the document root of the first vHost'
       ansible.builtin.copy:
         content: |
@@ -403,25 +405,39 @@
         mode: 0o644
         setype: '{{ (ansible_facts["selinux"]["status"] | d("disabled") != "disabled") | ternary("httpd_sys_content_t", omit) }}'
 
-    - name: 'curl --header "Accept-Encoding: gzip" https://<vhost>/markdown.txt' # noqa command-instead-of-module (ansible.builtin.uri decompresses transparently and hides the Content-Encoding)
+    - name: 'curl --header "Accept-Encoding: <encodings>" https://<vhost>/markdown.txt' # noqa command-instead-of-module (ansible.builtin.uri decompresses transparently and hides the Content-Encoding)
       ansible.builtin.command: >-
         curl --silent --insecure
         --resolve {{ __molecule__server_name }}:443:127.0.0.1
-        --header 'Accept-Encoding: gzip'
+        --header 'Accept-Encoding: {{ item["accept_encoding"] }}'
         --dump-header -
         --output /dev/null
         https://{{ __molecule__server_name }}/markdown.txt
-      register: '__molecule__apache_httpd_curl_deflate_result'
+      register: '__molecule__apache_httpd_curl_compression_result'
       changed_when: false
       vars:
         __molecule__server_name: '{{ apache_httpd__vhosts__group_var[0]["conf_server_name"] }}'
+      loop:
+        # the order a current browser sends
+        - accept_encoding: 'gzip, deflate, br, zstd'
+          content_encoding: ['content-encoding: br']
+        - accept_encoding: 'gzip'
+          content_encoding: ['content-encoding: gzip']
+        - accept_encoding: 'identity'
+          content_encoding: []
 
-    - name: 'Assert text/markdown is served gzip-compressed'
+    - name: 'Assert text/markdown is compressed with the best encoding the client offers'
       ansible.builtin.assert:
         that:
-          - '__molecule__apache_httpd_curl_deflate_result["stdout"] is search("^content-type: text/markdown", ignorecase=true, multiline=true)'
-          - '__molecule__apache_httpd_curl_deflate_result["stdout"] is search("^content-encoding: gzip", ignorecase=true, multiline=true)'
-        fail_msg: 'expected a gzip-compressed text/markdown response, got: {{ __molecule__apache_httpd_curl_deflate_result["stdout"] }}'
+          - 'item["stdout"] is search("^content-type: text/markdown", ignorecase=true, multiline=true)'
+          - '__molecule__content_encoding == item["item"]["content_encoding"]'
+          - 'item["stdout"] is search("^vary: .*accept-encoding", ignorecase=true, multiline=true)'
+        fail_msg: 'expected {{ item["item"]["content_encoding"] }} for "Accept-Encoding: {{ item["item"]["accept_encoding"] }}", got: {{ item["stdout"] }}'
+      vars:
+        __molecule__content_encoding: '{{ item["stdout_lines"] | map("lower") | select("match", "content-encoding:") | list }}'
+      loop: '{{ __molecule__apache_httpd_curl_compression_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"]["accept_encoding"] }}'
 
     # The Core Rule Set is included server-wide (see group_vars), so the first vHost has to block a
     # request carrying a shell command in a parameter (rule 932160, paranoia level 1). The 200 for

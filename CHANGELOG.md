@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:apache_httpd**: Text responses are compressed by default, with Brotli for clients that offer it and gzip for the others. Brotli responses are 3 to 8 percent smaller than gzip ones. Read the BREACH note in the role README; to keep responses uncompressed, disable the `brotli`, `deflate` and `filter` modules in `apache_httpd__mods__*_var`.
 * **role:icingaweb2**: The vHost gives up on a slow client after 10 seconds instead of 330, as the CIS Benchmark recommends, and still waits up to 330 seconds for PHP, so Director baskets and PDF exports keep working.
 * **role:wordpress**: The vHost gives up on a slow client after 10 seconds instead of 30, as the CIS Benchmark recommends, and waits up to 300 seconds for PHP, so long admin actions such as updates and imports run until PHP-FPM itself ends them.
 * **role:mariadb_server**: The InnoDB redo log grows with the buffer pool (a quarter of it, between 96M and 2G), so MariaDB restarts once on hosts with a buffer pool above 384M that do not set `innodb_log_file_size` themselves.
