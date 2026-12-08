@@ -849,11 +849,11 @@ apache_httpd__mod_dir_directory_index: 'index.html'
 
 `apache_httpd__mod_headers_strict_transport_security`
 
-* Value of the `Strict-Transport-Security` (HSTS) header that every vHost sends on every response, including redirects and error pages. A header a proxied backend sets itself is replaced, so the client always gets exactly one. Browsers ignore the header on plain HTTP. See [RFC 6797](https://www.rfc-editor.org/rfc/rfc6797).
+* Value of the `Strict-Transport-Security` (HSTS) header that every vHost sends on every HTTPS response, including redirects and error pages. A header a proxied backend sets itself is replaced, so the client always gets exactly one. Browsers ignore the header on plain HTTP, so HTTP responses carry none. See [RFC 6797](https://www.rfc-editor.org/rfc/rfc6797).
 * Once a browser has seen the header, it refuses plain HTTP for that host name and offers no way past a certificate error until `max-age` expires.
 * `includeSubDomains` extends this to every subdomain of the host name that sent it. Set it only if every subdomain, including internal ones such as management interfaces or appliances, serves HTTPS with a valid certificate.
-* `preload` declares consent to have the domain on the HSTS preload list compiled into browsers. Once the apex of a domain sends it together with `includeSubDomains`, the domain can be submitted on [hstspreload.org](https://hstspreload.org/) without any proof of ownership. Getting off the list again takes months. Set it only for a domain you intend to submit, and keep it there: a preloaded domain that stops sending it may be removed from the list.
-* To give a single vHost a different value, put `Header always set Strict-Transport-Security "..."` into its `raw` block. Without `always`, the vHost sends two headers.
+* `preload` declares consent to have the domain on the HSTS preload list compiled into browsers. Once the apex of a domain sends it together with `includeSubDomains`, the domain can be submitted on [hstspreload.org](https://hstspreload.org/) without any proof of ownership. Getting off the list again takes months. Set it only for a domain you intend to submit, and keep it there: a preloaded domain that stops sending it may be removed from the list. Before that, raise `max-age` with `includeSubDomains` in stages (5 minutes, 1 week, 1 month), waiting the full `max-age` at each, as hstspreload.org recommends.
+* To give a single vHost a different value, put `Header always set Strict-Transport-Security "..."` into the `raw` block of its HTTPS vHost. Without `always`, the vHost sends two headers.
 * Type: String.
 * Default: `'max-age=63072000'` (two years)
 

@@ -34,7 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-* **role:apache_httpd**: The HSTS header is also sent on redirects and error pages, and only once when a proxied application sets it itself. Before, a domain whose apex only redirects (e.g. to `www`) could not be submitted to the HSTS preload list.
+* **role:apache_httpd**: The HSTS header is also sent on redirects and error pages, only once when a proxied application sets it itself, and no longer over plain HTTP, where browsers ignore it. Before, a domain whose apex only redirects (e.g. to `www`) could not be submitted to the HSTS preload list.
 * **role:login, playbook:login**: Removing an account also removes its SELinux login mapping, which made libsemanage warn "user ... not in password file" on every policy rebuild; on RHEL the login playbook installs `policycoreutils-python-utils` for this ([#733](https://github.com/Linuxfabrik/lfops/issues/733)).
 * **role:acme_sh**: Changing `acme_sh__key_length` within ECDSA or within RSA (e.g. `ec-256` to `ec-384`) no longer aborts the run with exit code 2.
 * **role:system_update**: The update scripts no longer leave files in `/tmp`, which Lynis reported as old (FILE-6354), and the role removes those of earlier versions.
