@@ -16,12 +16,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:apache_httpd**: app and wordpress vHosts take `conf_proxy_timeout`, how long Apache waits for a backend such as PHP-FPM.
 * **role:selinux**: Maps Linux accounts to SELinux users with `selinux__logins__host_var` / `selinux__logins__group_var`, which also removes the stale mapping of a deleted account that makes libsemanage warn "user ... not in password file".
 * **role:graylog_server**: Graylog can send email, configured with the `graylog_server__transport_email_*` variables.
 * **role:collabora**: Add support for Collabora Online Enterprise 24.04.21, 25.04.15 and 26.04.6.
 
 ### Changed
 
+* **role:icingaweb2**: The vHost gives up on a slow client after 10 seconds instead of 330, as the CIS Benchmark recommends, and still waits up to 330 seconds for PHP, so Director baskets and PDF exports keep working.
+* **role:wordpress**: The vHost gives up on a slow client after 10 seconds instead of 30, as the CIS Benchmark recommends, and waits up to 300 seconds for PHP, so long admin actions such as updates and imports run until PHP-FPM itself ends them.
 * **role:mariadb_server**: The InnoDB redo log grows with the buffer pool (a quarter of it, between 96M and 2G), so MariaDB restarts once on hosts with a buffer pool above 384M that do not set `innodb_log_file_size` themselves.
 * **role:freeipa_server**: The KDC runs one worker per CPU, also after adding CPUs to the server, which ipa-healthcheck warned about.
 

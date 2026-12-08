@@ -612,3 +612,44 @@
         fail_msg: '{{ __molecule__wordpress_php_mysqlnd_result["stdout_lines"] }}'
       when:
         - 'ansible_facts["os_family"] == "RedHat"'
+
+    # The vHost keeps the client to the 10 seconds of Timeout, but waits longer for PHP-FPM
+    # (ProxyTimeout). Without ProxyTimeout, mod_proxy_fcgi waits only as long as Timeout and a
+    # script running longer than 10 seconds ends in a 504.
+    - name: 'Place a PHP script that runs for 15 seconds'
+      ansible.builtin.copy:
+        content: '<?php sleep(15); echo "slept";'
+        dest: '{{ __molecule__wordpress_dir }}/molecule-sleep.php'
+        owner: 'root'
+        group: 'root'
+        mode: 0o644
+
+    - name: 'GET /molecule-sleep.php'
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1/molecule-sleep.php'
+        headers:
+          Host: '{{ __molecule__wordpress_host }}'
+          X-Forwarded-Proto: 'https'
+        follow_redirects: 'none'
+        status_code: [200, 504]
+        return_content: true
+        timeout: 60
+      register: '__molecule__wordpress_sleep_result'
+
+    - name: 'Remove the PHP script'
+      ansible.builtin.file:
+        path: '{{ __molecule__wordpress_dir }}/molecule-sleep.php'
+        state: 'absent'
+
+    - name: 'grep Timeout and ProxyTimeout in the vHost'
+      ansible.builtin.command: 'grep --extended-regexp "^\s*(Proxy)?Timeout " /etc/httpd/sites-available/{{ __molecule__wordpress_host }}.80.conf'
+      register: '__molecule__wordpress_timeout_result'
+      changed_when: false
+
+    - name: 'Assert the vHost waits 10 seconds for the client and lets a 15-second script finish'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__wordpress_timeout_result["stdout_lines"] | map("trim") | list == ["Timeout 10", "ProxyTimeout 300"]'
+          - '__molecule__wordpress_sleep_result["status"] == 200'
+          - '__molecule__wordpress_sleep_result["content"] == "slept"'
+        fail_msg: 'vHost: {{ __molecule__wordpress_timeout_result["stdout_lines"] }}, status {{ __molecule__wordpress_sleep_result["status"] }}'

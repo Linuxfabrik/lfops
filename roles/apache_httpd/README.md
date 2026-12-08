@@ -747,10 +747,10 @@ The remaining subkeys configure the contents of the vHost and are only honoured 
 
 `conf_proxy_timeout`
 
-* See [ProxyTimeout](https://httpd.apache.org/docs/2.4/mod/mod_proxy.html#proxytimeout).
-* Applies to: proxy.
+* See [ProxyTimeout](https://httpd.apache.org/docs/2.4/mod/mod_proxy.html#proxytimeout). In an app or wordpress vHost, how long Apache waits for a backend such as PHP-FPM.
+* Applies to: app, proxy, wordpress.
 * Type: Number.
-* Default: `30`
+* Default: `30` (proxy), the vHost's `conf_timeout` (app, wordpress)
 
 `conf_request_read_timeout`
 
