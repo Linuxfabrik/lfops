@@ -21,7 +21,7 @@
 # And the error pages: by the page Apache sends for a missing file, which must not pull anything
 # from another host, since a Content-Security-Policy of the proxied application blocks that.
 # And HSTS: by the headers of responses httpd answers from a file, generates itself and
-# proxies.
+# proxies, over HTTPS and over plain HTTP.
 - name: 'Verify apache_httpd serves HTTP/2, basic auth, compression, bot blocking, the Core Rule Set, PHP and the forwarded client where it is configured to'
   hosts: 'systems_under_test'
   gather_facts: true
@@ -569,14 +569,16 @@
     # a second one. A browser that sees the header only on some responses, such as on
     # the redirect of a domain apex, does not learn the policy there. h2.example.com
     # sends the role default, h1.example.com overrides it the way the role README
-    # describes.
-    - name: 'curl --dump-header - https://<vhost>/<path>' # noqa command-instead-of-module (ansible.builtin.uri cannot pin the name to 127.0.0.1 the way --resolve does)
+    # describes. Over plain HTTP no response carries the header, browsers ignore it there.
+    - name: 'curl --dump-header - <scheme>://<vhost>/<path>' # noqa command-instead-of-module (ansible.builtin.uri cannot pin the name to 127.0.0.1 the way --resolve does)
       ansible.builtin.command: >-
         curl --silent --insecure
-        --resolve {{ item["host"] }}:443:127.0.0.1
+        --resolve {{ item["host"] }}:{{ __molecule__port }}:127.0.0.1
         --dump-header -
         --output /dev/null
-        https://{{ item["host"] }}{{ item["path"] }}
+        {{ item["scheme"] | d("https") }}://{{ item["host"] }}{{ item["path"] }}
+      vars:
+        __molecule__port: '{{ (item["scheme"] | d("https") == "http") | ternary(80, 443) }}'
       register: '__molecule__apache_httpd_curl_hsts_result'
       changed_when: false
       loop:
@@ -597,8 +599,8 @@
           status: '401'
           hsts: 'max-age=63072000'
         - host: 'h2.example.com'
-          path: '/molecule-hsts-proxy/molecule-missing.html'
-          status: '404'
+          path: '/molecule-hsts-proxy/'
+          status: '301'
           hsts: 'max-age=63072000'
         - host: 'h1.example.com'
           path: '/'
@@ -608,24 +610,36 @@
           path: '/molecule-missing.html'
           status: '404'
           hsts: 'max-age=1'
+        # plain HTTP: a redirect of the redirect template, a 404 of the localhost vHost
+        - scheme: 'http'
+          host: 'h1.example.com'
+          path: '/'
+          status: '301'
+          hsts: ''
+        - scheme: 'http'
+          host: 'localhost'
+          path: '/molecule-missing.html'
+          status: '404'
+          hsts: ''
       loop_control:
-        label: '{{ item["host"] }}{{ item["path"] }}'
+        label: '{{ item["scheme"] | d("https") }}://{{ item["host"] }}{{ item["path"] }}'
 
-    - name: 'Assert every response carries exactly one HSTS header with the configured value'
+    - name: 'Assert every HTTPS response carries exactly one HSTS header with the configured value, every HTTP response none'
       ansible.builtin.assert:
         that:
           - '__molecule__status == item["item"]["status"]'
-          - '__molecule__hsts == ["strict-transport-security: " ~ item["item"]["hsts"]]'
+          - '__molecule__hsts == __molecule__expected'
         fail_msg: >-
-          https://{{ item["item"]["host"] }}{{ item["item"]["path"] }} answered {{ __molecule__status }}
-          with {{ __molecule__hsts }}, expected {{ item["item"]["status"] }} with exactly
-          one "strict-transport-security: {{ item["item"]["hsts"] }}"
+          {{ item["item"]["scheme"] | d("https") }}://{{ item["item"]["host"] }}{{ item["item"]["path"] }}
+          answered {{ __molecule__status }} with {{ __molecule__hsts }}, expected
+          {{ item["item"]["status"] }} with {{ __molecule__expected }}
       loop: '{{ __molecule__apache_httpd_curl_hsts_result["results"] }}'
       loop_control:
-        label: '{{ item["item"]["host"] }}{{ item["item"]["path"] }}'
+        label: '{{ item["item"]["scheme"] | d("https") }}://{{ item["item"]["host"] }}{{ item["item"]["path"] }}'
       vars:
         __molecule__status: '{{ item["stdout_lines"][0].split(" ")[1] }}'
         __molecule__hsts: '{{ item["stdout_lines"] | map("lower") | select("match", "strict-transport-security:") | list }}'
+        __molecule__expected: '{{ (item["item"]["hsts"] | length > 0) | ternary(["strict-transport-security: " ~ item["item"]["hsts"]], []) }}'
 
     # Every request carries a marker of this run, because verify.yml runs twice and the logs keep the
     # lines of the first run. ansible_facts["date_time"] is no marker: the facts come from the cache
