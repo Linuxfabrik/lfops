@@ -843,6 +843,26 @@ apache_httpd__mod_dir_directory_index: 'index.html'
 ```
 
 
+## Optional Role Variables - mod_headers
+
+`apache_httpd__mod_headers_strict_transport_security`
+
+* Value of the `Strict-Transport-Security` (HSTS) header that every vHost sends on every response, including redirects and error pages. A header a proxied backend sets itself is replaced, so the client always gets exactly one. Browsers ignore the header on plain HTTP. See [RFC 6797](https://www.rfc-editor.org/rfc/rfc6797).
+* Once a browser has seen the header, it refuses plain HTTP for that host name and offers no way past a certificate error until `max-age` expires.
+* `includeSubDomains` extends this to every subdomain of the host name that sent it. Set it only if every subdomain, including internal ones such as management interfaces or appliances, serves HTTPS with a valid certificate.
+* `preload` declares consent to have the domain on the HSTS preload list compiled into browsers. Once the apex of a domain sends it together with `includeSubDomains`, the domain can be submitted on [hstspreload.org](https://hstspreload.org/) without any proof of ownership. Getting off the list again takes months. Set it only for a domain you intend to submit, and keep it there: a preloaded domain that stops sending it may be removed from the list.
+* To give a single vHost a different value, put `Header always set Strict-Transport-Security "..."` into its `raw` block. Without `always`, the vHost sends two headers.
+* Type: String.
+* Default: `'max-age=63072000'` (two years)
+
+
+Example:
+```yaml
+# optional - mod_headers
+apache_httpd__mod_headers_strict_transport_security: 'max-age=63072000; includeSubDomains; preload'
+```
+
+
 ## Optional Role Variables - mod_http2
 
 HTTP/2 is enabled, and `h2` is the preferred protocol on every TLS connection. Browsers speak HTTP/2 only over TLS, so a vHost without a certificate keeps serving HTTP/1.1 either way. HTTP/2 is negotiated per connection, so it applies between a browser and the reverse proxy in front of an application; the hop from that proxy to the backend stays HTTP/1.1, because `mod_proxy_http` speaks nothing else.
