@@ -186,6 +186,8 @@
 
     # the rotation must leave the report of the last check in place: an empty aide.log looks like
     # an aborted check. a state file of its own, so the host's logrotate state stays as it is.
+    # the global `copytruncate` of the logrotate role is put in front, since a rotation of
+    # /etc/logrotate.d/aide alone never sees it, and `copy` does not clear it.
     # aide empties the file when a check starts, so a check started meanwhile (by the dpkg hook
     # after unattended-upgrades) has to finish first.
     - name: 'systemctl is-active aidecheck.service (wait for a running check to finish)' # noqa command-instead-of-module (read-only state query in a retry loop)
@@ -197,8 +199,16 @@
       changed_when: false
       failed_when: '__molecule__aide_active_result["stdout"] in ["active", "activating", "deactivating", "reloading"]'
 
-    - name: 'logrotate --force --state /tmp/lfops-molecule-logrotate.state /etc/logrotate.d/aide'
-      ansible.builtin.command: 'logrotate --force --state /tmp/lfops-molecule-logrotate.state /etc/logrotate.d/aide'
+    - name: 'Deploy /tmp/lfops-molecule-logrotate.conf (global copytruncate, include /etc/logrotate.d/aide)'
+      ansible.builtin.copy:
+        content: |
+          copytruncate
+          include /etc/logrotate.d/aide
+        dest: '/tmp/lfops-molecule-logrotate.conf'
+        mode: 0o644
+
+    - name: 'logrotate --force --state /tmp/lfops-molecule-logrotate.state /tmp/lfops-molecule-logrotate.conf'
+      ansible.builtin.command: 'logrotate --force --state /tmp/lfops-molecule-logrotate.state /tmp/lfops-molecule-logrotate.conf'
       changed_when: true
 
     - name: 'stat /var/log/aide/aide.log /var/log/aide/aide.log.1'
