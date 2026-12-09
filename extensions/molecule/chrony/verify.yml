@@ -50,6 +50,54 @@
               - '"Could not open keyfile" not in __molecule__chronyd_journal_result["stdout"]'
             fail_msg: '{{ __molecule__chronyd_journal_result["stdout_lines"] | select("search", "chronyd version|keyfile") | list }}'
 
+    - name: 'chronyc --version'
+      ansible.builtin.command: 'chronyc --version'
+      changed_when: false
+      register: '__molecule__chronyc_version_result'
+
+    # An MS-SNTP request as a Windows domain member sends it: NTPv3, the RID of its computer
+    # account as key id (little-endian, see key_id in Samba's source4/librpc/idl/ntp_signd.idl)
+    # and an all-zero digest. chronyd only answers it through the Samba socket in
+    # chrony__ntpsigndsocket, and without Samba it logs that it found none there. Sent before the
+    # burst below, which uses up the rate limit of 127.0.0.1.
+    - name: 'Send an MS-SNTP request to 127.0.0.1'
+      ansible.builtin.command:
+        argv:
+          - '{{ ansible_python_interpreter | d(ansible_facts["discovered_interpreter_python"]) }}'
+          - '-c'
+          - |
+            import socket
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.settimeout(1)
+                sock.connect(('127.0.0.1', 123))
+                sock.send(b'\x1b' + bytes(47) + (1000).to_bytes(4, 'little') + bytes(16))
+                try:
+                    sock.recv(1024)
+                except socket.timeout:
+                    pass
+      changed_when: false
+
+    # The identifier is the same on all platforms, unlike the unit name.
+    - name: 'journalctl --identifier chronyd --boot'
+      ansible.builtin.command: 'journalctl --identifier chronyd --boot --no-pager --output cat'
+      changed_when: false
+      register: '__molecule__chronyd_signd_journal_result'
+
+    # chronyd reports at its start that it has MS-SNTP answers signed, which proves that it read
+    # chrony__ntpsigndsocket. From chrony 4.6 on, it also logs the failed connection to the
+    # socket, once until a request was signed, so the second verify run finds the line of the
+    # first. chrony 4.5 and older stay silent there, verified against 4.5 on Rocky 8 and
+    # Ubuntu 24.04, 4.3 on Debian 12 and 4.2 on Ubuntu 22.04.
+    - name: 'Assert that chronyd has MS-SNTP answers signed through the configured socket'
+      ansible.builtin.assert:
+        that:
+          - '"MS-SNTP authentication enabled" in __molecule__chronyd_signd_journal_result["stdout"]'
+          - '__molecule__chrony_version is version("4.6", "<") or "Could not connect to signd socket /var/lib/samba/ntp_signd/socket" in __molecule__chronyd_signd_journal_result["stdout"]'
+        fail_msg: '{{ __molecule__chronyc_version_result["stdout"] }}: {{ __molecule__chronyd_signd_journal_result["stdout_lines"] | select("search", "signd|MS-SNTP") | list }}'
+      vars:
+        # "chronyc (chrony) version 4.6.1 (+READLINE ...)" gives "4.6"
+        __molecule__chrony_version: '{{ __molecule__chronyc_version_result["stdout"] | regex_search("[0-9]+[.][0-9]+") }}'
+
     # A client that sends 30 requests in a row, each right after the answer to the previous one,
     # exceeds a burst of 4 by far. chronyd has to answer the first of them, which proves that
     # chrony__allow took effect, and drop most of the rest, which proves chrony__ratelimit did.

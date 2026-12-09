@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026102401
+# 2026120901
 
 {% for item in chrony__ntp_pools %}
 pool {{ item }} iburst
@@ -27,6 +27,10 @@ bindaddress {{ chrony__bindaddress }}
 
 {% if chrony__binddevice is defined %}
 binddevice {{ chrony__binddevice }}
+{% endif %}
+
+{% if chrony__ntpsigndsocket is defined %}
+ntpsigndsocket {{ chrony__ntpsigndsocket }}
 {% endif %}
 
 # Record the rate at which the system clock gains/losses time.

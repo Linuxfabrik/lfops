@@ -7,4 +7,7 @@ chrony__ntp_servers:
 chrony__allow:
   - '127.0.0.1'
 chrony__clientloglimit: 16777216
+# The socket directory of a Samba domain controller, on hosts without Samba, so verify.yml can
+# prove that chronyd hands MS-SNTP requests to it.
+chrony__ntpsigndsocket: '/var/lib/samba/ntp_signd'
 chrony__ratelimit: 'interval 1 burst 4'

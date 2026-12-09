@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026102401
+# 2026120901
 
 # Include configuration files found in /etc/chrony/conf.d.
 confdir /etc/chrony/conf.d
@@ -37,6 +37,10 @@ bindaddress {{ chrony__bindaddress }}
 
 {% if chrony__binddevice is defined %}
 binddevice {{ chrony__binddevice }}
+{% endif %}
+
+{% if chrony__ntpsigndsocket is defined %}
+ntpsigndsocket {{ chrony__ntpsigndsocket }}
 {% endif %}
 
 # This directive specify the file into which chronyd will store the rate
