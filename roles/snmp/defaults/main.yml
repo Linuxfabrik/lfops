@@ -1,2 +1,5 @@
+snmp__rocommunity_source: 'default'
 snmp__snmpd_service_enabled: true
 snmp__snmpd_service_state: '{{ snmp__snmpd_service_enabled | bool | ternary("started", "stopped") }}'
+snmp__syscontact: 'Root <root@localhost>'
+snmp__syslocation: 'unknown'

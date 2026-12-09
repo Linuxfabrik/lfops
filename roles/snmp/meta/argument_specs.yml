@@ -1,0 +1,42 @@
+argument_specs:
+  main:
+    options:
+
+      snmp__rocommunity:
+        type: 'str'
+        required: true
+        description: 'The SNMPv1 and SNMPv2c read-only community.'
+
+      snmp__rocommunity_source:
+        type: 'str'
+        required: false
+        default: 'default'
+        description: 'The host, IPv4 address or IPv4 network the read-only community is accepted from. "default" accepts any IPv4 source.'
+
+      snmp__snmpd_service_enabled:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Enables or disables the snmpd service, analogous to systemctl enable/disable.'
+
+      snmp__snmpd_service_state:
+        type: 'str'
+        required: false
+        choices:
+          - 'reloaded'
+          - 'restarted'
+          - 'started'
+          - 'stopped'
+        description: 'Changes the state of the snmpd service, analogous to systemctl start/stop/restart/reload.'
+
+      snmp__syscontact:
+        type: 'str'
+        required: false
+        default: 'Root <root@localhost>'
+        description: 'The system contact (sysContact).'
+
+      snmp__syslocation:
+        type: 'str'
+        required: false
+        default: 'unknown'
+        description: 'The location of the system (sysLocation).'

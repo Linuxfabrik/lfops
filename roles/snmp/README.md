@@ -6,6 +6,12 @@
 *Available since LFOps `2.0.0`.*
 
 
+## How the Role Behaves
+
+* The deployed `snmpd.conf` is the one of RHEL 10, which does not answer the community `public`. RHEL 8 and 9 ship it with `public` enabled.
+* The read-only community grants SNMPv1 and SNMPv2c read access to the whole MIB tree and is sent in cleartext. Restrict access to UDP port 161 with the firewall.
+
+
 ## Tags
 
 `snmp`
@@ -19,13 +25,27 @@
 * Triggers: none.
 
 
-## Optional Role Variables
+## Mandatory Role Variables
 
 `snmp__rocommunity`
 
-* Sets the SNMPv1 + SNMPv2 readonly community.
+* The SNMPv1 and SNMPv2c read-only community. Must not be `public` or `private`, and may only contain `A-Z a-z 0-9 . _ ~ @ % + = : , / -`, not starting with `-`.
 * Type: String.
-* Default: `'mypublic'`
+
+Example:
+```yaml
+# mandatory
+snmp__rocommunity: 'linuxfabrik'
+```
+
+
+## Optional Role Variables
+
+`snmp__rocommunity_source`
+
+* Host name, IPv4 address or IPv4 network (e.g. `192.0.2.0/24`) the read-only community is accepted from. `default` accepts any IPv4 source.
+* Type: String.
+* Default: `'default'`
 
 `snmp__snmpd_service_enabled`
 
@@ -51,11 +71,10 @@
 * Type: String.
 * Default: `'unknown'`
 
-
 Example:
 ```yaml
 # optional
-snmp__rocommunity: 'myreadonlycommunity'
+snmp__rocommunity_source: '192.0.2.10'
 snmp__snmpd_service_enabled: true
 snmp__snmpd_service_state: 'started'
 snmp__syscontact: 'webmaster@example.com'

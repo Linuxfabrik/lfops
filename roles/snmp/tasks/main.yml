@@ -1,5 +1,35 @@
 - block:
 
+  # Lynis (SNMP-3306) flags the communities public and private.
+  # snmpd hands the community on to its com2sec parser wrapped in single quotes and reads it
+  # again with copy_nword(), which ends it at a quote, drops backslashes and takes a leading
+  # "-" as an option (agent/mibgroup/mibII/vacm_conf.c, snmplib/read_config.c, verified
+  # against net-snmp 5.8, 5.9.1 and 5.9.4), so only a safe character class is accepted.
+  # A line break in any value would render further, unchecked directives into snmpd.conf.
+  # rocommunity only takes IPv4 sources: with an IPv6 one, snmpd logs "cannot resolve IPv4
+  # source hostname", drops the line and still starts, answering nothing (verified against
+  # net-snmp 5.9.4-20.el10 on Rocky 10).
+  - name: 'Check variable constraints'
+    ansible.builtin.assert:
+      that:
+        - 'snmp__rocommunity | string | lower not in ["private", "public"]'
+        - 'snmp__rocommunity | string is match("^[A-Za-z0-9._~@%+=:,/][A-Za-z0-9._~@%+=:,/-]*$")'
+        - 'snmp__rocommunity_source | string is match("^[A-Za-z0-9][A-Za-z0-9._/-]*$")'
+        - 'snmp__syscontact | string is not search("[\r\n]")'
+        - 'snmp__syslocation | string is not search("[\r\n]")'
+      quiet: true
+      fail_msg: >-
+        snmp__rocommunity must not be "public" or "private", may only contain the characters
+        A-Z a-z 0-9 . _ ~ @ % + = : , / - and must not start with "-".
+        snmp__rocommunity_source must be a host name, an IPv4 address or an IPv4 network.
+        snmp__syscontact and snmp__syslocation must not contain line breaks.
+
+  tags:
+    - 'always'
+
+
+- block:
+
   - name: 'Install net-snmp net-snmp-libs net-snmp-utils'
     ansible.builtin.package:
       name:

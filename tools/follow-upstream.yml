@@ -485,6 +485,25 @@ redis:
     - '/etc/logrotate.d/redis'
     - '/etc/redis/sentinel.conf'
 
+# Install scripts (net-snmp 5.9.4-20.el10, RPM): register, stop and try-restart the units of
+# snmpd and snmptrapd, they never modify /etc/snmp/snmpd.conf. One template serves RHEL 8, 9
+# and 10; it follows the RHEL 10 build, whose snmpd.conf differs from the one of RHEL 8 and 9
+# only in the commented-out lines of the "public" community.
+snmp:
+  series_parts: 2
+  follow_release: true
+  gpg_key: 'https://dl.rockylinux.org/pub/rocky/RPM-GPG-KEY-Rocky-10'
+  rpm_repo: 'https://dl.rockylinux.org/pub/rocky/10/AppStream/x86_64/os/'
+  files:
+    - package: 'net-snmp'
+      path: '/etc/snmp/snmpd.conf'
+      template: 'roles/snmp/templates/etc/snmp/snmpd.conf.j2'
+  ignore:
+    # the packaged defaults are used
+    - '/etc/snmp/snmptrapd.conf'
+    - '/etc/sysconfig/snmpd'
+    - '/etc/sysconfig/snmptrapd'
+
 # Install scripts (telegraf 1.40.2, RPM): create the user and group, move an old
 # /etc/opt/telegraf to /etc/telegraf, keeping a backup of telegraf.conf, enable the
 # service and try-restart it on upgrade. Their copy of telegraf.conf.sample to a missing

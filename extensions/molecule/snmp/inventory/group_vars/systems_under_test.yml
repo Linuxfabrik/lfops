@@ -1,0 +1,5 @@
+# Accept the community from the loopback address only, so verify.yml can check that a query
+# over another address of the host is not answered.
+snmp__rocommunity: 'linuxfabrik'
+snmp__rocommunity_source: '127.0.0.1'
+snmp__syslocation: 'Molecule Lab'

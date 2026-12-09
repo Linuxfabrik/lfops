@@ -1,5 +1,8 @@
 # {{ ansible_managed }}
-# 2022101701
+# 2026120901
+{# Based on net-snmp 5.9.4-20.el10 #}
+{# RHEL 8 and 9 ship the com2sec and group lines of the "public" community uncommented, the role
+   leaves them commented out on every release. #}
 
 
 ###############################################################################
@@ -42,14 +45,14 @@
 # First, map the community name "public" into a "security name"
 
 #       sec.name  source          community
-com2sec notConfigUser  default       public
+#com2sec notConfigUser  default       public
 
 ####
 # Second, map the security name into a group name:
 
 #       groupName      securityModel securityName
-group   notConfigGroup v1           notConfigUser
-group   notConfigGroup v2c           notConfigUser
+#group   notConfigGroup v1           notConfigUser
+#group   notConfigGroup v2c           notConfigUser
 
 ####
 # Third, create a view for us to let the group have rights to:
@@ -163,8 +166,8 @@ access  notConfigGroup ""      any       noauth    exact  systemview none none
 # It is also possible to set the sysContact and sysLocation system
 # variables through the snmpd.conf file:
 
-syslocation "{{ snmp__syslocation | d('unknown') }}"
-syscontact {{ snmp__syscontact | d('Root <root@localhost>') }}
+syslocation "{{ snmp__syslocation }}"
+syscontact {{ snmp__syscontact }}
 
 # Example output of snmpwalk:
 #   % snmpwalk -v 1 localhost -c public system
@@ -465,4 +468,4 @@ dontLogTCPWrappersConnects yes
 #
 #  See the snmpd.conf manual page, and the output of "snmpd -H".
 
-rocommunity  {{ snmp__rocommunity | d('mypublic') }}
+rocommunity {{ snmp__rocommunity }} {{ snmp__rocommunity_source }}
