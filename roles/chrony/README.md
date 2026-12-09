@@ -17,6 +17,39 @@ This role installs and configures [chrony](https://chrony.tuxfamily.org/), a NTP
 * The deployed `chrony.conf` loads no key file, so NTP sources are not authenticated with symmetric keys. RHEL 10's own `chrony.conf` does the same, while RHEL 8 and 9, Debian and Ubuntu load a key file that holds no keys (`/etc/chrony.keys`, `/etc/chrony/chrony.keys`).
 
 
+## Requirements
+
+Manual steps:
+
+* Optional: With `chrony__ntpsigndsocket`, give the chrony user access to the Samba socket. Samba stops the whole domain controller unless the socket directory is owned by `root` with mode `0750`, so grant access through its group: `chrony` on the Red Hat family, `_chrony` on Debian and Ubuntu. On the Red Hat family, SELinux also blocks chronyd from the socket, since Samba runs as `unconfined_service_t`. For example, with the [files](https://github.com/Linuxfabrik/lfops/tree/main/roles/files) and [selinux](https://github.com/Linuxfabrik/lfops/tree/main/roles/selinux) roles:
+
+    ```yaml
+    files__directories__host_var:
+      - path: '/var/lib/samba/ntp_signd'
+        owner: 'root'
+        group: 'chrony'  # '_chrony' on Debian and Ubuntu
+        mode: 0o750
+    selinux__modules__host_var:
+      - name: 'chronyd_ntp_signd'
+        content_te: |
+          module chronyd_ntp_signd 1.0;
+
+          require {
+              type chronyd_t;
+              type samba_var_t;
+              type unconfined_service_t;
+              class sock_file write;
+              class unix_stream_socket connectto;
+          }
+
+          # Of the samba_var_t sockets, DAC lets the chrony user reach only this one, the others
+          # are in /var/lib/samba/private (0700). connectto also covers abstract sockets of other
+          # unconfined services, which no file permission guards.
+          allow chronyd_t samba_var_t:sock_file write;
+          allow chronyd_t unconfined_service_t:unix_stream_socket connectto;
+    ```
+
+
 ## Tags
 
 `chrony`
@@ -69,6 +102,13 @@ This role installs and configures [chrony](https://chrony.tuxfamily.org/), a NTP
 * Type: List.
 * Default: `[]`
 
+`chrony__ntpsigndsocket`
+
+* Directory of the `ntp_signd` socket on a Samba Active Directory domain controller, usually `/var/lib/samba/ntp_signd`. Windows domain members take their time from the domain controller and only accept signed answers (MS-SNTP); with this set, chronyd has Samba sign them, without it chronyd leaves their requests unanswered. Needs `chrony__allow` and the manual steps under Requirements. On Debian and Ubuntu, the AppArmor profile of chronyd only allows the socket in `/var/lib/samba/ntp_signd`.
+* MS-SNTP requests are not authenticated, so any client in `chrony__allow` can get answers signed with the password hash of a computer account and try to crack it offline. Restrict `chrony__allow` to the networks of the domain members.
+* Type: String.
+* Default: unset
+
 `chrony__ratelimit`
 
 * Options of the `ratelimit` directive, which limits the responses to clients that poll too often, for example `'interval 1 burst 16'` (at most one response every 2 seconds on average, bursts of up to 16). Only takes effect together with `chrony__allow`. The `kod` option, which asks a client to poll less often, needs chrony 4.6 or newer and is not available on RHEL 8.
@@ -100,6 +140,7 @@ chrony__ntp_pools:
   - 'ch.pool.ntp.org'
 chrony__ntp_servers:
   - '192.0.2.2'
+chrony__ntpsigndsocket: '/var/lib/samba/ntp_signd'
 chrony__ratelimit: 'interval 1 burst 16'
 chrony__service_enabled: true
 chrony__service_state: 'started'

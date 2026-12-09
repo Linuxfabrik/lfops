@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:chrony**: Serves time to Windows domain members on a Samba AD domain controller with `chrony__ntpsigndsocket`, which has Samba sign the answers (MS-SNTP).
 * **role:apache_httpd**: app and wordpress vHosts take `conf_proxy_timeout`, how long Apache waits for a backend such as PHP-FPM.
 * **role:selinux**: Maps Linux accounts to SELinux users with `selinux__logins__host_var` / `selinux__logins__group_var`, which also removes the stale mapping of a deleted account that makes libsemanage warn "user ... not in password file".
 * **role:graylog_server**: Graylog can send email, configured with the `graylog_server__transport_email_*` variables.
