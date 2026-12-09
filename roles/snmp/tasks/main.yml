@@ -24,6 +24,28 @@
         snmp__rocommunity_source must be a host name, an IPv4 address or an IPv4 network.
         snmp__syscontact and snmp__syslocation must not contain line breaks.
 
+  # combine_lod() already fails on an item without "name". extend reads a first token that
+  # starts with "." as the OID of the entry, not as its name: snmpd logs "Unrecognised OID",
+  # drops the entry and still starts (verified against net-snmp 5.9.4-20.el10 on Rocky 10).
+  - name: 'Check snmp__extends'
+    ansible.builtin.assert:
+      that:
+        - 'item["name"] | string is match("^[A-Za-z0-9][A-Za-z0-9._-]*$")'
+        - 'item["state"] | d("present") in ["absent", "present"]'
+        - >-
+          item["state"] | d("present") == "absent"
+          or item["command"] | d("") | string | trim | length > 0
+        - 'item["command"] | d("") | string is not search("[\r\n]")'
+      quiet: true
+      fail_msg: >-
+        snmp__extends item "{{ item["name"] }}": "name" may only contain the characters
+        A-Z a-z 0-9 . _ - and must start with a letter or digit, "state" must be "present"
+        or "absent", and "command" must be set unless "state" is "absent", and must not
+        contain line breaks.
+    loop: '{{ snmp__extends__combined_var }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+
   tags:
     - 'always'
 

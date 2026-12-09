@@ -2,6 +2,27 @@ argument_specs:
   main:
     options:
 
+      snmp__extends__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Commands snmpd runs and publishes in the NET-SNMP-EXTEND-MIB. Dependent-role injection.'
+
+      snmp__extends__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Commands snmpd runs and publishes in the NET-SNMP-EXTEND-MIB. Group-level override.'
+
+      snmp__extends__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Commands snmpd runs and publishes in the NET-SNMP-EXTEND-MIB. Host-level override.'
+
       snmp__rocommunity:
         type: 'str'
         required: true

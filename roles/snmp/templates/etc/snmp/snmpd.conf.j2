@@ -468,4 +468,8 @@ dontLogTCPWrappersConnects yes
 #
 #  See the snmpd.conf manual page, and the output of "snmpd -H".
 
+{% for item in snmp__extends__combined_var if item['state'] | d('present') != 'absent' %}
+extend {{ item['name'] }} {{ item['command'] }}
+{% endfor %}
+
 rocommunity {{ snmp__rocommunity }} {{ snmp__rocommunity_source }}

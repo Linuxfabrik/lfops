@@ -59,3 +59,19 @@
           - '__molecule__snmp_other_source_result["rc"] != 0'
           - '"Timeout" in __molecule__snmp_other_source_result["stderr"]'
         fail_msg: 'rc={{ __molecule__snmp_other_source_result["rc"] }} stdout={{ __molecule__snmp_other_source_result["stdout"] }} stderr={{ __molecule__snmp_other_source_result["stderr"] }}'
+
+    - name: 'snmpwalk -v2c -c linuxfabrik 127.0.0.1 NET-SNMP-EXTEND-MIB::nsExtendOutput1Line'
+      ansible.builtin.command: >-
+        snmpwalk -v2c -c linuxfabrik -t 1 -r 0
+        udp:127.0.0.1:161 NET-SNMP-EXTEND-MIB::nsExtendOutput1Line
+      changed_when: false
+      register: '__molecule__snmp_extend_result'
+
+    - name: 'Assert that snmpd publishes the present extend entry and not the absent one'
+      ansible.builtin.assert:
+        that:
+          - >-
+            'nsExtendOutput1Line."lfops-molecule" = STRING: linuxfabrik'
+            in __molecule__snmp_extend_result["stdout"]
+          - '"lfops-molecule-absent" not in __molecule__snmp_extend_result["stdout"]'
+        fail_msg: '{{ __molecule__snmp_extend_result["stdout_lines"] }}'
