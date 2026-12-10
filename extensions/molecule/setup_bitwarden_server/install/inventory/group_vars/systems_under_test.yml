@@ -1,0 +1,37 @@
+apache_httpd__conf_server_admin: 'root@localhost'
+# the host stands in for the reverse proxy in front, see verify.yml
+apache_httpd__mod_remoteip_internal_proxy:
+  - '127.0.0.1'
+# The secrets are unique markers instead of 'linuxfabrik', since verify.yml searches the disk for
+# them and checks that the services received exactly these values.
+bitwarden_server__admins__group_var:
+  - name: 'admin@example.com'
+  - name: 'former-admin@example.com'
+    state: 'absent'
+bitwarden_server__domain: 'bitwarden.example.com'
+bitwarden_server__identity_certificate_password: 'molecule-pfx-password-marker'
+bitwarden_server__installation:
+  id: '6a2d5b0e-3f7c-4c1e-9d8a-0b1c2d3e4f50'
+  key: 'molecule-installation-key-marker'
+# the installation ID is made up, so the Bitwarden cloud does not know it
+bitwarden_server__installation_check: false
+bitwarden_server__internal_identity_key: 'molecule-internal-identity-key-marker'
+bitwarden_server__mssql_sa_password: 'Molecule-sa-password-marker-1'
+bitwarden_server__oidc_identity_client_key: 'molecule-oidc-client-key-marker'
+# mails go to the Postfix on the host, see verify.yml
+bitwarden_server__smtp_host: 'host.containers.internal'
+bitwarden_server__smtp_port: 25
+bitwarden_server__smtp_start_tls: false
+# one release behind the latest, so that verify.yml can run an update
+bitwarden_server__version: '2026.10.1'
+
+# a local Postfix as the mail relay of Bitwarden. Its relay host is an unreachable documentation
+# address, so the mails are deferred and stay in its queue, where verify.yml finds them (a name
+# that does not resolve would make Postfix bounce them instead).
+postfix__inet_interfaces: 'all'
+# the containers reach Postfix from the host's own address. Without the list, the Debian template of
+# the postfix role trusts 127.0.0.0/8 only.
+postfix__mynetworks:
+  - '127.0.0.0/8'
+  - '{{ ansible_facts["default_ipv4"]["address"] }}/32'
+postfix__relayhost: '[192.0.2.1]:587'

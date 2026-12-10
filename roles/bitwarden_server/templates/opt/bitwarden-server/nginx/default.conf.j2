@@ -1,0 +1,113 @@
+# {{ ansible_managed }}
+# 2026121001
+{# Based on bitwarden/server cc3ec2b76 util/Setup/Templates/NginxConfig.hbs, rendered with
+   Ssl=false (Apache terminates TLS), EnableKeyConnector=false and EnableScim=false, and the
+   default Content-Security-Policy of util/Setup/NginxConfigBuilder.cs.
+   See bitwarden-server-upstream-sync in tools/maintenance.yml. #}
+
+server {
+  listen 8080 default_server;
+  listen [::]:8080 default_server;
+  server_name {{ bitwarden_server__domain }};
+  include /etc/nginx/security-headers.conf;
+
+{% for address in __bitwarden_server__nginx_real_ips %}
+  set_real_ip_from {{ address }};
+{% endfor %}
+  real_ip_header X-Forwarded-For;
+  real_ip_recursive on;
+
+  location / {
+    proxy_pass http://web:5000/;
+    include /etc/nginx/security-headers.conf;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://haveibeenpwned.com; child-src 'self' https://*.duosecurity.com https://*.duofederal.com; frame-src 'self' https://*.duosecurity.com https://*.duofederal.com; connect-src 'self' wss://{{ bitwarden_server__domain }} https://api.pwnedpasswords.com https://api.2fa.directory; object-src 'self' blob:;";
+    add_header X-Frame-Options SAMEORIGIN;
+    add_header X-Robots-Tag "noindex, nofollow";
+  }
+
+  location /alive {
+    return 200 'alive';
+    add_header Content-Type text/plain;
+  }
+
+  location = /app-id.json {
+    proxy_pass http://web:5000/app-id.json;
+    include /etc/nginx/security-headers.conf;
+    proxy_hide_header Content-Type;
+    add_header Content-Type $fido_content_type;
+  }
+
+  location = /duo-connector.html {
+    proxy_pass http://web:5000/duo-connector.html;
+  }
+
+  location = /webauthn-connector.html {
+    proxy_pass http://web:5000/webauthn-connector.html;
+  }
+
+  location = /webauthn-fallback-connector.html {
+    proxy_pass http://web:5000/webauthn-fallback-connector.html;
+  }
+
+  location = /sso-connector.html {
+    proxy_pass http://web:5000/sso-connector.html;
+  }
+
+  # Send files only. Vault item attachments are downloaded through the API
+  # (/api/ciphers/attachment/download).
+  location /attachments/send/ {
+    proxy_pass http://attachments:5000/send/;
+  }
+
+  location /attachments/ {
+    return 404;
+  }
+
+  location /api/ {
+    proxy_pass http://api:5000/;
+  }
+
+  location /icons/ {
+    proxy_pass http://icons:5000/;
+  }
+
+  location /notifications/ {
+    proxy_pass http://notifications:5000/;
+  }
+
+  location /notifications/hub {
+    proxy_pass http://notifications:5000/hub;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $http_connection;
+  }
+
+  location /notifications/anonymous-hub {
+    proxy_pass http://notifications:5000/anonymous-hub;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $http_connection;
+  }
+
+  location /events/ {
+    proxy_pass http://events:5000/;
+  }
+
+  location /sso {
+    proxy_pass http://sso:5000;
+    include /etc/nginx/security-headers.conf;
+    add_header X-Frame-Options SAMEORIGIN;
+  }
+
+  location /identity {
+    proxy_pass http://identity:5000;
+    include /etc/nginx/security-headers.conf;
+    add_header X-Frame-Options SAMEORIGIN;
+  }
+
+  location /admin {
+    proxy_pass http://admin:5000;
+    include /etc/nginx/security-headers.conf;
+    add_header X-Frame-Options SAMEORIGIN;
+  }
+
+  include /etc/bitwarden/nginx/extra-locations/*.conf;
+}

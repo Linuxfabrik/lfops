@@ -234,6 +234,7 @@ Before adding an `allow` rule, work out what it buys an attacker **on top of** t
 ### Other
 
 * `apache_solr`: OpenJDK package per platform and Solr major version via `vars/<platform>.yml` (RHEL 10 and Debian 13 ship no Java 17), asserted per platform; `security.json` hashes computed on the controller with a host- and user-derived salt, so the file only changes with a password; `solr.in.sh` and `log4j2.xml` per Solr major (`9-`, `10-`), since Solr 10 renamed their variables.
+* `bitwarden_server`: an application of several rootless containers. Each Quadlet carries a `Label=` with a checksum of the files the container reads at start, so that `podman_containers` restarts exactly the containers whose input changed, without handlers. The image tag lives in a `.container.d/` drop-in that the role creates once (`force: false`) and the update service rewrites afterwards. The dump and update services are system units with `User=` and the environment of the user's service manager, so that a failure shows up in `systemctl --failed`.
 * `borg_local`: the passphrase and the Icinga2 API login are systemd credentials, see [Secrets for systemd Services](systemd.md#secrets-for-systemd-services).
 * `duplicity`: the backend password is a systemd credential, see [Secrets for systemd Services](systemd.md#secrets-for-systemd-services); `duba exec` runs duplicity with the environment of the backup.
 * `mariadb_server`: the dump login is a systemd credential, see [Secrets for systemd Services](systemd.md#secrets-for-systemd-services).

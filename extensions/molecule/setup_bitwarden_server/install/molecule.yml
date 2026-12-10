@@ -1,0 +1,17 @@
+# Molecule scenario marker for the 'install' sub-scenario, run with
+# `molecule test --scenario-name setup_bitwarden_server/install`.
+#
+# `check` runs converge.yml with `--check` against the converged hosts, as an administrator runs
+# a dry run against production. On a fresh host the role skips itself under `--check`, since the
+# login role creates no user, but podman_containers fails on the missing user.
+scenario:
+  test_sequence:
+    - 'dependency' # must stay in the list so requirements.yml is installed (see config.yml)
+    - 'create'
+    - 'prepare'
+    - 'converge'
+    - 'check'
+    - 'verify'
+    - 'idempotence'
+    - 'verify'
+    - 'destroy'

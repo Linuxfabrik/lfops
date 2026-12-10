@@ -1,0 +1,15 @@
+# What the role validates in its 'always' tasks and what it injects into apache_httpd, which the
+# run limited to `--tags apache_httpd` deploys.
+apache_httpd__conf_server_admin: 'root@localhost'
+bitwarden_server__domain: 'bitwarden.example.com'
+bitwarden_server__identity_certificate_password: 'linuxfabrik'
+bitwarden_server__installation:
+  id: '6a2d5b0e-3f7c-4c1e-9d8a-0b1c2d3e4f50'
+  key: 'linuxfabrik'
+# the installation ID is made up, so the Bitwarden cloud does not know it
+bitwarden_server__installation_check: false
+bitwarden_server__internal_identity_key: 'linuxfabrik'
+bitwarden_server__mssql_sa_password: 'Linuxfabrik-1'
+bitwarden_server__oidc_identity_client_key: 'linuxfabrik'
+bitwarden_server__smtp_host: 'mail.example.com'
+bitwarden_server__version: '2026.11.0'

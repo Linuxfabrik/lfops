@@ -1,0 +1,443 @@
+- name: 'Run the preflight checks'
+  ansible.builtin.import_tasks: 'preflight.yml'
+
+
+- block:
+
+  - name: 'Check variable constraints'
+    ansible.builtin.assert:
+      that:
+        - 'bitwarden_server__installation["id"] | d("") is match("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")'
+        - 'bitwarden_server__installation["key"] | d("") | length > 0'
+        - 'bitwarden_server__internal_network_subnet is match("^\d+\.\d+\.\d+\.0/24$")'
+        - 'bitwarden_server__internal_network_subnet.split("/")[0].split(".") | map("int") | max <= 255'
+        - 'bitwarden_server__public_network_subnet is match("^\d+\.\d+\.\d+\.0/24$")'
+        - 'bitwarden_server__public_network_subnet.split("/")[0].split(".") | map("int") | max <= 255'
+        - 'bitwarden_server__internal_network_subnet != bitwarden_server__public_network_subnet'
+      quiet: true
+      fail_msg: >-
+        bitwarden_server__installation needs the keys `id` (a GUID) and `key`, and
+        bitwarden_server__internal_network_subnet and bitwarden_server__public_network_subnet
+        have to be two different /24 networks such as `10.89.250.0/24`.
+
+  # The password policy of SQL Server (CHECK_POLICY of the login sa): at least 8 characters from
+  # three of the four classes upper case, lower case, digits and symbols. sqlservr otherwise
+  # refuses the password at its first start and exits, and the container restarts forever.
+  - name: 'Check bitwarden_server__mssql_sa_password'
+    ansible.builtin.assert:
+      that:
+        - 'bitwarden_server__mssql_sa_password | length >= 8'
+        - '[bitwarden_server__mssql_sa_password is search("[A-Z]"),
+            bitwarden_server__mssql_sa_password is search("[a-z]"),
+            bitwarden_server__mssql_sa_password is search("[0-9]"),
+            bitwarden_server__mssql_sa_password is search("[^A-Za-z0-9]")]
+            | select | list | length >= 3'
+      quiet: true
+      fail_msg: >-
+        bitwarden_server__mssql_sa_password needs at least 8 characters from three of the classes
+        upper case, lower case, digits and symbols, as SQL Server demands.
+
+  # the units and the Quadlet directory need the UID. Missing on a host where the login role
+  # has not created the user yet, which only matters to tags of other roles.
+  - name: 'getent passwd bitwarden-server'
+    ansible.builtin.getent:
+      database: 'passwd'
+      key: 'bitwarden-server'
+      fail_key: false
+
+  - name: 'Set the UID of bitwarden-server'
+    ansible.builtin.set_fact:
+      __bitwarden_server__uid: '{{ ansible_facts["getent_passwd"]["bitwarden-server"][1] }}'
+    when:
+      - 'ansible_facts["getent_passwd"]["bitwarden-server"] | d(none) is not none'
+
+  # under --check on a fresh host, the login role does not create the user, so there is nothing
+  # the tasks below could run as
+  - name: 'The user bitwarden-server does not exist yet, nothing to preview'
+    ansible.builtin.debug:
+      msg: 'bitwarden_server: the user bitwarden-server does not exist yet, so --check cannot preview this role.'
+    when:
+      - 'ansible_check_mode | bool'
+      - '__bitwarden_server__uid is not defined'
+
+  tags:
+    - 'always'
+
+
+- block:
+
+  - name: 'Install curl jq openssl'
+    ansible.builtin.package:
+      name:
+        - 'curl'
+        - 'jq'
+        - 'openssl'
+      state: 'present'
+    retries: 3 # ride out a brief outage of the package repository
+    delay: 10
+
+  # Otherwise the first module that runs as the user creates its remote_tmp and warns that it did
+  # so with a mode of 0700.
+  # As root, like the podman_containers role does.
+  - name: 'mkdir -p ~bitwarden-server/.ansible/tmp'
+    ansible.builtin.file:
+      path: '{{ bitwarden_server__user_home_directory }}/{{ item }}'
+      state: 'directory'
+      owner: 'bitwarden-server'
+      group: 'bitwarden-server'
+      mode: 0o700
+    loop:
+      - '.ansible'
+      - '.ansible/tmp'
+
+  # Below the home of the service user, so as the user: root writing into a directory the user
+  # controls could be redirected by a symlink.
+  - name: 'mkdir -p ~bitwarden-server/{ca-certificates,core,identity,logs,mssql,nginx,web}'
+    ansible.builtin.file:
+      path: '{{ bitwarden_server__user_home_directory }}/{{ item }}'
+      state: 'directory'
+      owner: 'bitwarden-server'
+      group: 'bitwarden-server'
+      mode: 0o750
+    loop: '{{ __bitwarden_server__directories }}'
+    become: true
+    become_user: 'bitwarden-server'
+
+  # Upstream util/Setup/CertBuilder.cs. The signing key of the identity server, protected by the
+  # certificate password; the unprotected key only exists in a temporary directory next to the
+  # target, so that the final mv is an atomic rename. The password comes in on stdin: through
+  # `environment:` it would end up on the command line of sudo, in its log and in `ps`.
+  - name: 'openssl req -x509 ... && openssl pkcs12 -export -out ~bitwarden-server/identity/identity.pfx'
+    ansible.builtin.shell:
+      cmd: |
+        set -o errexit -o nounset -o pipefail
+        umask 077
+        tmp_dir="$(mktemp --directory --tmpdir='{{ bitwarden_server__user_home_directory }}/identity')"
+        trap 'rm -rf -- "$tmp_dir"' EXIT
+        openssl req -x509 -newkey rsa:4096 -sha256 -nodes \
+          -keyout "$tmp_dir/identity.key" -out "$tmp_dir/identity.crt" \
+          -subj '/CN=Bitwarden IdentityServer' -days 36500 < /dev/null
+        openssl pkcs12 -export -out "$tmp_dir/identity.pfx" \
+          -inkey "$tmp_dir/identity.key" -in "$tmp_dir/identity.crt" \
+          -passout stdin
+        mv "$tmp_dir/identity.pfx" '{{ bitwarden_server__user_home_directory }}/identity/identity.pfx'
+      creates: '{{ bitwarden_server__user_home_directory }}/identity/identity.pfx'
+      executable: '/bin/bash'
+      stdin: '{{ bitwarden_server__identity_certificate_password }}'
+    become: true
+    become_user: 'bitwarden-server'
+    no_log: true # the module arguments hold the password
+    # the identity certificate is created on the first run only, so this marks a new installation
+    notify: 'bitwarden_server: report the new installation'
+
+  - name: 'Deploy ~bitwarden-server/nginx/default.conf'
+    ansible.builtin.template:
+      backup: true
+      src: 'opt/bitwarden-server/nginx/default.conf.j2'
+      dest: '{{ bitwarden_server__user_home_directory }}/nginx/default.conf'
+      owner: 'bitwarden-server'
+      group: 'bitwarden-server'
+      mode: 0o640
+    become: true
+    become_user: 'bitwarden-server'
+
+  - name: 'Deploy ~bitwarden-server/web/app-id.json'
+    ansible.builtin.template:
+      backup: true
+      src: 'opt/bitwarden-server/web/app-id.json.j2'
+      dest: '{{ bitwarden_server__user_home_directory }}/web/app-id.json'
+      owner: 'bitwarden-server'
+      group: 'bitwarden-server'
+      mode: 0o640
+    become: true
+    become_user: 'bitwarden-server'
+
+  # The content is the bare password, not a template with the usual header: the image reads the
+  # whole file as the password (SA_PASSWORD_FILE).
+  - name: 'Store the SA password as the user-scoped systemd credential bitwarden-server-sa-password'
+    linuxfabrik.lfops.systemd_credential:
+      name: 'bitwarden-server-sa-password'
+      content: '{{ bitwarden_server__mssql_sa_password }}'
+      scope: 'user'
+    become: true
+    become_user: 'bitwarden-server'
+
+  - name: 'Store the secret settings as the user-scoped systemd credential bitwarden-server.env'
+    linuxfabrik.lfops.systemd_credential:
+      name: 'bitwarden-server.env'
+      content: '{{ lookup("ansible.builtin.template", "etc/credstore/bitwarden-server.env.j2") }}'
+      scope: 'user'
+    become: true
+    become_user: 'bitwarden-server'
+
+  when:
+    - 'not (ansible_check_mode and __bitwarden_server__uid is not defined)'
+  tags:
+    - 'bitwarden_server'
+    - 'bitwarden_server:configure'
+
+
+- block:
+
+  # A checksum of what the containers read only at their start goes into a label of their Quadlet
+  # (see bitwarden_server__podman_containers__containers__dependent_var), so that the
+  # podman_containers role restarts exactly the containers whose input changed, and only starts
+  # them on the first run. The credentials are encrypted anew only when their content changes, so
+  # their checksum changes only then and tells nothing about the secret.
+  - name: 'stat the files the containers read at their start'
+    ansible.builtin.stat:
+      path: '{{ bitwarden_server__user_home_directory }}/{{ item }}'
+      get_checksum: true
+      checksum_algorithm: 'sha256'
+    loop:
+      - '.config/credstore.encrypted/bitwarden-server.env'
+      - 'identity/identity.pfx'
+      - 'nginx/default.conf'
+      - 'web/app-id.json'
+    become: true
+    become_user: 'bitwarden-server'
+    register: '__bitwarden_server__fingerprint_stat_result'
+
+  - name: 'Set the fingerprints of the container inputs'
+    ansible.builtin.set_fact:
+      __bitwarden_server__fingerprints: '{{
+          dict(__bitwarden_server__fingerprint_stat_result["results"]
+            | map(attribute="item")
+            | zip(__bitwarden_server__fingerprint_stat_result["results"]
+              | map(attribute="stat")
+              | map(attribute="checksum", default="")))
+        }}'
+
+  when:
+    - '__bitwarden_server__uid is defined'
+  tags:
+    - 'always'
+
+
+- block:
+
+  # The directories as the podman_containers role creates them, which deploys the Quadlets into
+  # the same directory later in the play.
+  - name: 'mkdir -p /etc/containers/systemd/users/{{ __bitwarden_server__uid }}'
+    ansible.builtin.file:
+      path: '{{ item }}'
+      state: 'directory'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+    loop:
+      - '/etc/containers'
+      - '/etc/containers/systemd'
+      - '/etc/containers/systemd/users'
+      - '/etc/containers/systemd/users/{{ __bitwarden_server__uid }}'
+
+  # Owned by the service user, since bitwarden-server-update, which runs as that user, rewrites
+  # the drop-ins in there.
+  - name: 'mkdir -p /etc/containers/systemd/users/{{ __bitwarden_server__uid }}/bitwarden-*-container.container.d'
+    ansible.builtin.file:
+      path: '/etc/containers/systemd/users/{{ __bitwarden_server__uid }}/bitwarden-{{ item["name"] }}-container.container.d'
+      state: 'directory'
+      owner: 'bitwarden-server'
+      group: 'bitwarden-server'
+      mode: 0o755
+    loop: '{{ __bitwarden_server__containers }}'
+    loop_control:
+      label: 'bitwarden-{{ item["name"] }}'
+
+  # Created once with the configured version. bitwarden-server-update owns it from then on, so a
+  # later run of the role never downgrades the images.
+  - name: 'Deploy /etc/containers/systemd/users/{{ __bitwarden_server__uid }}/bitwarden-*-container.container.d/z00-bitwarden-server-version.conf'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/containers/systemd/users/uid/bitwarden-container.container.d/z00-bitwarden-server-version.conf.j2'
+      dest: '/etc/containers/systemd/users/{{ __bitwarden_server__uid }}/bitwarden-{{ item["name"] }}-container.container.d/z00-bitwarden-server-version.conf'
+      owner: 'bitwarden-server'
+      group: 'bitwarden-server'
+      mode: 0o644
+      force: false
+    loop: '{{ __bitwarden_server__containers }}'
+    loop_control:
+      label: 'bitwarden-{{ item["name"] }}'
+    become: true
+    become_user: 'bitwarden-server'
+
+  when:
+    - 'not (ansible_check_mode and __bitwarden_server__uid is not defined)'
+  tags:
+    - 'bitwarden_server'
+    - 'bitwarden_server:containers'
+
+
+- block:
+
+  # /usr/local/libexec is missing on Debian before trixie and Ubuntu before 26.04, see
+  # roles/schedule_reboot.
+  - name: 'mkdir -p /usr/local/libexec'
+    ansible.builtin.file:
+      path: '/usr/local/libexec'
+      state: 'directory'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
+  - name: 'mkdir -p /backup/bitwarden-server'
+    ansible.builtin.file:
+      path: '/backup/bitwarden-server'
+      state: 'directory'
+      owner: 'bitwarden-server'
+      group: 'bitwarden-server'
+      mode: 0o700
+
+  - name: 'Deploy /usr/local/libexec/bitwarden-server-dump'
+    ansible.builtin.template:
+      backup: true
+      src: 'usr/local/libexec/bitwarden-server-dump.j2'
+      dest: '/usr/local/libexec/bitwarden-server-dump'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
+  - name: 'Deploy /etc/systemd/system/bitwarden-server-dump.service'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/systemd/system/bitwarden-server-dump.service.j2'
+      dest: '/etc/systemd/system/bitwarden-server-dump.service'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+    register: '__bitwarden_server__dump_service_result'
+
+  - name: 'Deploy /etc/systemd/system/bitwarden-server-dump.timer'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/systemd/system/bitwarden-server-dump.timer.j2'
+      dest: '/etc/systemd/system/bitwarden-server-dump.timer'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+    register: '__bitwarden_server__dump_timer_result'
+
+  - name: 'Reload systemd for the changed timers'
+    ansible.builtin.include_role:
+      name: 'shared'
+      tasks_from: 'reload-changed-timers.yml'
+    vars:
+      shared__reload_changed_timers: '{{
+          (__bitwarden_server__dump_timer_result is changed) | ternary(["bitwarden-server-dump.timer"], [])
+        }}'
+
+  - name: 'systemctl daemon-reload' # noqa no-handler (the :state block below enables the timer)
+    ansible.builtin.systemd:
+      daemon_reload: true
+    when:
+      - '__bitwarden_server__dump_service_result is changed'
+      - '__bitwarden_server__dump_timer_result is not changed'
+
+  when:
+    - 'not (ansible_check_mode and __bitwarden_server__uid is not defined)'
+  tags:
+    - 'bitwarden_server'
+    - 'bitwarden_server:dump'
+
+
+- block:
+
+  - name: 'mkdir -p /usr/local/libexec'
+    ansible.builtin.file:
+      path: '/usr/local/libexec'
+      state: 'directory'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
+  - name: 'Deploy /usr/local/libexec/bitwarden-server-update'
+    ansible.builtin.template:
+      backup: true
+      src: 'usr/local/libexec/bitwarden-server-update.j2'
+      dest: '/usr/local/libexec/bitwarden-server-update'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
+  - name: 'Deploy /etc/systemd/system/bitwarden-server-update.service'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/systemd/system/bitwarden-server-update.service.j2'
+      dest: '/etc/systemd/system/bitwarden-server-update.service'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+    register: '__bitwarden_server__update_service_result'
+
+  - name: 'Deploy /etc/systemd/system/bitwarden-server-update.timer'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/systemd/system/bitwarden-server-update.timer.j2'
+      dest: '/etc/systemd/system/bitwarden-server-update.timer'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+    register: '__bitwarden_server__update_timer_result'
+
+  - name: 'Reload systemd for the changed timers'
+    ansible.builtin.include_role:
+      name: 'shared'
+      tasks_from: 'reload-changed-timers.yml'
+    vars:
+      shared__reload_changed_timers: '{{
+          (__bitwarden_server__update_timer_result is changed) | ternary(["bitwarden-server-update.timer"], [])
+        }}'
+
+  - name: 'systemctl daemon-reload' # noqa no-handler (the :state block below enables the timer)
+    ansible.builtin.systemd:
+      daemon_reload: true
+    when:
+      - '__bitwarden_server__update_service_result is changed'
+      - '__bitwarden_server__update_timer_result is not changed'
+
+  when:
+    - 'not (ansible_check_mode and __bitwarden_server__uid is not defined)'
+  tags:
+    - 'bitwarden_server'
+    - 'bitwarden_server:configure'
+
+
+- block:
+
+  # without running containers, the dump would fail every night
+  - name: 'systemctl {{ (bitwarden_server__container_state == "started") | ternary("enable", "disable") }} bitwarden-server-dump.timer --now'
+    ansible.builtin.systemd:
+      name: 'bitwarden-server-dump.timer'
+      state: '{{ (bitwarden_server__container_state == "started") | ternary("started", "stopped") }}'
+      enabled: '{{ bitwarden_server__container_state == "started" }}'
+
+  # without running containers, the update would pull 4 GB of images and then fail
+  - name: 'systemctl {{ __bitwarden_server__update_timer_active | bool | ternary("enable", "disable") }} bitwarden-server-update.timer --now'
+    ansible.builtin.systemd:
+      name: 'bitwarden-server-update.timer'
+      state: '{{ __bitwarden_server__update_timer_active | bool | ternary("started", "stopped") }}'
+      enabled: '{{ __bitwarden_server__update_timer_active | bool }}'
+    vars:
+      __bitwarden_server__update_timer_active: '{{
+          bitwarden_server__update_timer_enabled | bool
+          and bitwarden_server__container_state == "started"
+        }}'
+
+  when:
+    - 'not (ansible_check_mode and __bitwarden_server__uid is not defined)'
+  tags:
+    - 'bitwarden_server'
+    - 'bitwarden_server:state'
+
+
+- block:
+
+  - name: 'systemctl start bitwarden-server-update.service'
+    ansible.builtin.systemd:
+      name: 'bitwarden-server-update.service'
+      state: 'started'
+    changed_when: true # the service reports in its journal whether it updated anything
+
+  tags:
+    - 'bitwarden_server:update'
+    - 'never'

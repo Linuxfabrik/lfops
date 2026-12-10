@@ -33,8 +33,12 @@ duplicity__backup_sources__role_var:
   - path: '/home'
     divide: false
     state: 'present'
+  # bitwarden_server: the live database files (the dump is in /backup) and the container images
   - path: '/opt'
     divide: false
+    excludes:
+      - '/opt/bitwarden-server/.local/share/containers'
+      - '/opt/bitwarden-server/mssql/data'
     state: 'present'
   - path: '/root'
     divide: false

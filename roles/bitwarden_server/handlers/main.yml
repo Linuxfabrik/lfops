@@ -1,0 +1,11 @@
+# Both listen to the same notification, see "Reporting a Manual Step to the Operator" in
+# docs/developer-guide/roles.md.
+- name: 'bitwarden_server: report the new installation'
+  ansible.builtin.debug:
+    msg: '{{ __bitwarden_server__end_of_play_message }}'
+  listen: 'bitwarden_server: report the new installation'
+
+- name: 'bitwarden_server: collect the message for the end of the play'
+  ansible.builtin.set_fact:
+    __shared__end_of_play_messages: '{{ __shared__end_of_play_messages | d([]) + [__bitwarden_server__end_of_play_message] }}'
+  listen: 'bitwarden_server: report the new installation'

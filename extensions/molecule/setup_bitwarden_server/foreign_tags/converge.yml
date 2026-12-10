@@ -1,0 +1,24 @@
+# A run limited to another role's tags still runs the bitwarden_server role's 'always' tasks
+# (validation, the UID lookup, the fingerprints of the container inputs) while the user
+# bitwarden-server does not exist. A playbook cannot select tags for itself, so this play calls
+# the playbook under test as a separate ansible-playbook run against the same inventory and limit.
+# Nothing in that run creates the user, so every converge, the idempotence run included, exercises
+# the same path.
+- name: 'Converge setup_bitwarden_server playbook limited to a foreign tag'
+  hosts: 'localhost'
+  gather_facts: false
+  become: false
+  tasks:
+
+    - name: 'ansible-playbook linuxfabrik.lfops.setup_bitwarden_server --tags apache_httpd'
+      ansible.builtin.command:
+        argv: '{{
+            ["ansible-playbook"]
+            + (ansible_inventory_sources | map("regex_replace", "^", "--inventory=") | list)
+            + ["--limit=" ~ ansible_limit | d("all"), "--tags=apache_httpd", "linuxfabrik.lfops.setup_bitwarden_server"]
+          }}'
+      # a failing run would otherwise write its retry file next to the playbook, which is the
+      # repository checkout the collection is symlinked to
+      environment:
+        ANSIBLE_RETRY_FILES_ENABLED: 'false'
+      changed_when: false # reports whether the run succeeded, the run itself changes nothing
