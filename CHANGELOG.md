@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:librenms**: The weekly Composer self-update of the nightly LibreNMS maintenance no longer leaves an AIDE finding.
 * **role:aide**: The weekly log rotation no longer empties the AIDE report on hosts with the logrotate role, which the aide-logfile check took for an aborted AIDE run.
 * **role:apache_httpd**: The HSTS header is also sent on redirects and error pages, only once when a proxied application sets it itself, and no longer over plain HTTP, where browsers ignore it. Before, a domain whose apex only redirects (e.g. to `www`) could not be submitted to the HSTS preload list.
 * **role:login, playbook:login**: Removing an account also removes its SELinux login mapping, which made libsemanage warn "user ... not in password file" on every policy rebuild; on RHEL the login playbook installs `policycoreutils-python-utils` for this ([#733](https://github.com/Linuxfabrik/lfops/issues/733)).
