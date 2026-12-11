@@ -66,7 +66,7 @@ import sys
 import yaml
 
 __author__ = 'Linuxfabrik GmbH, Zurich/Switzerland'
-__version__ = '2026102905'
+__version__ = '2026121101'
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 MANIFEST = os.path.join(REPO_ROOT, 'tools', 'follow-upstream.yml')
@@ -84,6 +84,8 @@ VERSION_RE = re.compile(r'\d+(?:\.\d+)+')
 # the package release (`2.el9_8`), part of the version for `follow_release`
 RELEASE_RE = re.compile(r'[0-9A-Za-z._+~]+', re.ASCII)
 PATH_RE = re.compile(r'[\w.+@:~/-]+', re.ASCII)
+# the distribution release a package was built for: `2.el9_8` is a build for 9.8
+DIST_RE = re.compile(r'\.el(?P<major>\d+)_(?P<minor>\d+)(?!\d)')
 BASED_ON_RE = re.compile(
     r'Based on (?P<package>\S+) (?P<version>\d+(?:\.\d+)+(?:-[0-9A-Za-z._+~]+)?)(?!\S)'
 )
@@ -93,6 +95,9 @@ ENV_RE = re.compile(r'\$\{(?P<name>\w+)\}')
 # Also passed to the container scripts, so it has to be a valid POSIX ERE.
 PRERELEASE_RE = r'(^|[^a-z])(alpha|beta|dev|pre|preview|rc|snapshot)([^a-z]|$)'
 ALLOW_PRERELEASE = False  # set by `--allow-prerelease`
+
+# exit code of fetch-rpm.sh for a build the repository does not serve, see fail() there
+NOT_FOUND = 3
 
 # The bash scripts that run in the podman container, see the comments in the scripts.
 CONTAINER_SCRIPTS = os.path.join(REPO_ROOT, 'tools', 'follow-upstream-container')
@@ -152,6 +157,23 @@ def rpm_repo_of(config, version):
     if series in config.get('series_rpm_repo', {}):
         return config['series_rpm_repo'][series]
     return config['rpm_repo'].replace('{series}', repo_series(config, version))
+
+
+def vault_rpm_repo_of(config, version):
+    """The repository that archives the build `version`, unexpanded, or None.
+
+    A distribution only keeps the builds of its current minor release in the repository
+    of a series. Those of an earlier one move to an archive per minor release, so the
+    build a template is based on is gone as soon as the next minor release is out
+    (verified against dl.rockylinux.org on 2026-12-11: `pub/rocky/9` serves the el9_9
+    builds only, `vault/rocky/9.8` the el9_8 ones; `vault/rocky/9.9` does not exist yet).
+    """
+    match = DIST_RE.search(version.partition('-')[2])
+    if 'vault_rpm_repo' not in config or not match:
+        return None
+    return config['vault_rpm_repo'].replace(
+        '{dist}', f'{match["major"]}.{match["minor"]}'
+    )
 
 
 def repo_series(config, version):
@@ -306,6 +328,11 @@ def fetch(app, config, fmt, package, version):
     )
     print(f'Fetching {package} {version} ({fmt}) from {display}', file=sys.stderr)
     result = run_container(script, env, volume=dest)
+    vault = vault_rpm_repo_of(config, version) if fmt == 'rpm' else None
+    if result.returncode == NOT_FOUND and vault:
+        env.update({'REPO': expand(vault), 'REPO_DISPLAY': vault})
+        print(f'Fetching {package} {version} ({fmt}) from {vault}', file=sys.stderr)
+        result = run_container(script, env, volume=dest)
     if result.returncode != 0:
         raise FetchError(f'fetching {package} {version} ({fmt}) failed')
     return root
