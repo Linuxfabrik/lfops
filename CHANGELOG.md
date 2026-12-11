@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **role:snmp**: `snmp__rocommunity` is mandatory, and `public` and `private` are refused. Inventories that relied on the default `mypublic` have to set a community, and pollers have to use it. snmpd no longer answers `public`, so monitoring that queries with `public` (e.g. uptime checks) has to switch to the configured community.
 * **role:apache_httpd**: The HSTS header no longer carries `includeSubDomains` and `preload` by default, so a visit to one host name no longer locks browsers out of other subdomains that lack a valid certificate. Domains on the HSTS preload list, or meant to get there, set `apache_httpd__mod_headers_strict_transport_security: 'max-age=63072000; includeSubDomains; preload'`, otherwise they may be dropped from the list.
 * **role:crypto_policy**: On RHEL 9, the default policy adds the `PQ` sub-policy, so TLS and SSH use the hybrid post-quantum key exchange with clients that support it, after the reboot the role requests. Hosts whose repositories stop before RHEL 9.7 fail with `Unknown policy 'PQ'`; set `crypto_policy__policy` to the previous value there.
 * **role:acme_sh**: Certificates are issued as ECDSA P-384 instead of P-256, and existing P-256 certificates are reissued on the next run. Set `acme_sh__key_length: 'ec-256'` to keep them.
@@ -19,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:snmp**: `snmp__extends__host_var` / `snmp__extends__group_var` publish commands via `extend`, e.g. for the OS and hardware detection of LibreNMS.
+* **role:snmp**: `snmp__rocommunity_source` limits where the read-only community is accepted from.
 * **role:chrony**: Serves time to Windows domain members on a Samba AD domain controller with `chrony__ntpsigndsocket`, which has Samba sign the answers (MS-SNTP).
 * **role:apache_httpd**: app and wordpress vHosts take `conf_proxy_timeout`, how long Apache waits for a backend such as PHP-FPM.
 * **role:selinux**: Maps Linux accounts to SELinux users with `selinux__logins__host_var` / `selinux__logins__group_var`, which also removes the stale mapping of a deleted account that makes libsemanage warn "user ... not in password file".

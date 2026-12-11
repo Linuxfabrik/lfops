@@ -1,2 +1,18 @@
+snmp__extends__combined_var: '{{ (
+      snmp__extends__role_var +
+      snmp__extends__dependent_var +
+      snmp__extends__group_var +
+      snmp__extends__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+
+snmp__extends__dependent_var: []
+snmp__extends__group_var: []
+snmp__extends__host_var: []
+snmp__extends__role_var: []
+
+snmp__rocommunity_source: 'default'
 snmp__snmpd_service_enabled: true
 snmp__snmpd_service_state: '{{ snmp__snmpd_service_enabled | bool | ternary("started", "stopped") }}'
+snmp__syscontact: 'Root <root@localhost>'
+snmp__syslocation: 'unknown'
