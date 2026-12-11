@@ -202,8 +202,34 @@
         vars:
           __molecule__expected: '{{ (ansible_facts["distribution_major_version"] | int >= 10) | ternary(["3.8", "sha256"], ["2", "md5"]) }}'
 
+      # postfix.service rebuilds the alias database on start, confined by SELinux, and may only
+      # write to it with the etc_aliases_t label. A database labelled etc_t still serves
+      # lookups, so only the label tells whether the next start logs a fatal error.
+      - name: 'stat --format=%C /etc/aliases.{{ __molecule__alias_db_suffix }}'
+        ansible.builtin.command: 'stat --format=%C /etc/aliases.{{ __molecule__alias_db_suffix }}'
+        changed_when: false
+        register: '__molecule__postfix_alias_db_label_result'
+
+      - name: 'Assert that the alias database is labelled etc_aliases_t'
+        ansible.builtin.assert:
+          that: '":etc_aliases_t:" in __molecule__postfix_alias_db_label_result["stdout"]'
+          fail_msg: '{{ __molecule__postfix_alias_db_label_result["stdout"] }}'
+
+      # Postfix warns on every lookup if the alias database is older than /etc/aliases.
+      - name: 'find /etc/aliases -newer /etc/aliases.{{ __molecule__alias_db_suffix }}'
+        ansible.builtin.command: 'find /etc/aliases -newer /etc/aliases.{{ __molecule__alias_db_suffix }}'
+        changed_when: false
+        register: '__molecule__postfix_alias_db_newer_result'
+
+      - name: 'Assert that the alias database is not older than /etc/aliases'
+        ansible.builtin.assert:
+          that: '__molecule__postfix_alias_db_newer_result["stdout"] | length == 0'
+          fail_msg: '{{ __molecule__postfix_alias_db_newer_result["stdout"] }}'
+
       when:
         - 'ansible_facts["os_family"] == "RedHat"'
+      vars:
+        __molecule__alias_db_suffix: '{{ (ansible_facts["distribution_major_version"] | int >= 10) | ternary("lmdb", "db") }}'
 
 
     - block:

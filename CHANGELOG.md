@@ -37,6 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:postfix**: Postfix no longer warns `database ... is older than source file` after a run on a host with a lagging clock.
+* **role:postfix**: On RHEL 10, Postfix no longer logs `fatal: open database /etc/aliases.lmdb: Permission denied` on its first start.
 * **role:librenms**: The weekly Composer self-update of the nightly LibreNMS maintenance no longer leaves an AIDE finding.
 * **role:aide**: The weekly log rotation no longer empties the AIDE report on hosts with the logrotate role, which the aide-logfile check took for an aborted AIDE run.
 * **role:apache_httpd**: The HSTS header is also sent on redirects and error pages, only once when a proxied application sets it itself, and no longer over plain HTTP, where browsers ignore it. Before, a domain whose apex only redirects (e.g. to `www`) could not be submitted to the HSTS preload list.
