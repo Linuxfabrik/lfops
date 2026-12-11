@@ -38,6 +38,12 @@
           expected: '*'
         - setting: 'max_connections'
           expected: '{{ postgresql_server__conf_max_connections | string }}'
+        - setting: 'ssl'
+          expected: 'on'
+        - setting: 'ssl_ca_file'
+          expected: '{{ postgresql_server__conf_ssl_ca_file }}'
+        - setting: 'ssl_min_protocol_version'
+          expected: '{{ postgresql_server__conf_ssl_min_protocol_version }}'
       loop_control:
         label: '{{ item["setting"] }}'
 
@@ -95,6 +101,58 @@
       loop: '{{ __molecule__postgresql_tcp_result["results"] }}'
       loop_control:
         label: '{{ item["item"] }}'
+
+    # TLS: the client only accepts the certificate from prepare.yml for the name it connects to,
+    # so a successful query proves that the server presents that certificate and can read its key.
+    - name: 'psql over TCP with sslmode=verify-full'
+      ansible.builtin.command: >-
+        {{ __molecule__psql }}
+        "host={{ item }} user=app dbname=app sslmode=verify-full sslrootcert={{ postgresql_server__conf_ssl_cert_file }}"
+        --command="SELECT version FROM pg_stat_ssl WHERE pid = pg_backend_pid()"
+      environment:
+        PGPASSWORD: 'linuxfabrik'
+      register: '__molecule__postgresql_tls_result'
+      changed_when: false
+      loop:
+        - '127.0.0.1'
+        - 'localhost'
+
+    - name: 'Assert the connections are encrypted with the configured minimum TLS version'
+      ansible.builtin.assert:
+        that: 'item["stdout"] == postgresql_server__conf_ssl_min_protocol_version'
+        fail_msg: 'connecting to {{ item["item"] }} used {{ item["stdout"] }}'
+      loop: '{{ __molecule__postgresql_tls_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] }}'
+
+    # The inventory replaces the `host` record for 127.0.0.1 with a `hostssl` one.
+    - name: 'psql over TCP with sslmode=disable'
+      ansible.builtin.command: '{{ __molecule__psql }} "host=127.0.0.1 user=app dbname=app sslmode=disable" --command="SELECT 1"'
+      environment:
+        PGPASSWORD: 'linuxfabrik'
+      register: '__molecule__postgresql_no_tls_result'
+      changed_when: false
+      failed_when: false
+
+    - name: 'Assert an unencrypted connection to 127.0.0.1 is rejected'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__postgresql_no_tls_result["rc"] != 0'
+          - '"no encryption" in __molecule__postgresql_no_tls_result["stderr"]'
+        fail_msg: 'rc={{ __molecule__postgresql_no_tls_result["rc"] }} {{ __molecule__postgresql_no_tls_result["stderr"] }}'
+
+    - name: 'stat {{ postgresql_server__conf_ssl_key_file }}'
+      ansible.builtin.stat:
+        path: '{{ postgresql_server__conf_ssl_key_file }}'
+      register: '__molecule__postgresql_key_result'
+
+    - name: 'Assert the key is readable for root and the group postgres only'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__postgresql_key_result["stat"]["pw_name"] == "root"'
+          - '__molecule__postgresql_key_result["stat"]["gr_name"] == "postgres"'
+          - '__molecule__postgresql_key_result["stat"]["mode"] == "0640"'
+        fail_msg: '{{ __molecule__postgresql_key_result["stat"]["pw_name"] }}:{{ __molecule__postgresql_key_result["stat"]["gr_name"] }} {{ __molecule__postgresql_key_result["stat"]["mode"] }}'
 
     # The inventory replaces the `local all all` default with `reject` and adds `local app app`.
     # The connection to app only works if the added entry is rendered before the defaults, the

@@ -30,6 +30,16 @@
     loop_control:
       label: '{{ item["type"] }} {{ item["database"] }} {{ item["user"] }} {{ item["address"] }}'
 
+  # The certificate without its key, or the other way round, would leave it to PostgreSQL to look
+  # for the missing half under its built-in name (server.crt, server.key) in the data directory.
+  - name: 'Assert that the TLS certificate and its key are set together'
+    ansible.builtin.assert:
+      that:
+        - '(postgresql_server__conf_ssl_cert_file | length > 0) == (postgresql_server__conf_ssl_key_file | length > 0)'
+        - 'postgresql_server__conf_ssl_ca_file | length == 0 or postgresql_server__conf_ssl_cert_file | length > 0'
+      quiet: true
+      fail_msg: 'Set postgresql_server__conf_ssl_cert_file and postgresql_server__conf_ssl_key_file together. postgresql_server__conf_ssl_ca_file needs both of them.'
+
   tags:
     - 'always'
 
@@ -100,6 +110,40 @@
       mode: 0o700
       state: 'directory'
 
+  # With `ssl = on`, PostgreSQL does not start without a certificate and key it can load
+  # (be_tls_init() in src/backend/libpq/be-secure-openssl.c reports FATAL at server start). On a
+  # reload it only logs "SSL configuration was not reloaded" and keeps the previous state, so the
+  # outage would follow at the next restart. Verified against the PostgreSQL 18 source.
+  - name: 'stat the TLS files'
+    ansible.builtin.stat:
+      path: '{{ item }}'
+    register: '__postgresql_server__ssl_files_result'
+    loop: '{{ [postgresql_server__conf_ssl_ca_file, postgresql_server__conf_ssl_cert_file, postgresql_server__conf_ssl_key_file] | select() | list }}'
+
+  - name: 'Assert that the TLS files exist'
+    ansible.builtin.assert:
+      that:
+        - 'item["stat"]["exists"]'
+      quiet: true
+      fail_msg: '{{ item["item"] }} does not exist. Issue the certificate first, see "TLS" in the role README.'
+    loop: '{{ __postgresql_server__ssl_files_result["results"] }}'
+    loop_control:
+      label: '{{ item["item"] }}'
+
+  # PostgreSQL refuses a key that is owned by anyone but root or itself, and one of root with
+  # more than u=rw,g=r (check_ssl_key_file_permissions() in src/backend/libpq/be-secure-common.c).
+  # Owned by root with the group postgres, the tool that issued the certificate can keep renewing
+  # the key, and other services that start as root can still use it.
+  - name: 'chown root:postgres {{ postgresql_server__conf_ssl_key_file }}; chmod 0640 {{ postgresql_server__conf_ssl_key_file }}'
+    ansible.builtin.file:
+      path: '{{ postgresql_server__conf_ssl_key_file }}'
+      owner: 'root'
+      group: 'postgres'
+      mode: 0o640
+    notify: 'postgresql_server: validate config; reload postgresql'
+    when:
+      - 'postgresql_server__conf_ssl_key_file | length > 0'
+
   - name: 'Deploy {{ postgresql_server__data_dir }}/conf.d/z00-linuxfabrik-reload.conf'
     ansible.builtin.template:
       backup: true
@@ -161,8 +205,19 @@
 
 - block:
 
+  # Ansible creates this directory on the first task that runs as postgres and then warns about
+  # the mode it chose ("Module remote_tmp ... did not exist and was created with a mode of 0700").
+  - name: 'mkdir -p /var/lib/pgsql/.ansible/tmp'
+    ansible.builtin.file:
+      path: '/var/lib/pgsql/.ansible/tmp'
+      owner: 'postgres'
+      group: 'postgres'
+      mode: 0o700
+      state: 'directory'
+
   - name: 'Create, update or delete PostgreSQL users'
     community.postgresql.postgresql_user:
+      login_db: 'postgres'
       login_port: '{{ postgresql_server__conf_port }}'
       name: '{{ item["username"] }}'
       password: '{{ item["password"] | d(omit) }}'
@@ -184,6 +239,7 @@
 
   - name: 'SELECT datname FROM pg_database'
     community.postgresql.postgresql_query:
+      login_db: 'postgres'
       login_port: '{{ postgresql_server__conf_port }}'
       login_password: '{{ postgresql_server__login_password | d(omit) }}'
       query: 'SELECT datname FROM pg_database'

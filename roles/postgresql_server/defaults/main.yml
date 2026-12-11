@@ -3,6 +3,10 @@ postgresql_server__conf_listen_addresses:
 postgresql_server__conf_max_connections: 100
 postgresql_server__conf_password_encryption: 'scram-sha-256'
 postgresql_server__conf_port: 5432
+postgresql_server__conf_ssl_ca_file: ''
+postgresql_server__conf_ssl_cert_file: ''
+postgresql_server__conf_ssl_key_file: ''
+postgresql_server__conf_ssl_min_protocol_version: 'TLSv1.2'
 postgresql_server__databases__combined_var: '{{ (
       postgresql_server__databases__role_var +
       postgresql_server__databases__dependent_var +

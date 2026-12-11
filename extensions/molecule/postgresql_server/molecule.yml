@@ -1,1 +1,8 @@
-# Molecule scenario marker
+# Molecule scenario marker for the 'postgresql_server' scenario, run with
+# `molecule test --scenario-name postgresql_server`.
+#
+# It overrides the prepare step (see prepare.yml), which puts the certificate on the VMs that the
+# role is told to use. The role does not issue certificates itself.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'

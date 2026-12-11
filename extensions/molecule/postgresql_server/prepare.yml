@@ -1,0 +1,44 @@
+# Replaces the shared vm-prepare.yml for this scenario (see molecule.yml), so it imports it first
+# and only adds the precondition on top.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../playbooks/vm-prepare.yml'
+
+
+# Stands in for the tool that issues the certificate on a real host. The certificate is
+# self-signed, so it is also the certificate authority the clients in verify.yml trust. The key is
+# left the way such a tool creates it (root:root 0600), which PostgreSQL cannot read: making it
+# readable is up to the role.
+- name: 'Put a certificate for localhost on the VMs'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+
+  tasks:
+
+    - name: 'openssl req -x509 ...'
+      ansible.builtin.command:
+        argv:
+          - 'openssl'
+          - 'req'
+          - '-x509'
+          - '-newkey'
+          - 'rsa:2048'
+          - '-nodes'
+          - '-days'
+          - '30'
+          - '-subj'
+          - '/CN=localhost'
+          - '-addext'
+          - 'subjectAltName=DNS:localhost,IP:127.0.0.1'
+          - '-keyout'
+          - '/etc/pki/tls/private/molecule.key'
+          - '-out'
+          - '/etc/pki/tls/certs/molecule.crt'
+        creates: '/etc/pki/tls/certs/molecule.crt'
+
+    - name: 'chmod 0600 /etc/pki/tls/private/molecule.key'
+      ansible.builtin.file:
+        path: '/etc/pki/tls/private/molecule.key'
+        owner: 'root'
+        group: 'root'
+        mode: 0o600

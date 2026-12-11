@@ -11,6 +11,7 @@ This role installs and configures a [PostgreSQL](https://www.postgresql.org/) se
 * PostgreSQL is installed from the PostgreSQL Yum Repository, not from the distribution packages. The cluster lives in `/var/lib/pgsql/<version>/data` and runs as `postgresql-<version>.service`. The role does not upgrade the data: changing `postgresql_server__version` on an existing host installs and initializes a second, empty cluster next to the old one, which fails to start while the old one listens on the same port.
 * Settings that only take effect after a restart (`postgresql_server__conf_listen_addresses`, `__conf_max_connections`, `__conf_port`) are written to `conf.d/z00-linuxfabrik.conf`, and changing them restarts PostgreSQL. `postgresql_server__conf_password_encryption` is written to `conf.d/z00-linuxfabrik-reload.conf`, and a change there or in `pg_hba.conf` only reloads PostgreSQL, which keeps open connections.
 * Before the reload or restart, the role checks the configuration files with `postgres -C` and asks the running server for errors in `pg_hba.conf` through the `pg_hba_file_rules` view. A broken setting aborts the run with the error message, and the running server keeps its current configuration. The file with the error is already deployed at that point: fix the inventory and run the role again before PostgreSQL is restarted for any other reason.
+* The role only configures TLS once `postgresql_server__conf_ssl_cert_file` and `postgresql_server__conf_ssl_key_file` are set. The role does not issue certificates, it uses the files another role or tool put on the host, see [TLS](#tls). Enabling TLS, or replacing the certificate, only reloads PostgreSQL.
 * `postgresql-dump.service` runs with `Nice=19`, best-effort IO priority 7 and `CPUWeight=` / `IOWeight=` of `20` (systemd default: `100`), so the dump does not slow down the application on a busy host. The weights only take effect under contention. `IOWeight=` only has an effect on block devices that use the BFQ IO scheduler; with `none` or `mq-deadline`, as on a RHEL 9 VM with virtio disks, it is ignored.
 
 
@@ -94,6 +95,30 @@ postgresql_server__version: '18'
 * The TCP port the server listens on.
 * Type: Number.
 * Default: `5432`
+
+`postgresql_server__conf_ssl_ca_file`
+
+* Path to a file with the certificate authorities that PostgreSQL trusts when a client presents a certificate (`clientcert=verify-ca`, `clientcert=verify-full` or the `cert` method in `pg_hba.conf`). Not needed to encrypt connections: the chain of the server certificate belongs in `postgresql_server__conf_ssl_cert_file`.
+* Type: String.
+* Default: `''`
+
+`postgresql_server__conf_ssl_cert_file`
+
+* Path to the server certificate, followed by its intermediate certificates in the same file. Setting it together with `postgresql_server__conf_ssl_key_file` enables TLS.
+* Type: String.
+* Default: `''`
+
+`postgresql_server__conf_ssl_key_file`
+
+* Path to the private key of the server certificate, without a passphrase. The role sets its owner to `root`, its group to `postgres` and its mode to `0640`, which PostgreSQL insists on.
+* Type: String.
+* Default: `''`
+
+`postgresql_server__conf_ssl_min_protocol_version`
+
+* The oldest TLS version the server accepts, for example `'TLSv1.3'`. Only used when TLS is enabled.
+* Type: String.
+* Default: `'TLSv1.2'`
 
 `postgresql_server__databases__host_var` / `postgresql_server__databases__group_var`
 
@@ -366,6 +391,10 @@ postgresql_server__conf_listen_addresses:
 postgresql_server__conf_max_connections: 100
 postgresql_server__conf_password_encryption: 'scram-sha-256'
 postgresql_server__conf_port: 5432
+postgresql_server__conf_ssl_ca_file: '/etc/pki/tls/certs/ca.crt'
+postgresql_server__conf_ssl_cert_file: '/etc/pki/tls/certs/db.example.com-fullchain.crt'
+postgresql_server__conf_ssl_key_file: '/etc/pki/tls/private/db.example.com.key'
+postgresql_server__conf_ssl_min_protocol_version: 'TLSv1.2'
 postgresql_server__databases__host_var:
   - name: 'database1'
     owner: 'user1'
@@ -402,6 +431,23 @@ postgresql_server__users__host_var:
     password: 'linuxfabrik'
     state: 'present'
 ```
+
+
+## TLS
+
+The role takes the paths of a certificate and its key and leaves issuing and renewing them to the tool that owns them. The certificate has to be on the host before the role runs with the paths set, otherwise the run aborts before it changes the configuration.
+
+* Point `postgresql_server__conf_ssl_cert_file` to the certificate including its chain. With [linuxfabrik.lfops.acme_sh](https://github.com/Linuxfabrik/lfops/tree/main/roles/acme_sh), that is `/etc/pki/tls/certs/<name>-fullchain.crt`, and the key is `/etc/pki/tls/private/<name>.key`.
+* PostgreSQL reads the certificate when it starts and on every reload. Have the tool that renews the certificate reload PostgreSQL afterwards, which keeps open connections:
+
+    ```yaml
+    acme_sh__certificates:
+      - name: 'db.example.com'
+        reload_cmd: 'systemctl reload postgresql-18.service'
+    ```
+
+* With TLS enabled, PostgreSQL offers encryption but still accepts unencrypted connections for `host` records. To enforce it, use `hostssl` records in `postgresql_server__pg_hba_host_entries__*_var` and remove the `host` records for the same addresses.
+* A client only detects a forged server if it verifies the certificate, for example with `sslmode=verify-full` and the certificate authority in `sslrootcert` (libpq) or the trust store of the application.
 
 
 ## Troubleshooting
