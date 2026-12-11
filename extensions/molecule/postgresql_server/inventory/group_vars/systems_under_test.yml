@@ -46,6 +46,19 @@ postgresql_server__pg_hba_local_entries__group_var:
     user: 'app'
     auth_method: 'scram-sha-256'
 
+# PostgreSQL grants CONNECT on a new database to PUBLIC, which lets every user connect to it.
+postgresql_server__privs__group_var:
+  - roles:
+      - 'PUBLIC'
+    privs:
+      - 'CONNECT'
+    objs:
+      - 'template_app'
+    state: 'absent'
+
 postgresql_server__users__group_var:
+  # only there to prove that it cannot connect to template_app
+  - username: 'other'
+    password: 'linuxfabrik'
   - username: 'app'
     password: 'linuxfabrik'
