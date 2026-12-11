@@ -10,6 +10,11 @@ exclude_paths:
   - 'galaxy.yml'
   - 'playbooks/example.yml'
 
+# A per-scenario warnings-allowlist.yml is a list of dictionaries, which ansible-lint would
+# otherwise take for a playbook.
+kinds:
+  - yaml: '**/warnings-allowlist.yml'
+
 skip_list:
   - 'key-order[task]'
   - 'name'

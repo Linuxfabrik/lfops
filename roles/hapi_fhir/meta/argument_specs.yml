@@ -1,0 +1,127 @@
+argument_specs:
+  main:
+    options:
+
+      hapi_fhir__container_enabled:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Whether the container starts at boot.'
+
+      hapi_fhir__container_state:
+        type: 'str'
+        required: false
+        default: 'started'
+        choices:
+          - 'absent'
+          - 'present'
+          - 'started'
+          - 'stopped'
+        description: 'The state of the container.'
+
+      hapi_fhir__cors_allowed_origins:
+        type: 'list'
+        elements: 'str'
+        required: false
+        default: []
+        description: 'Origins that browsers may send cross-origin requests from.'
+
+      hapi_fhir__database_host:
+        type: 'str'
+        required: true
+        description: 'Host name or address of the PostgreSQL server.'
+
+      hapi_fhir__database_login:
+        type: 'dict'
+        required: true
+        no_log: true
+        description: 'The PostgreSQL account of the server, with the keys username and password.'
+
+      hapi_fhir__database_name:
+        type: 'str'
+        required: false
+        default: 'hapi_fhir'
+        description: 'Name of the PostgreSQL database.'
+
+      hapi_fhir__database_port:
+        type: 'int'
+        required: false
+        default: 5432
+        description: 'Port of the PostgreSQL server.'
+
+      hapi_fhir__implementation_guides__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Implementation guides to install, injected by other roles.'
+
+      hapi_fhir__implementation_guides__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Implementation guides to install.'
+
+      hapi_fhir__implementation_guides__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Implementation guides to install.'
+
+      hapi_fhir__java_tool_options:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'Options for the JVM, passed as JAVA_TOOL_OPTIONS.'
+
+      hapi_fhir__mcp_enabled:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Whether the server offers its Model Context Protocol endpoint.'
+
+      hapi_fhir__mdm_rules:
+        type: 'dict'
+        required: false
+        default: {}
+        description: 'The MDM rules. Master Data Management is enabled when they are set.'
+
+      hapi_fhir__port:
+        type: 'int'
+        required: false
+        default: 8080
+        description: 'The port the server listens on.'
+
+      hapi_fhir__raw:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'Raw YAML, appended to application.yaml as a further document.'
+
+      hapi_fhir__resources__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'FHIR resources to create, update or delete, injected by other roles.'
+
+      hapi_fhir__resources__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'FHIR resources to create, update or delete.'
+
+      hapi_fhir__resources__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'FHIR resources to create, update or delete.'
+
+      hapi_fhir__version:
+        type: 'str'
+        required: true
+        description: 'The tag of the container image.'

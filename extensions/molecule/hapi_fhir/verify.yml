@@ -1,0 +1,141 @@
+# verify.yml runs after converge and again after the idempotence step. It asserts the observable
+# end state: the container runs with its restrictions, and the server answers with what the
+# inventory asked for.
+- name: 'Verify the HAPI FHIR server'
+  hosts: 'systems_under_test'
+  gather_facts: true
+  become: true
+
+  vars:
+
+    __molecule__base_url: 'http://127.0.0.1:{{ hapi_fhir__port }}'
+    __molecule__unit: 'hapi-fhir-container.service'
+
+  tasks:
+
+    - name: 'Get the service facts'
+      ansible.builtin.service_facts:  # yamllint disable-line rule:empty-values
+
+    - name: 'Assert the container service is running'
+      ansible.builtin.assert:
+        that:
+          - 'ansible_facts["services"][__molecule__unit]["state"] == "running"'
+        fail_msg: '{{ __molecule__unit }} is {{ ansible_facts["services"][__molecule__unit] | d("absent") }}'
+
+    # Quadlet units are generated, so `systemctl is-enabled` cannot tell; the [Install] section
+    # the generator turned into a symlink can.
+    - name: 'systemctl show --property=WantedBy --value {{ __molecule__unit }}'
+      ansible.builtin.command: 'systemctl show --property=WantedBy --value {{ __molecule__unit }}'  # noqa command-instead-of-module (no module returns unit properties)
+      register: '__molecule__wanted_by_result'
+      changed_when: false
+      failed_when: '"multi-user.target" not in __molecule__wanted_by_result["stdout"]'
+
+    # proves the raw document of application.yaml (server_address) and the configured port
+    - name: 'Assert the server answers on the configured port with the configured address'
+      ansible.builtin.uri:
+        url: '{{ __molecule__base_url }}/fhir/metadata'
+        headers:
+          Accept: 'application/fhir+json'
+        return_content: true
+      register: '__molecule__metadata_result'
+      failed_when: >-
+        __molecule__metadata_result["status"] != 200
+        or __molecule__metadata_result["json"]["implementation"]["url"] != "https://fhir.example.com/fhir"
+
+    - name: 'Assert the server uses the PostgreSQL database'
+      ansible.builtin.command: >-
+        /usr/pgsql-{{ postgresql_server__version }}/bin/psql --no-align --tuples-only --no-psqlrc
+        --dbname=hapi_fhir
+        --command="SELECT count(*) FROM hfj_resource WHERE res_type = 'Organization' AND fhir_id = 'molecule'"
+      become: true
+      become_user: 'postgres'
+      register: '__molecule__psql_result'
+      changed_when: false
+      failed_when: '__molecule__psql_result["stdout"] | trim != "1"'
+
+    - name: 'Assert the resource from the inventory exists with its content'
+      ansible.builtin.uri:
+        url: '{{ __molecule__base_url }}/fhir/Organization/molecule'
+        headers:
+          Accept: 'application/fhir+json'
+        return_content: true
+      register: '__molecule__resource_result'
+      failed_when: >-
+        __molecule__resource_result["status"] != 200
+        or __molecule__resource_result["json"]["name"] != "Molecule Hospital"
+
+    # the profile only exists once the implementation guide is installed
+    - name: 'Assert the implementation guide is installed'
+      ansible.builtin.uri:
+        url: '{{ __molecule__base_url }}/fhir/StructureDefinition?url=http://hl7.org/fhir/uv/ipa/StructureDefinition/ipa-patient&_summary=count'
+        headers:
+          Accept: 'application/fhir+json'
+        return_content: true
+      register: '__molecule__ig_result'
+      failed_when: '__molecule__ig_result["json"]["total"] | d(0) | int < 1'
+
+    # the operation only exists with MDM enabled, which needs valid rules
+    - name: 'Assert Master Data Management is enabled'
+      ansible.builtin.uri:
+        url: '{{ __molecule__base_url }}/fhir/$mdm-query-links'
+        headers:
+          Accept: 'application/fhir+json'
+
+    - name: 'Send requests with an allowed and a foreign origin'
+      ansible.builtin.uri:
+        url: '{{ __molecule__base_url }}/fhir/metadata'
+        headers:
+          Accept: 'application/fhir+json'
+          Origin: '{{ item }}'
+        status_code:
+          - 200
+          - 403
+      loop:
+        - 'https://app.example.com'
+        - 'https://foreign.example.com'
+      register: '__molecule__cors_result'
+
+    - name: 'Assert only the configured origin is allowed'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__cors_result["results"][0]["access_control_allow_origin"] | d("") == "https://app.example.com"'
+          - '__molecule__cors_result["results"][1]["access_control_allow_origin"] is not defined'
+        fail_msg: '{{ __molecule__cors_result["results"] | map(attribute="access_control_allow_origin", default="") | list }}'
+
+    - name: 'Assert the Model Context Protocol endpoint is off'
+      ansible.builtin.uri:
+        url: '{{ __molecule__base_url }}/mcp/messages'
+        method: 'POST'
+        status_code: 404
+
+    - name: 'podman inspect hapi-fhir'
+      ansible.builtin.command: >-
+        podman inspect hapi-fhir
+        --format '{{ "{{" }} .Config.User {{ "}}" }} {{ "{{" }} .HostConfig.ReadonlyRootfs {{ "}}" }} {{ "{{" }} .HostConfig.NetworkMode {{ "}}" }} {{ "{{" }} .EffectiveCaps {{ "}}" }}'
+      register: '__molecule__inspect_result'
+      changed_when: false
+      failed_when: '__molecule__inspect_result["stdout"] != "65532:65532 true host []"'
+
+    - name: 'Assert the JVM got its options'
+      ansible.builtin.command: 'podman exec hapi-fhir java -XshowSettings:vm -version'
+      register: '__molecule__jvm_result'
+      changed_when: false
+      failed_when: '"Max. Heap Size (Estimated): 1.00G" not in __molecule__jvm_result["stderr"]'
+
+    # the database login is a systemd credential and must not end up in the configuration
+    - name: 'grep --recursive --ignore-case password: /etc/hapi-fhir'
+      ansible.builtin.command: 'grep --recursive --ignore-case password: /etc/hapi-fhir'
+      register: '__molecule__grep_result'
+      changed_when: false
+      failed_when: '__molecule__grep_result["rc"] != 1'
+
+    - name: 'stat /etc/credstore.encrypted/hapi-fhir-database-login.yaml'
+      ansible.builtin.stat:
+        path: '/etc/credstore.encrypted/hapi-fhir-database-login.yaml'
+      register: '__molecule__credential_stat_result'
+
+    # systemd 251 and newer encrypt the credential, RHEL 8 has systemd 239
+    - name: 'Assert the database login is encrypted where systemd supports it'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__credential_stat_result["stat"]["exists"] == (ansible_facts["distribution_major_version"] | int >= 9)'

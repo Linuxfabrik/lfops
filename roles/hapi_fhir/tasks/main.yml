@@ -1,0 +1,83 @@
+- block:
+
+  # A FHIR logical id: letters, digits, "-" and ".", at most 64 characters.
+  - name: 'Assert that every resource is named <ResourceType>/<id>'
+    ansible.builtin.assert:
+      that:
+        - 'item["name"] is match("^[A-Za-z]+/[A-Za-z0-9.-]{1,64}$")'
+      quiet: true
+      fail_msg: 'hapi_fhir__resources: "name" must be "<ResourceType>/<id>", for example "Organization/example", got "{{ item["name"] }}".'
+    loop: '{{ hapi_fhir__resources__combined_var }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+
+  tags:
+    - 'always'
+
+
+- block:
+
+  - name: 'stat /etc/containers/systemd/hapi-fhir-container.container'
+    ansible.builtin.stat:
+      path: '/etc/containers/systemd/hapi-fhir-container.container'
+    register: '__hapi_fhir__unit_stat_result'
+
+  # 65532 is the user the server runs as in the container ("nonroot" of the distroless image).
+  # It only reads the configuration, so the files belong to root.
+  - name: 'mkdir -p /etc/hapi-fhir'
+    ansible.builtin.file:
+      path: '/etc/hapi-fhir'
+      state: 'directory'
+      owner: 'root'
+      group: '65532'
+      mode: 0o750
+
+  # The server reads the login from a file only, so it goes into a systemd credential instead of
+  # application.yaml: encrypted with systemd 251 and newer, see the systemd_credential module.
+  - name: 'Store the database login as the systemd credential hapi-fhir-database-login.yaml'
+    linuxfabrik.lfops.systemd_credential:
+      name: 'hapi-fhir-database-login.yaml'
+      content: '{{ lookup("ansible.builtin.template", "etc/credstore/hapi-fhir-database-login.yaml.j2") }}'
+    notify: 'hapi_fhir: systemctl restart hapi-fhir-container.service'
+
+  - name: 'Deploy /usr/local/libexec/hapi-fhir-database-login'
+    ansible.builtin.template:
+      backup: true
+      src: 'usr/local/libexec/hapi-fhir-database-login.j2'
+      dest: '/usr/local/libexec/hapi-fhir-database-login'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
+  - name: 'Deploy /etc/hapi-fhir/application.yaml'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/hapi-fhir/application.yaml.j2'
+      dest: '/etc/hapi-fhir/application.yaml'
+      owner: 'root'
+      group: '65532'
+      mode: 0o640
+    notify: 'hapi_fhir: systemctl restart hapi-fhir-container.service'
+
+  - name: 'Deploy /etc/hapi-fhir/mdm-rules.json'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/hapi-fhir/mdm-rules.json.j2'
+      dest: '/etc/hapi-fhir/mdm-rules.json'
+      owner: 'root'
+      group: '65532'
+      mode: 0o640
+    when:
+      - 'hapi_fhir__mdm_rules | length > 0'
+    notify: 'hapi_fhir: systemctl restart hapi-fhir-container.service'
+
+  - name: 'rm -f /etc/hapi-fhir/mdm-rules.json'
+    ansible.builtin.file:
+      path: '/etc/hapi-fhir/mdm-rules.json'
+      state: 'absent'
+    when:
+      - 'hapi_fhir__mdm_rules | length == 0'
+
+  tags:
+    - 'hapi_fhir'
+    - 'hapi_fhir:configure'

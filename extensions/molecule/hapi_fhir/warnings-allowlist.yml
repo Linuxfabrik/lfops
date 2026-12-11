@@ -1,0 +1,8 @@
+# Warnings accepted in this scenario only, see ../warnings-allowlist.yml for the format.
+#
+# Both come from the postgresql_server role, which converge.yml only runs to provide the database
+# of the server; the hapi_fhir role cannot avoid them.
+- pattern: '^Module remote_tmp /var/lib/pgsql/\.ansible/tmp did not exist'
+  reason: 'issued by the postgresql_server role on its first task as the postgres user'
+- pattern: '^Database name has not been passed, used default database to connect to'
+  reason: 'issued by the postgresql_server role when it lists the databases'

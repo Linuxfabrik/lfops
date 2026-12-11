@@ -1,0 +1,83 @@
+hapi_fhir__container_enabled: true
+hapi_fhir__container_state: 'started'
+hapi_fhir__cors_allowed_origins: []  # upstream default: ['*']
+hapi_fhir__database_name: 'hapi_fhir'
+hapi_fhir__database_port: 5432
+hapi_fhir__implementation_guides__combined_var: '{{ (
+      hapi_fhir__implementation_guides__role_var +
+      hapi_fhir__implementation_guides__dependent_var +
+      hapi_fhir__implementation_guides__group_var +
+      hapi_fhir__implementation_guides__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+hapi_fhir__implementation_guides__dependent_var: []
+hapi_fhir__implementation_guides__group_var: []
+hapi_fhir__implementation_guides__host_var: []
+hapi_fhir__implementation_guides__role_var: []
+hapi_fhir__java_tool_options: ''
+hapi_fhir__mcp_enabled: false  # upstream default: true
+hapi_fhir__mdm_rules: {}
+hapi_fhir__port: 8080
+hapi_fhir__raw: ''
+hapi_fhir__resources__combined_var: '{{ (
+      hapi_fhir__resources__role_var +
+      hapi_fhir__resources__dependent_var +
+      hapi_fhir__resources__group_var +
+      hapi_fhir__resources__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+hapi_fhir__resources__dependent_var: []
+hapi_fhir__resources__group_var: []
+hapi_fhir__resources__host_var: []
+hapi_fhir__resources__role_var: []
+
+# -----------------------------------------------------------------------------
+
+# Rootful, but the image runs as the unprivileged UID 65532 (distroless "nonroot"), and the
+# server keeps all its data in the database, so the container needs neither capabilities nor a
+# writable root file system or a volume. Verified with hapiproject/hapi v9.0.0-1 on Podman 5.8.
+# Network=host instead of PublishPort=: a published port is forwarded by netavark's own nftables
+# rules, past the input rules of the host firewall, and the server has no authentication of its
+# own. With the host network, the host firewall alone decides who reaches the port.
+# SERVER_PORT is read by the health check of the image (HealthCheck.java), which asks the
+# Spring Boot Actuator and knows nothing about application.yaml.
+# The database login reaches the container as a file, never as a container environment variable,
+# which Podman keeps in plain text in its storage: ExecStartPre= decrypts the systemd credential
+# into the runtime directory (tmpfs, 0700, removed on stop), from where it is mounted.
+# HealthStartPeriod= and TimeoutStartSec= cover the first start, during which the server
+# creates its schema and downloads and installs the implementation guides.
+hapi_fhir__podman_containers__containers__dependent_var:
+  - name: 'hapi-fhir'
+    description: 'HAPI FHIR Server'
+    raw_container: |
+      ContainerName=hapi-fhir
+      DropCapability=ALL
+      {% if hapi_fhir__java_tool_options | length > 0 %}
+      Environment="JAVA_TOOL_OPTIONS={{ hapi_fhir__java_tool_options }}"
+      {% endif %}
+      Environment=SERVER_PORT={{ hapi_fhir__port }}
+      HealthCmd=["java", "-cp", "/app", "HealthCheck"]
+      HealthInterval=30s
+      HealthOnFailure=kill
+      HealthRetries=5
+      HealthStartPeriod=15m
+      HealthTimeout=10s
+      Image=docker.io/hapiproject/hapi:{{ hapi_fhir__version }}
+      LogDriver=journald
+      Network=host
+      NoNewPrivileges=true
+      ReadOnly=true
+      Tmpfs=/tmp
+      Volume=/etc/hapi-fhir:/app/config:ro,Z
+      # U hands the file (0600) to the user the server runs as in the container. Not below /run:
+      # runc (Podman 4.9 on RHEL 8) cannot create the mount point there with ReadOnly=true.
+      Volume=%t/hapi-fhir/hapi-fhir-database-login.yaml:/app/secrets/hapi-fhir-database-login.yaml:ro,Z,U
+    raw_service: |
+      ExecStartPre=/usr/local/libexec/hapi-fhir-database-login
+      Restart=always
+      RuntimeDirectory=hapi-fhir
+      RuntimeDirectoryMode=0700
+      TimeoutStartSec=900
+    wanted_by: 'multi-user.target'
+    state: '{{ hapi_fhir__container_state }}'
+    enabled: '{{ hapi_fhir__container_enabled | bool }}'

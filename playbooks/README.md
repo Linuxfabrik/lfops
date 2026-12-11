@@ -418,6 +418,16 @@ Calls the following roles (in order):
 * [grafana_grizzly](https://github.com/Linuxfabrik/lfops/tree/main/roles/grafana_grizzly)
 
 
+## hapi_fhir.yml
+
+Calls the following roles (in order):
+
+* [hapi_fhir](https://github.com/Linuxfabrik/lfops/tree/main/roles/hapi_fhir)
+* [podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers): `hapi_fhir__skip_podman_containers`
+
+After `podman_containers` has started the container, the playbook runs the `hapi_fhir:resources` tasks of the hapi_fhir role, which need the running server.
+
+
 ## haveged.yml
 
 Calls the following roles (in order):

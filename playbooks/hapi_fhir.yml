@@ -1,0 +1,57 @@
+- name: 'Playbook linuxfabrik.lfops.hapi_fhir'
+  hosts:
+    - 'lfops_hapi_fhir'
+  force_handlers: true
+
+  pre_tasks:
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'log-start.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'global-variables.yml'
+      tags:
+        - 'always'
+
+
+  roles:
+
+    # deploys the configuration, which the container loads when podman_containers starts it
+    - role: 'linuxfabrik.lfops.hapi_fhir'
+
+    - role: 'linuxfabrik.lfops.podman_containers'
+      podman_containers__containers__dependent_var: '{{
+          hapi_fhir__podman_containers__containers__dependent_var
+        }}'
+      when:
+        - 'not hapi_fhir__skip_podman_containers | d(false)'
+
+
+  tasks:
+
+    # the resources go to the server running with the configuration of this run
+    - name: 'Restart the container now if its configuration changed'
+      ansible.builtin.meta: 'flush_handlers'
+
+    # imported, not included, so that the tags set in the role apply
+    - name: 'Create, update or delete the FHIR resources'
+      ansible.builtin.import_role:
+        name: 'linuxfabrik.lfops.hapi_fhir'
+        tasks_from: 'resources.yml'
+
+
+  post_tasks:
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'log-end.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'print-messages.yml'
+      tags:
+        - 'always'

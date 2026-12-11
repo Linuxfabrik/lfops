@@ -1,0 +1,55 @@
+# {{ ansible_managed }}
+# 2026121101
+
+# Spring Boot merges this file over the application.yaml inside the image, key by key.
+
+hapi:
+  fhir:
+    cors:
+      allowed_origin: {{ hapi_fhir__cors_allowed_origins | to_json }}
+{% set __hapi_fhir__implementation_guides = hapi_fhir__implementation_guides__combined_var | rejectattr('state', 'defined') | list
+    + hapi_fhir__implementation_guides__combined_var | selectattr('state', 'defined') | rejectattr('state', 'equalto', 'absent') | list %}
+{% if __hapi_fhir__implementation_guides | length > 0 %}
+    implementationguides:
+{% for item in __hapi_fhir__implementation_guides %}
+      {{ item['name'] | regex_replace('[^A-Za-z0-9]', '_') }}:
+        name: {{ item['name'] | to_json }}
+        version: {{ item['version'] | string | to_json }}
+        installMode: {{ item['install_mode'] | d('STORE_AND_INSTALL') | to_json }}
+{% if item['package_url'] is defined and item['package_url'] | length > 0 %}
+        packageUrl: {{ item['package_url'] | to_json }}
+{% endif %}
+{% endfor %}
+{% endif %}
+    mdm_enabled: {{ (hapi_fhir__mdm_rules | length > 0) | to_json }}
+{% if hapi_fhir__mdm_rules | length > 0 %}
+    mdm_rules_json_location: 'file:/app/config/mdm-rules.json'
+{% endif %}
+
+server:
+  port: {{ hapi_fhir__port }}
+
+spring:
+  ai:
+    mcp:
+      server:
+        enabled: {{ hapi_fhir__mcp_enabled | bool | to_json }}
+  config:
+    # username and password of the datasource, from a systemd credential
+    import: 'file:/app/secrets/hapi-fhir-database-login.yaml'
+  datasource:
+    driver-class-name: 'org.postgresql.Driver'
+    url: {{ ('jdbc:postgresql://' ~ hapi_fhir__database_host ~ ':' ~ hapi_fhir__database_port ~ '/' ~ hapi_fhir__database_name) | to_json }}
+  jpa:
+    properties:
+      hibernate:
+        dialect: 'ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgresDialect'
+        # the Lucene index would need a writable directory, the container has none
+        search:
+          enabled: false
+{% if hapi_fhir__raw | length > 0 %}
+
+---
+# raw
+{{ hapi_fhir__raw }}
+{% endif %}
