@@ -40,6 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:postgresql_server**: `postgresql_server__privs__*_var` no longer aborts the run with `unhashable type: 'list'`.
 * **role:glances, role:aide**: On RHEL 10, running glances as root no longer leaves an AIDE finding.
 * **role:postfix**: Postfix no longer warns `database ... is older than source file` after a run on a host with a lagging clock.
 * **role:postfix**: On RHEL 10, Postfix no longer logs `fatal: open database /etc/aliases.lmdb: Permission denied` on its first start.

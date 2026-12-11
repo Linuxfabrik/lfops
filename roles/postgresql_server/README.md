@@ -305,7 +305,7 @@ postgresql_server__version: '18'
 
 `postgresql_server__privs__host_var` / `postgresql_server__privs__group_var`
 
-* List of dictionaries containing PostgreSQL privileges to apply.
+* List of dictionaries containing PostgreSQL privileges to apply. Entries are identified by `objs` and `roles` together.
 * For the usage in `host_vars` / `group_vars` (can only be used in one group at a time).
 * Type: List of dictionaries.
 * Default: `[]`

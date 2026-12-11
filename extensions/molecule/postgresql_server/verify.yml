@@ -180,6 +180,23 @@
           - '"rejects connection" in __molecule__postgresql_socket_postgres_result["stderr"]'
         fail_msg: 'socket to postgres as app: rc={{ __molecule__postgresql_socket_postgres_result["rc"] }} {{ __molecule__postgresql_socket_postgres_result["stderr"] }}'
 
+    # The inventory revokes CONNECT on template_app from PUBLIC. The owner app keeps its access.
+    - name: 'psql --command="SELECT has_database_privilege(...)"'
+      ansible.builtin.command: >-
+        {{ __molecule__psql }} --field-separator=" " --command="SELECT
+        has_database_privilege('other', 'app', 'CONNECT'),
+        has_database_privilege('other', 'template_app', 'CONNECT'),
+        has_database_privilege('app', 'template_app', 'CONNECT')"
+      become: true
+      become_user: 'postgres'
+      register: '__molecule__postgresql_privs_result'
+      changed_when: false
+
+    - name: 'Assert CONNECT on template_app is revoked from PUBLIC'
+      ansible.builtin.assert:
+        that: '__molecule__postgresql_privs_result["stdout"] == "t f t"'
+        fail_msg: 'has_database_privilege returned {{ __molecule__postgresql_privs_result["stdout"] }}'
+
     # postgresql-dump: dump a database with content and restore it, with the tools the script is
     # expected to use.
     - name: 'Create a table with a row in the database app'
