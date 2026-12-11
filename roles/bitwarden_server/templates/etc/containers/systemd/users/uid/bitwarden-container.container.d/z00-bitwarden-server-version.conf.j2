@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+# 2026121001
+#
+# Created once by Ansible, rewritten by /usr/local/libexec/bitwarden-server-update.
+[Container]
+Image=ghcr.io/bitwarden/{{ item["name"] }}:{{ (item["version"] == "web") | ternary(bitwarden_server__web_version, bitwarden_server__version) }}

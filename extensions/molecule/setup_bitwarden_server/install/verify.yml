@@ -1,0 +1,373 @@
+# verify.yml runs after converge and again after the idempotence step. It asserts the observable
+# end state: every service answers through nginx and Apache with the deployed version, the
+# containers run as the service user, the secrets reached the services but are nowhere on disk in
+# plain text, a restarted service is reachable again, the dump service writes a verified dump, and
+# the update service moves the installation to the latest release of bitwarden/self-host.
+- name: 'Verify Bitwarden'
+  hosts: 'systems_under_test'
+  gather_facts: true
+  become: true
+
+  vars:
+
+    __molecule__home: '/opt/bitwarden-server'
+    __molecule__nginx: 'http://127.0.0.1:8080'
+    __molecule__user: 'bitwarden-server'
+    # the user's session, without which podman falls back to cgroupfs and cannot join the
+    # container's cgroup (Debian 13: "crun: write file .../cgroup.procs: Permission denied")
+    __molecule__user_env:
+      DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/{{ ansible_facts["getent_passwd"][__molecule__user][1] }}/bus'
+      XDG_RUNTIME_DIR: '/run/user/{{ ansible_facts["getent_passwd"][__molecule__user][1] }}'
+    __molecule__services:
+      - 'admin'
+      - 'api'
+      - 'attachments'
+      - 'events'
+      - 'icons'
+      - 'identity'
+      - 'mssql'
+      - 'nginx'
+      - 'notifications'
+      - 'sso'
+      - 'web'
+
+  tasks:
+
+    - name: 'getent passwd {{ __molecule__user }}'
+      ansible.builtin.getent:
+        database: 'passwd'
+        key: '{{ __molecule__user }}'
+
+    # as the user instead of `--machine=<user>@`, which needs the system D-Bus (absent on Debian 13)
+    - name: 'systemctl --user is-active bitwarden-*-container.service'
+      ansible.builtin.command: 'systemctl --user is-active bitwarden-{{ item }}-container.service'
+      become_user: '{{ __molecule__user }}'
+      environment: '{{ __molecule__user_env }}'
+      loop: '{{ __molecule__services }}'
+      register: '__molecule__unit_result'
+      changed_when: false
+      failed_when: '__molecule__unit_result["stdout"] != "active"'
+
+    # admin migrates the database at its first start, the API answers only afterwards
+    - name: 'curl {{ __molecule__nginx }}/api/alive'
+      ansible.builtin.uri:
+        url: '{{ __molecule__nginx }}/api/alive'
+      register: '__molecule__api_alive_result'
+      retries: 60
+      delay: 10
+      until: '__molecule__api_alive_result["status"] | d(0) == 200'
+
+    - name: 'Assert the services answer through nginx'
+      ansible.builtin.uri:
+        url: '{{ __molecule__nginx }}{{ item["path"] }}'
+        follow_redirects: 'none'
+        status_code: '{{ item["status"] }}'
+      loop:
+        - path: '/'
+          status: 200
+        - path: '/admin/'
+          status: 302
+        - path: '/alive'
+          status: 200
+        - path: '/app-id.json'
+          status: 200
+        - path: '/events/alive'
+          status: 200
+        - path: '/identity/.well-known/openid-configuration'
+          status: 200
+        - path: '/notifications/hub'
+          status: 401
+        - path: '/sso/alive'
+          status: 200
+      loop_control:
+        label: '{{ item["path"] }}'
+      register: '__molecule__nginx_result'
+      retries: 12
+      delay: 10
+      until: '__molecule__nginx_result["status"] | d(0) == item["status"]'
+
+    - name: 'Assert nginx does not listen on other addresses'
+      ansible.builtin.command: 'ss --listening --numeric --tcp --no-header sport = :8080'
+      register: '__molecule__listen_result'
+      changed_when: false
+      failed_when: >-
+        __molecule__listen_result["stdout_lines"] | length == 0
+        or __molecule__listen_result["stdout_lines"]
+          | reject("search", "127\.0\.0\.1:8080")
+          | list | length > 0
+
+    - name: 'sed --quiet s|^Image=.*:||p bitwarden-api-container.container.d/z00-bitwarden-server-version.conf'
+      ansible.builtin.command: >-
+        sed --quiet 's|^Image=ghcr.io/bitwarden/api:||p'
+        /etc/containers/systemd/users/{{ ansible_facts["getent_passwd"][__molecule__user][1] }}/bitwarden-api-container.container.d/z00-bitwarden-server-version.conf
+      register: '__molecule__deployed_version_result'
+      changed_when: false
+
+    # through the Apache vHost on port 80, which checks the Host header. The scenario trusts
+    # 127.0.0.1 as reverse proxy (apache_httpd__mod_remoteip_internal_proxy), so curl on the host
+    # stands in for the reverse proxy.
+    - name: 'curl http://bitwarden.example.com/api/config'
+      ansible.builtin.command: >-
+        curl --fail --silent --show-error
+        --resolve bitwarden.example.com:80:127.0.0.1
+        http://bitwarden.example.com/api/config
+      register: '__molecule__config_result'
+      changed_when: false
+
+    - name: 'Assert the API runs the deployed version, knows its URL and refuses registrations'
+      ansible.builtin.assert:
+        that:
+          - '(__molecule__config_result["stdout"] | from_json)["version"] == __molecule__deployed_version_result["stdout"]'
+          - '(__molecule__config_result["stdout"] | from_json)["environment"]["vault"] == "https://bitwarden.example.com"'
+          - '(__molecule__config_result["stdout"] | from_json)["settings"]["disableUserRegistration"]'
+        fail_msg: 'version {{ __molecule__deployed_version_result["stdout"] }} expected, got {{ __molecule__config_result["stdout"] }}'
+
+    # SignalR answers a WebSocket upgrade without a token with 401 as well, but from the
+    # notifications service, not from Apache or nginx refusing the upgrade
+    - name: 'curl --header "Upgrade: websocket" http://bitwarden.example.com/notifications/hub'
+      ansible.builtin.command:
+        argv:
+          - 'curl'
+          - '--silent'
+          - '--output'
+          - '/dev/null'
+          - '--write-out'
+          - '%{http_code}'
+          - '--resolve'
+          - 'bitwarden.example.com:80:127.0.0.1'
+          - '--http1.1'
+          - '--header'
+          - 'Connection: Upgrade'
+          - '--header'
+          - 'Upgrade: websocket'
+          - '--header'
+          - 'Sec-WebSocket-Version: 13'
+          - '--header'
+          - 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=='  # gitleaks:allow (sample nonce of RFC 6455)
+          - 'http://bitwarden.example.com/notifications/hub'
+      register: '__molecule__websocket_result'
+      changed_when: false
+      failed_when: '__molecule__websocket_result["stdout"] != "401"'
+
+    # behind the TLS reverse proxy, absolute redirects of the backend have to point to https://
+    # and not to the port of nginx inside the container
+    - name: 'curl --head http://bitwarden.example.com{/admin,/api}'
+      ansible.builtin.command: >-
+        curl --silent --output /dev/null --write-out '%{redirect_url}'
+        --resolve bitwarden.example.com:80:127.0.0.1
+        http://bitwarden.example.com{{ item["path"] }}
+      loop:
+        - path: '/admin'
+          location: 'https://bitwarden.example.com/admin/login?returnUrl=%2Fadmin'
+        - path: '/api'
+          location: 'https://bitwarden.example.com/api/'
+      loop_control:
+        label: '{{ item["path"] }}'
+      register: '__molecule__redirect_result'
+      changed_when: false
+      failed_when: '__molecule__redirect_result["stdout"] != item["location"]'
+
+    # the clients read the JSON body of error responses (e.g. the 400 asking for the second
+    # factor), which Apache must not replace with its own error page
+    - name: 'curl --data grant_type=client_credentials http://bitwarden.example.com/identity/connect/token'
+      ansible.builtin.command: >-
+        curl --silent --write-out ' %{http_code}'
+        --resolve bitwarden.example.com:80:127.0.0.1
+        --data 'grant_type=client_credentials&client_id=molecule&client_secret=molecule&scope=api'
+        http://bitwarden.example.com/identity/connect/token
+      register: '__molecule__error_body_result'
+      changed_when: false
+      failed_when: >-
+        not __molecule__error_body_result["stdout"].endswith(" 400")
+        or '"error"' not in __molecule__error_body_result["stdout"]
+
+    # attachments and Sends of up to 500 MB; the global limit of apache_httpd is 100 KB
+    - name: 'head --bytes=1M /dev/zero | curl --data-binary @- http://bitwarden.example.com/api/sends/file/v2'
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          head --bytes=1M /dev/zero
+          | curl --silent --output /dev/null --write-out '%{http_code}'
+          --resolve bitwarden.example.com:80:127.0.0.1
+          --header 'Content-Type: application/octet-stream'
+          --data-binary @-
+          http://bitwarden.example.com/api/sends/file/v2
+        executable: '/bin/bash'
+      register: '__molecule__body_limit_result'
+      changed_when: false
+      failed_when: '__molecule__body_limit_result["stdout"] in ["413", "000"]'
+
+    # the reverse proxy passes the client in X-Forwarded-For. Apache believes it from the trusted
+    # proxy and passes it on, nginx believes Apache, so the services see the client.
+    - name: 'curl --header "X-Forwarded-For: 198.51.100.7" http://bitwarden.example.com/alive'
+      ansible.builtin.command: >-
+        curl --fail --silent --show-error --output /dev/null
+        --resolve bitwarden.example.com:80:127.0.0.1
+        --header 'X-Forwarded-For: 198.51.100.7'
+        --header 'User-Agent: molecule-real-ip-marker'
+        http://bitwarden.example.com/alive
+      changed_when: false
+
+    - name: 'grep molecule-real-ip-marker {{ __molecule__home }}/logs/nginx/access.log'
+      ansible.builtin.command: 'grep molecule-real-ip-marker {{ __molecule__home }}/logs/nginx/access.log'
+      register: '__molecule__real_ip_result'
+      changed_when: false
+      failed_when: 'not __molecule__real_ip_result["stdout_lines"][-1].startswith("198.51.100.7 ")'
+
+    - name: 'ps --no-headers --format user --pid $(pgrep --full /opt/mssql/bin/sqlservr)'
+      ansible.builtin.shell:
+        cmd: 'ps --no-headers --format user --pid "$(pgrep --full --delimiter , "^(/opt/mssql/bin/sqlservr|/app/Api|nginx: master)")"'
+        executable: '/bin/bash'
+      register: '__molecule__process_user_result'
+      changed_when: false
+      failed_when: '__molecule__process_user_result["stdout_lines"] | unique != [__molecule__user]'
+
+    # Podman would keep a container environment variable in plain text in its storage below the
+    # home directory, so this also covers the way the secrets reach the containers.
+    - name: 'Assert the secrets are nowhere below the home directory, /etc and /backup in plain text'
+      ansible.builtin.command: >-
+        grep --recursive --files-with-matches --fixed-strings
+        --regexp molecule-installation-key-marker
+        --regexp molecule-internal-identity-key-marker
+        --regexp molecule-oidc-client-key-marker
+        --regexp molecule-pfx-password-marker
+        --regexp Molecule-sa-password-marker-1
+        {{ __molecule__home }} /etc /backup
+      register: '__molecule__grep_result'
+      changed_when: false
+      failed_when: '__molecule__grep_result["rc"] != 1'
+
+    - name: 'Assert the API process received the secrets and the admins'
+      # as the UID the service dropped to, since container root may not read its environment
+      ansible.builtin.command: 'podman exec --user {{ ansible_facts["getent_passwd"][__molecule__user][1] }} bitwarden-api sh -c ''tr "\0" "\n" < /proc/1/environ'''
+      become_user: '{{ __molecule__user }}'
+      environment: '{{ __molecule__user_env }}'
+      register: '__molecule__environ_result'
+      changed_when: false
+      failed_when: >-
+        "globalSettings__installation__key=molecule-installation-key-marker" not in __molecule__environ_result["stdout_lines"]
+        or "adminSettings__admins=admin@example.com" not in __molecule__environ_result["stdout_lines"]
+
+    # nginx resolved the address of the API at its start. A restarted API keeps its address, so
+    # nginx still reaches it.
+    - name: 'systemctl --user restart bitwarden-api-container.service'
+      ansible.builtin.command: 'systemctl --user restart bitwarden-api-container.service'
+      become_user: '{{ __molecule__user }}'
+      environment: '{{ __molecule__user_env }}'
+      changed_when: true
+
+    - name: 'Assert the restarted API answers through nginx'
+      ansible.builtin.uri:
+        url: '{{ __molecule__nginx }}/api/alive'
+      register: '__molecule__api_restarted_result'
+      retries: 30
+      delay: 5
+      until: '__molecule__api_restarted_result["status"] | d(0) == 200'
+
+    - name: 'systemctl start bitwarden-server-dump.service'
+      ansible.builtin.systemd:
+        name: 'bitwarden-server-dump.service'
+        state: 'started'
+      changed_when: true
+
+    - name: 'stat /backup/bitwarden-server/vault.bak'
+      ansible.builtin.stat:
+        path: '/backup/bitwarden-server/vault.bak'
+      register: '__molecule__dump_stat_result'
+
+    # an empty vault dumps to about 11 MB
+    - name: 'Assert the dump belongs to the service user, is not readable by others and holds data'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__dump_stat_result["stat"]["exists"]'
+          - '__molecule__dump_stat_result["stat"]["pw_name"] == __molecule__user'
+          - '__molecule__dump_stat_result["stat"]["mode"] == "0600"'
+          - '__molecule__dump_stat_result["stat"]["size"] > 5000000'
+        fail_msg: '{{ __molecule__dump_stat_result["stat"] | to_json }}'
+
+    - name: 'systemctl is-active bitwarden-server-dump.timer bitwarden-server-update.timer'
+      ansible.builtin.command: 'systemctl is-active bitwarden-server-dump.timer bitwarden-server-update.timer'
+      changed_when: false
+
+    - name: 'systemctl is-enabled bitwarden-server-dump.timer bitwarden-server-update.timer'
+      ansible.builtin.command: 'systemctl is-enabled bitwarden-server-dump.timer bitwarden-server-update.timer'
+      changed_when: false
+
+    # Postfix on the host is the mail relay (see the inventory). A login request to the System
+    # Administrator Portal for an admin address makes the server mail a login link; Postfix
+    # cannot deliver it, so it waits in the queue with the sender Bitwarden used.
+    - name: 'curl --data Email=admin@example.com {{ __molecule__nginx }}/admin/login'
+      ansible.builtin.shell:
+        cmd: |
+          set -o errexit -o nounset -o pipefail
+          jar="$(mktemp)"
+          trap 'rm -f -- "$jar"' EXIT
+          token="$(curl --fail --silent --show-error --cookie-jar "$jar" '{{ __molecule__nginx }}/admin/login' \
+            | sed --quiet 's/.*name="__RequestVerificationToken" type="hidden" value="\([^"]*\)".*/\1/p' | head --lines=1)"
+          test -n "$token"
+          curl --fail --silent --show-error --output /dev/null --cookie "$jar" \
+            --data-urlencode 'Email=admin@example.com' \
+            --data-urlencode "__RequestVerificationToken=$token" \
+            '{{ __molecule__nginx }}/admin/login'
+        executable: '/bin/bash'
+      changed_when: true # makes the server send a mail
+
+    - name: 'postqueue -j'
+      ansible.builtin.command: 'postqueue -j'
+      register: '__molecule__postqueue_result'
+      changed_when: false
+      retries: 12
+      delay: 5
+      until: >-
+        __molecule__postqueue_result["stdout_lines"]
+        | map("from_json")
+        | selectattr("sender", "equalto", "no-reply@bitwarden.example.com")
+        | list | length > 0
+
+    - name: 'systemctl start bitwarden-server-update.service'
+      ansible.builtin.systemd:
+        name: 'bitwarden-server-update.service'
+        state: 'started'
+      changed_when: true
+
+    - name: 'curl https://api.github.com/repos/bitwarden/self-host/releases/latest'
+      ansible.builtin.uri:
+        url: 'https://api.github.com/repos/bitwarden/self-host/releases/latest'
+      register: '__molecule__latest_release_result'
+      retries: 3
+      delay: 10
+
+    - name: 'curl https://raw.githubusercontent.com/bitwarden/self-host/<latest>/version.json'
+      ansible.builtin.uri:
+        url: 'https://raw.githubusercontent.com/bitwarden/self-host/{{ __molecule__latest_release_result["json"]["tag_name"] }}/version.json'
+        return_content: true
+      register: '__molecule__latest_versions_result'
+      retries: 3
+      delay: 10
+
+    - name: 'curl {{ __molecule__nginx }}/api/config'
+      ansible.builtin.uri:
+        url: '{{ __molecule__nginx }}/api/config'
+        return_content: true
+      register: '__molecule__updated_config_result'
+      retries: 60
+      delay: 10
+      until: >-
+        __molecule__updated_config_result["status"] | d(0) == 200
+        and __molecule__updated_config_result["json"]["version"]
+          == (__molecule__latest_versions_result["content"] | from_json)["versions"]["coreVersion"]
+
+    - name: 'stat /backup/bitwarden-server/vault-pre-update.bak'
+      ansible.builtin.stat:
+        path: '/backup/bitwarden-server/vault-pre-update.bak'
+      register: '__molecule__pre_update_dump_stat_result'
+
+    # the update dumps to a file of its own, which the next nightly dump does not replace
+    - name: 'Assert the update left its pre-update dump'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__pre_update_dump_stat_result["stat"]["exists"]'
+          - '__molecule__pre_update_dump_stat_result["stat"]["pw_name"] == __molecule__user'
+          - '__molecule__pre_update_dump_stat_result["stat"]["mode"] == "0600"'
+          - '__molecule__pre_update_dump_stat_result["stat"]["size"] > 5000000'
+        fail_msg: '{{ __molecule__pre_update_dump_stat_result["stat"] | to_json }}'

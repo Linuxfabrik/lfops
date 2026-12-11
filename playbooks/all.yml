@@ -136,6 +136,7 @@
 - import_playbook: 'schedule_reboot.yml'
 - import_playbook: 'selinux.yml'
 - import_playbook: 'setup_basic.yml'
+- import_playbook: 'setup_bitwarden_server.yml'
 - import_playbook: 'setup_grav.yml'
 - import_playbook: 'setup_graylog_datanode.yml'
 - import_playbook: 'setup_graylog_server.yml'

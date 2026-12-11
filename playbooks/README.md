@@ -1200,6 +1200,20 @@ Calls the following roles (in order):
 * [aide](https://github.com/Linuxfabrik/lfops/tree/main/roles/aide): `setup_basic__skip_aide`
 
 
+## setup_bitwarden_server.yml
+
+Calls the following roles (in order):
+
+* [login](https://github.com/Linuxfabrik/lfops/tree/main/roles/login): `setup_bitwarden_server__skip_login`
+* [bitwarden_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/bitwarden_server)
+* [podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers): `setup_bitwarden_server__skip_podman_containers`
+* [repo_linuxfabrik](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_linuxfabrik): `setup_bitwarden_server__skip_repo_linuxfabrik` (runs only together with `acme_sh`)
+* [policycoreutils](https://github.com/Linuxfabrik/lfops/tree/main/roles/policycoreutils): `setup_bitwarden_server__skip_policycoreutils`
+* [selinux](https://github.com/Linuxfabrik/lfops/tree/main/roles/selinux): `setup_bitwarden_server__skip_selinux`
+* [apache_httpd](https://github.com/Linuxfabrik/lfops/tree/main/roles/apache_httpd): `setup_bitwarden_server__skip_apache_httpd`
+* [acme_sh](https://github.com/Linuxfabrik/lfops/tree/main/roles/acme_sh): `setup_bitwarden_server__skip_acme_sh` (default: `true`)
+
+
 ## setup_grav.yml
 
 Calls the following roles (in order):

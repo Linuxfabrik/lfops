@@ -1,0 +1,439 @@
+bitwarden_server__admins__combined_var: '{{ (
+      bitwarden_server__admins__role_var +
+      bitwarden_server__admins__dependent_var +
+      bitwarden_server__admins__group_var +
+      bitwarden_server__admins__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+bitwarden_server__admins__dependent_var: []
+bitwarden_server__admins__group_var: []
+bitwarden_server__admins__host_var: []
+bitwarden_server__admins__role_var: []
+bitwarden_server__cloud_region: 'EU'  # upstream default: US
+bitwarden_server__container_enabled: true
+bitwarden_server__container_state: 'started'
+bitwarden_server__disable_user_registration: true  # upstream default: false
+bitwarden_server__dump_on_calendar: '*-*-* 21:{{ 59 | random(seed=inventory_hostname) }}:00'
+bitwarden_server__enable_cloud_communication: false
+bitwarden_server__installation_check: true
+bitwarden_server__internal_network_subnet: '10.89.250.0/24'
+bitwarden_server__mail_from: 'no-reply@{{ bitwarden_server__domain }}'
+bitwarden_server__port: 8080
+bitwarden_server__public_network_subnet: '10.89.251.0/24'
+bitwarden_server__push_relay_enabled: true
+bitwarden_server__smtp_login: {}
+bitwarden_server__smtp_port: 587
+bitwarden_server__smtp_ssl: false
+bitwarden_server__smtp_start_tls: true  # upstream default: false
+bitwarden_server__update_on_calendar: '*-*-* 04:{{ 59 | random(seed=inventory_hostname) }}:00'
+bitwarden_server__update_timer_enabled: true
+bitwarden_server__user_home_directory: '/opt/bitwarden-server'
+bitwarden_server__vhost_virtualhost_port: 80
+bitwarden_server__web_version: '{{ bitwarden_server__version }}'
+
+# -----------------------------------------------------------------------------
+
+bitwarden_server__apache_httpd__mods__dependent_var:
+  - filename: 'proxy_http'
+    enabled: true
+    state: 'present'
+    template: 'proxy_http'
+
+# The local Apache is kept on purpose (decided 2026-12-11): nginx sees its own container address
+# as the peer of every request through the published port, so it cannot tell the reverse proxy
+# from anyone else. Publishing nginx directly would mean trusting X-Forwarded-For from every
+# client that reaches the port, or depending on a firewall rule the role does not manage. Apache
+# sees the real peer and trusts X-Forwarded-For only from apache_httpd__mod_remoteip_internal_proxy.
+# See __bitwarden_server__nginx_real_ips in vars/main.yml.
+#
+# The vHost behind the reverse proxy, which terminates TLS (see "Reverse Proxy in Front of
+# Bitwarden" in the README). nginx in the bitwarden-nginx container does the routing to the
+# services, as upstream.
+# * ProxyErrorOverride Off: the clients read the JSON body of 4xx answers, e.g. the 400 of
+#   /identity/connect/token that asks for the second factor.
+# * LimitRequestBody: attachments and Sends of up to 500 MB, as nginx (client_max_body_size 505m);
+#   the global limit of the apache_httpd role is 100 KB.
+# * upgrade=websocket: live sync of the clients (SignalR below /notifications/).
+# * Header edit Location: absolute redirects of the backend point to http://, see below.
+bitwarden_server__apache_httpd__vhosts__dependent_var:
+  - template: 'proxy'
+    by_role: 'bitwarden_server'
+    comment: 'vHost for Bitwarden, behind a TLS reverse proxy'
+    conf_server_name: '{{ bitwarden_server__domain }}'
+    virtualhost_port: '{{ bitwarden_server__vhost_virtualhost_port }}'
+    allowed_http_methods:
+      - 'DELETE'
+      - 'GET'
+      - 'HEAD'
+      - 'OPTIONS'
+      - 'PATCH'
+      - 'POST'
+      - 'PUT'
+    conf_proxy_error_override: 'Off'
+    conf_proxy_preserve_host: 'On'
+    conf_proxy_timeout: 300
+    raw: |-
+      LimitRequestBody 529530880
+
+      # TLS ends on the reverse proxy in front
+      RequestHeader set X-Forwarded-Proto "https"
+      # the admin portal redirects to http://, nginx to its port inside the container
+      # (Location: http://<domain>:8080/api/ for /api)
+      Header edit Location "^http://{{ bitwarden_server__domain | regex_escape }}(:8080)?/" "https://{{ bitwarden_server__domain }}/"
+
+      ProxyPass /notifications/hub http://127.0.0.1:{{ bitwarden_server__port }}/notifications/hub upgrade=websocket
+      ProxyPassReverse /notifications/hub http://127.0.0.1:{{ bitwarden_server__port }}/notifications/hub
+      ProxyPass /notifications/anonymous-hub http://127.0.0.1:{{ bitwarden_server__port }}/notifications/anonymous-hub upgrade=websocket
+      ProxyPassReverse /notifications/anonymous-hub http://127.0.0.1:{{ bitwarden_server__port }}/notifications/anonymous-hub
+      ProxyPass / http://127.0.0.1:{{ bitwarden_server__port }}/
+      ProxyPassReverse / http://127.0.0.1:{{ bitwarden_server__port }}/
+
+bitwarden_server__login__users__dependent_var:
+  - name: 'bitwarden-server'
+    home: '{{ bitwarden_server__user_home_directory }}'
+    state: 'present'
+    linger: true
+
+# One container per service of the upstream docker-compose.yml, see __bitwarden_server__containers
+# in vars/main.yml. Every container has a fixed address on each of its networks: Podman hands out
+# the next free address in rotation, so a dynamic one would sooner or later take a fixed one.
+# The image tag is not set here: the drop-in
+# <name>-container.container.d/z00-bitwarden-server-version.conf holds it, which the role creates
+# once and bitwarden-server-update rewrites on every update.
+#
+# The secrets reach the services as a file, never as a container environment variable: Podman
+# writes the environment of a running container in plain text into its storage below the user's
+# home. systemd 257 cannot load a user-scoped credential with LoadCredentialEncrypted= in a user
+# unit, so ExecStartPre= decrypts it into the runtime directory (tmpfs, 0700, removed on stop),
+# one per container, since a stopping unit removes its RuntimeDirectory=. See
+# roles/nextcloud_whiteboard_server for the details.
+#
+# RestartSec= keeps a service that fails while MSSQL is still starting from hitting the start
+# limit of systemd (5 starts in 10 s).
+bitwarden_server__podman_containers__containers__dependent_var:
+  - name: 'bitwarden-mssql'
+    raw_container: |-
+      ContainerName=bitwarden-mssql
+      Environment=ACCEPT_EULA=Y
+      # the dump timer of this role replaces the daily backup loop of the image
+      Environment=BACKUP_DB=0
+      Environment=DATABASE=vault
+      Environment=MSSQL_PID=Express
+      Environment=SA_PASSWORD_FILE=/run/secrets/sa_password
+      {{ __bitwarden_server__quadlet_common }}
+      Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}10
+      NetworkAlias=mssql
+      # upstream stop_grace_period
+      StopTimeout=60
+      Volume=%h/logs/mssql:/var/opt/mssql/log:Z
+      Volume=%h/mssql/backups:/etc/bitwarden/mssql/backups:Z
+      Volume=%h/mssql/data:/var/opt/mssql/data:Z
+      Volume=%t/bitwarden-mssql/sa_password:/run/secrets/sa_password:ro,Z
+    raw_service: |-
+      ExecStartPre=/usr/bin/systemd-creds decrypt --user --name=bitwarden-server-sa-password %h/.config/credstore.encrypted/bitwarden-server-sa-password %t/bitwarden-mssql/sa_password
+      Restart=always
+      RestartSec=10
+      # the first start pulls the image
+      TimeoutStartSec=900
+      RuntimeDirectory=bitwarden-mssql
+      RuntimeDirectoryMode=0700
+      TimeoutStopSec=90
+      UMask=0077
+    user: 'bitwarden-server'
+    state: '{{ bitwarden_server__container_state }}'
+    enabled: '{{ bitwarden_server__container_enabled | bool }}'
+
+  - name: 'bitwarden-web'
+    raw_container: |-
+      ContainerName=bitwarden-web
+      # restarts the container when its input changes, see tasks/main.yml
+      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints["web/app-id.json"] | d("") }}
+      {{ __bitwarden_server__environment_global }}
+      {{ __bitwarden_server__quadlet_common }}
+      Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}11
+      NetworkAlias=web
+      Volume=%h/web:/etc/bitwarden/web:Z
+    raw_service: |-
+      Restart=always
+      RestartSec=10
+      # the first start pulls the image
+      TimeoutStartSec=900
+    user: 'bitwarden-server'
+    state: '{{ bitwarden_server__container_state }}'
+    enabled: '{{ bitwarden_server__container_enabled | bool }}'
+
+  - name: 'bitwarden-attachments'
+    raw_container: |-
+      ContainerName=bitwarden-attachments
+      {{ __bitwarden_server__environment_global }}
+      {{ __bitwarden_server__quadlet_common }}
+      Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}12
+      NetworkAlias=attachments
+      Volume=%h/core/attachments:/etc/bitwarden/core/attachments:z
+    raw_service: |-
+      Restart=always
+      RestartSec=10
+      # the first start pulls the image
+      TimeoutStartSec=900
+    user: 'bitwarden-server'
+    state: '{{ bitwarden_server__container_state }}'
+    enabled: '{{ bitwarden_server__container_enabled | bool }}'
+
+  - name: 'bitwarden-api'
+    raw_container: |-
+      ContainerName=bitwarden-api
+      # restarts the container when its input changes, see tasks/main.yml
+      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}
+      {{ __bitwarden_server__environment_global }}
+      {{ __bitwarden_server__environment_override }}
+      {{ __bitwarden_server__quadlet_common }}
+      {{ __bitwarden_server__quadlet_secrets_wrapper }}
+      Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}13
+      Network=bitwarden-server-public.network:ip={{ __bitwarden_server__public_ip }}13
+      NetworkAlias=api
+      Volume=%h/ca-certificates:/etc/bitwarden/ca-certificates:z
+      Volume=%h/core:/etc/bitwarden/core:z
+      Volume=%h/logs/api:/etc/bitwarden/logs:Z
+      Volume=%t/bitwarden-api/bitwarden.env:/run/secrets/bitwarden.env:ro,Z
+    raw_service: |-
+      ExecStartPre=/usr/bin/systemd-creds decrypt --user --name=bitwarden-server.env %h/.config/credstore.encrypted/bitwarden-server.env %t/bitwarden-api/bitwarden.env
+      Restart=always
+      RestartSec=10
+      # the first start pulls the image
+      TimeoutStartSec=900
+      RuntimeDirectory=bitwarden-api
+      RuntimeDirectoryMode=0700
+      UMask=0077
+    raw_unit: |-
+      After=bitwarden-mssql-container.service
+      Wants=bitwarden-mssql-container.service
+    user: 'bitwarden-server'
+    state: '{{ bitwarden_server__container_state }}'
+    enabled: '{{ bitwarden_server__container_enabled | bool }}'
+
+  - name: 'bitwarden-identity'
+    raw_container: |-
+      ContainerName=bitwarden-identity
+      # restarts the container when its input changes, see tasks/main.yml
+      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}-{{ __bitwarden_server__fingerprints["identity/identity.pfx"] | d("") }}
+      {{ __bitwarden_server__environment_global }}
+      {{ __bitwarden_server__environment_override }}
+      {{ __bitwarden_server__quadlet_common }}
+      {{ __bitwarden_server__quadlet_secrets_wrapper }}
+      Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}14
+      Network=bitwarden-server-public.network:ip={{ __bitwarden_server__public_ip }}14
+      NetworkAlias=identity
+      Volume=%h/ca-certificates:/etc/bitwarden/ca-certificates:z
+      Volume=%h/core:/etc/bitwarden/core:z
+      Volume=%h/identity:/etc/bitwarden/identity:z
+      Volume=%h/logs/identity:/etc/bitwarden/logs:Z
+      Volume=%t/bitwarden-identity/bitwarden.env:/run/secrets/bitwarden.env:ro,Z
+    raw_service: |-
+      ExecStartPre=/usr/bin/systemd-creds decrypt --user --name=bitwarden-server.env %h/.config/credstore.encrypted/bitwarden-server.env %t/bitwarden-identity/bitwarden.env
+      Restart=always
+      RestartSec=10
+      # the first start pulls the image
+      TimeoutStartSec=900
+      RuntimeDirectory=bitwarden-identity
+      RuntimeDirectoryMode=0700
+      UMask=0077
+    raw_unit: |-
+      After=bitwarden-mssql-container.service
+      Wants=bitwarden-mssql-container.service
+    user: 'bitwarden-server'
+    state: '{{ bitwarden_server__container_state }}'
+    enabled: '{{ bitwarden_server__container_enabled | bool }}'
+
+  - name: 'bitwarden-sso'
+    raw_container: |-
+      ContainerName=bitwarden-sso
+      # restarts the container when its input changes, see tasks/main.yml
+      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}-{{ __bitwarden_server__fingerprints["identity/identity.pfx"] | d("") }}
+      {{ __bitwarden_server__environment_global }}
+      {{ __bitwarden_server__environment_override }}
+      {{ __bitwarden_server__quadlet_common }}
+      {{ __bitwarden_server__quadlet_secrets_wrapper }}
+      Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}15
+      Network=bitwarden-server-public.network:ip={{ __bitwarden_server__public_ip }}15
+      NetworkAlias=sso
+      Volume=%h/ca-certificates:/etc/bitwarden/ca-certificates:z
+      Volume=%h/core:/etc/bitwarden/core:z
+      Volume=%h/identity:/etc/bitwarden/identity:z
+      Volume=%h/logs/sso:/etc/bitwarden/logs:Z
+      Volume=%t/bitwarden-sso/bitwarden.env:/run/secrets/bitwarden.env:ro,Z
+    raw_service: |-
+      ExecStartPre=/usr/bin/systemd-creds decrypt --user --name=bitwarden-server.env %h/.config/credstore.encrypted/bitwarden-server.env %t/bitwarden-sso/bitwarden.env
+      Restart=always
+      RestartSec=10
+      # the first start pulls the image
+      TimeoutStartSec=900
+      RuntimeDirectory=bitwarden-sso
+      RuntimeDirectoryMode=0700
+      UMask=0077
+    raw_unit: |-
+      After=bitwarden-mssql-container.service
+      Wants=bitwarden-mssql-container.service
+    user: 'bitwarden-server'
+    state: '{{ bitwarden_server__container_state }}'
+    enabled: '{{ bitwarden_server__container_enabled | bool }}'
+
+  # runs the database migrations at start
+  - name: 'bitwarden-admin'
+    raw_container: |-
+      ContainerName=bitwarden-admin
+      # restarts the container when its input changes, see tasks/main.yml
+      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}
+      {{ __bitwarden_server__environment_global }}
+      {{ __bitwarden_server__environment_override }}
+      {{ __bitwarden_server__quadlet_common }}
+      {{ __bitwarden_server__quadlet_secrets_wrapper }}
+      Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}16
+      Network=bitwarden-server-public.network:ip={{ __bitwarden_server__public_ip }}16
+      NetworkAlias=admin
+      Volume=%h/ca-certificates:/etc/bitwarden/ca-certificates:z
+      Volume=%h/core:/etc/bitwarden/core:z
+      Volume=%h/logs/admin:/etc/bitwarden/logs:Z
+      Volume=%t/bitwarden-admin/bitwarden.env:/run/secrets/bitwarden.env:ro,Z
+    raw_service: |-
+      ExecStartPre=/usr/bin/systemd-creds decrypt --user --name=bitwarden-server.env %h/.config/credstore.encrypted/bitwarden-server.env %t/bitwarden-admin/bitwarden.env
+      Restart=always
+      RestartSec=10
+      # the first start pulls the image
+      TimeoutStartSec=900
+      RuntimeDirectory=bitwarden-admin
+      RuntimeDirectoryMode=0700
+      UMask=0077
+    raw_unit: |-
+      After=bitwarden-mssql-container.service
+      Wants=bitwarden-mssql-container.service
+    user: 'bitwarden-server'
+    state: '{{ bitwarden_server__container_state }}'
+    enabled: '{{ bitwarden_server__container_enabled | bool }}'
+
+  - name: 'bitwarden-icons'
+    raw_container: |-
+      ContainerName=bitwarden-icons
+      {{ __bitwarden_server__environment_global }}
+      {{ __bitwarden_server__quadlet_common }}
+      Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}17
+      Network=bitwarden-server-public.network:ip={{ __bitwarden_server__public_ip }}17
+      NetworkAlias=icons
+      Volume=%h/ca-certificates:/etc/bitwarden/ca-certificates:z
+      Volume=%h/logs/icons:/etc/bitwarden/logs:Z
+    raw_service: |-
+      Restart=always
+      RestartSec=10
+      # the first start pulls the image
+      TimeoutStartSec=900
+    user: 'bitwarden-server'
+    state: '{{ bitwarden_server__container_state }}'
+    enabled: '{{ bitwarden_server__container_enabled | bool }}'
+
+  - name: 'bitwarden-notifications'
+    raw_container: |-
+      ContainerName=bitwarden-notifications
+      # restarts the container when its input changes, see tasks/main.yml
+      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}
+      {{ __bitwarden_server__environment_global }}
+      {{ __bitwarden_server__environment_override }}
+      {{ __bitwarden_server__quadlet_common }}
+      {{ __bitwarden_server__quadlet_secrets_wrapper }}
+      Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}18
+      Network=bitwarden-server-public.network:ip={{ __bitwarden_server__public_ip }}18
+      NetworkAlias=notifications
+      Volume=%h/ca-certificates:/etc/bitwarden/ca-certificates:z
+      Volume=%h/logs/notifications:/etc/bitwarden/logs:Z
+      Volume=%t/bitwarden-notifications/bitwarden.env:/run/secrets/bitwarden.env:ro,Z
+    raw_service: |-
+      ExecStartPre=/usr/bin/systemd-creds decrypt --user --name=bitwarden-server.env %h/.config/credstore.encrypted/bitwarden-server.env %t/bitwarden-notifications/bitwarden.env
+      Restart=always
+      RestartSec=10
+      # the first start pulls the image
+      TimeoutStartSec=900
+      RuntimeDirectory=bitwarden-notifications
+      RuntimeDirectoryMode=0700
+      UMask=0077
+    raw_unit: |-
+      After=bitwarden-mssql-container.service
+      Wants=bitwarden-mssql-container.service
+    user: 'bitwarden-server'
+    state: '{{ bitwarden_server__container_state }}'
+    enabled: '{{ bitwarden_server__container_enabled | bool }}'
+
+  - name: 'bitwarden-events'
+    raw_container: |-
+      ContainerName=bitwarden-events
+      # restarts the container when its input changes, see tasks/main.yml
+      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}
+      {{ __bitwarden_server__environment_global }}
+      {{ __bitwarden_server__environment_override }}
+      {{ __bitwarden_server__quadlet_common }}
+      {{ __bitwarden_server__quadlet_secrets_wrapper }}
+      Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}19
+      Network=bitwarden-server-public.network:ip={{ __bitwarden_server__public_ip }}19
+      NetworkAlias=events
+      Volume=%h/ca-certificates:/etc/bitwarden/ca-certificates:z
+      Volume=%h/logs/events:/etc/bitwarden/logs:Z
+      Volume=%t/bitwarden-events/bitwarden.env:/run/secrets/bitwarden.env:ro,Z
+    raw_service: |-
+      ExecStartPre=/usr/bin/systemd-creds decrypt --user --name=bitwarden-server.env %h/.config/credstore.encrypted/bitwarden-server.env %t/bitwarden-events/bitwarden.env
+      Restart=always
+      RestartSec=10
+      # the first start pulls the image
+      TimeoutStartSec=900
+      RuntimeDirectory=bitwarden-events
+      RuntimeDirectoryMode=0700
+      UMask=0077
+    raw_unit: |-
+      After=bitwarden-mssql-container.service
+      Wants=bitwarden-mssql-container.service
+    user: 'bitwarden-server'
+    state: '{{ bitwarden_server__container_state }}'
+    enabled: '{{ bitwarden_server__container_enabled | bool }}'
+
+  # nginx resolves its upstreams once at start, from /etc/hosts (AddHost=), so it starts after
+  # them. Wants= instead of Requires=: one failing service must not take the whole web vault down.
+  - name: 'bitwarden-nginx'
+    raw_container: |-
+      AddHost=admin:{{ __bitwarden_server__internal_ip }}16
+      AddHost=api:{{ __bitwarden_server__internal_ip }}13
+      AddHost=attachments:{{ __bitwarden_server__internal_ip }}12
+      AddHost=events:{{ __bitwarden_server__internal_ip }}19
+      AddHost=icons:{{ __bitwarden_server__internal_ip }}17
+      AddHost=identity:{{ __bitwarden_server__internal_ip }}14
+      AddHost=notifications:{{ __bitwarden_server__internal_ip }}18
+      AddHost=sso:{{ __bitwarden_server__internal_ip }}15
+      AddHost=web:{{ __bitwarden_server__internal_ip }}11
+      ContainerName=bitwarden-nginx
+      # restarts the container when its input changes, see tasks/main.yml
+      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints["nginx/default.conf"] | d("") }}
+      {{ __bitwarden_server__quadlet_common }}
+      Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}20
+      Network=bitwarden-server-public.network:ip={{ __bitwarden_server__public_ip }}20
+      NetworkAlias=nginx
+      PublishPort=127.0.0.1:{{ bitwarden_server__port }}:8080/tcp
+      Volume=%h/logs/nginx:/var/log/nginx:Z
+      Volume=%h/nginx:/etc/bitwarden/nginx:Z
+    raw_service: |-
+      Restart=always
+      RestartSec=10
+      # the first start pulls the image
+      TimeoutStartSec=900
+    raw_unit: |-
+      After=bitwarden-admin-container.service bitwarden-api-container.service bitwarden-attachments-container.service bitwarden-events-container.service bitwarden-icons-container.service bitwarden-identity-container.service bitwarden-notifications-container.service bitwarden-sso-container.service bitwarden-web-container.service
+      Wants=bitwarden-admin-container.service bitwarden-api-container.service bitwarden-attachments-container.service bitwarden-events-container.service bitwarden-icons-container.service bitwarden-identity-container.service bitwarden-notifications-container.service bitwarden-sso-container.service bitwarden-web-container.service
+    user: 'bitwarden-server'
+    state: '{{ bitwarden_server__container_state }}'
+    enabled: '{{ bitwarden_server__container_enabled | bool }}'
+
+bitwarden_server__podman_containers__networks__dependent_var:
+  # upstream `default` network, without outbound access
+  - name: 'bitwarden-server-internal'
+    raw_network: |-
+      Internal=true
+      Subnet={{ bitwarden_server__internal_network_subnet }}
+    user: 'bitwarden-server'
+  - name: 'bitwarden-server-public'
+    raw_network: |-
+      Subnet={{ bitwarden_server__public_network_subnet }}
+    user: 'bitwarden-server'

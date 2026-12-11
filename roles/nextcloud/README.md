@@ -75,7 +75,35 @@ ProxyPassReverse    / http://nextcloud-host.example.com/
 ProxyPassReverse    / http://nextcloud.example.com/
 ```
 
-`ProxyPreserveHost On` (`conf_proxy_preserve_host: 'On'` with the `proxy` template of the `apache_httpd` role) passes the public name on, so that the Nextcloud host selects the Nextcloud vHost by its `ServerName`. The vHost then builds its redirects, such as the 301 for `/.well-known/caldav`, from the public name with scheme `http`, which only the last `ProxyPassReverse` turns into `https`; without it, clients take a detour over plain HTTP.
+The same with the `proxy` template of the [apache_httpd](https://github.com/Linuxfabrik/lfops/tree/main/roles/apache_httpd) role, including TLS and the timeouts described under "How the Role Behaves". The template turns `ProxyErrorOverride` on unless told otherwise, which replaces the error responses of Nextcloud with the error pages of the proxy, and only allows `GET` and `OPTIONS` unless told otherwise, which locks out WebDAV:
+
+```yaml
+apache_httpd__vhosts__host_var:
+  - template: 'proxy'
+    comment: 'Nextcloud'
+    conf_server_name: 'nextcloud.example.com'
+    virtualhost_port: 443
+    conf_proxy_error_override: 'Off'
+    conf_proxy_preserve_host: 'On'
+    conf_proxy_timeout: 3600
+    conf_request_read_timeout: 'header=20-40,MinRate=500 body=0'
+    conf_timeout: 3600
+    skip_allowed_http_methods: true
+    raw: |-
+      SSLEngine on
+      SSLCertificateFile      /etc/pki/tls/certs/nextcloud.example.com.crt
+      SSLCertificateKeyFile   /etc/pki/tls/private/nextcloud.example.com.key
+      SSLCertificateChainFile /etc/pki/tls/certs/nextcloud.example.com-chain.crt
+
+      ProxyPass           /push/ws ws://nextcloud-host.example.com:7867/ws
+      ProxyPass           /push/ http://nextcloud-host.example.com:7867/
+      ProxyPassReverse    /push/ http://nextcloud-host.example.com:7867/
+      ProxyPass           / http://nextcloud-host.example.com/ nocanon
+      ProxyPassReverse    / http://nextcloud-host.example.com/
+      ProxyPassReverse    / http://nextcloud.example.com/
+```
+
+`ProxyPreserveHost On` (`conf_proxy_preserve_host: 'On'`) passes the public name on, so that the Nextcloud host selects the Nextcloud vHost by its `ServerName`. The vHost then builds its redirects, such as the 301 for `/.well-known/caldav`, from the public name with scheme `http`, which only the last `ProxyPassReverse` turns into `https`; without it, clients take a detour over plain HTTP.
 
 Do not copy the rules of Nextcloud's `.htaccess` into the proxy vHost, such as the `.well-known` redirects, the denied paths or the `Cache-Control` headers. The Nextcloud vHost applies them itself, also behind the proxy. A rewrite of `/ocm-provider` to an absolute URL even breaks federation discovery: Apache answers it with a 302 that ends on the login page instead of the OCM provider data.
 

@@ -1,0 +1,88 @@
+# Checks that need nothing changed on the host. Imported at the top of tasks/main.yml, and
+# included by playbooks/setup_bitwarden_server.yml in its pre_tasks, so that an unsupported host
+# aborts before the login role creates the user.
+- block:
+
+  - name: 'systemctl show --property=Version --value'
+    ansible.builtin.command: 'systemctl show --property=Version --value' # noqa command-instead-of-module (the systemd module does not report the manager version)
+    register: '__bitwarden_server__systemd_version_result'
+    changed_when: false
+    check_mode: false
+
+  # systemd-creds encrypts user-scoped credentials since systemd 256 (NEWS, "CHANGES WITH 256").
+  - name: 'Assert that systemd is 256 or newer'
+    ansible.builtin.assert:
+      that:
+        - '__bitwarden_server__systemd_version_result["stdout"] | regex_search("^\d+") | int >= 256'
+      quiet: true
+      fail_msg: >-
+        The role needs systemd 256 or newer to store the secrets as user-scoped systemd
+        credentials, found {{ __bitwarden_server__systemd_version_result["stdout"] }}.
+
+  # sqlservr refuses to start with less than 2000 MB of memory ("This program requires a machine
+  # with at least 2000 megabytes of memory")
+  - name: 'Assert that the host has at least 2000 MB of memory'
+    ansible.builtin.assert:
+      that:
+        - 'ansible_facts["memtotal_mb"] | int >= 2000'
+      quiet: true
+      fail_msg: >-
+        Microsoft SQL Server needs at least 2000 MB of memory, the host has
+        {{ ansible_facts["memtotal_mb"] }} MB.
+
+  # The same check as the upstream installer (util/Setup/Program.cs, ValidateInstallation): an
+  # unknown ID answers 404 in the region, a known one {"enabled": true}. A wrong ID or region
+  # otherwise only shows later, as a push relay and license checks that fail.
+  - name: 'curl https://api.bitwarden.{{ (bitwarden_server__cloud_region == "EU") | ternary("eu", "com") }}/installations/<id>'
+    ansible.builtin.uri:
+      url: '{{ __bitwarden_server__region_uris[bitwarden_server__cloud_region]["api"] }}/installations/{{ bitwarden_server__installation["id"] | d("") }}'
+      status_code:
+        - 200
+        - 404
+    register: '__bitwarden_server__installation_check_result'
+    retries: 3 # ride out a brief outage of the Bitwarden cloud
+    delay: 10
+    until: '__bitwarden_server__installation_check_result["status"] | d(0) in [200, 404]'
+    check_mode: false # read-only
+    when:
+      - 'bitwarden_server__installation_check | bool'
+
+  - name: 'Assert that the installation ID is known and enabled in the Bitwarden {{ bitwarden_server__cloud_region }} region'
+    ansible.builtin.assert:
+      that:
+        - '__bitwarden_server__installation_check_result["status"] == 200'
+        - '__bitwarden_server__installation_check_result["json"]["enabled"] | d(false) | bool'
+      quiet: true
+      fail_msg: >-
+        The installation ID {{ bitwarden_server__installation["id"] | d("") }} is
+        {{ (__bitwarden_server__installation_check_result["status"] == 404) | ternary("unknown", "disabled") }}
+        in the Bitwarden {{ bitwarden_server__cloud_region }} region. Request one for this region at
+        https://bitwarden.com/host, or set bitwarden_server__cloud_region to the region it was
+        requested in.
+    when:
+      - 'bitwarden_server__installation_check | bool'
+
+  # df needs a path that exists; the home may be a filesystem of its own
+  - name: 'stat {{ bitwarden_server__user_home_directory }}'
+    ansible.builtin.stat:
+      path: '{{ bitwarden_server__user_home_directory }}'
+    register: '__bitwarden_server__home_stat_result'
+
+  - name: 'Assert that the host has enough disk space'
+    ansible.builtin.import_role:
+      name: 'shared'
+      tasks_from: 'assert-disk-space.yml'
+    vars:
+      shared__disk_space_requirements:
+        # about 4 GB of images per release (2026.11.0, measured on Rocky 10), plus the 5 GB that
+        # bitwarden-server-update needs free for the next release, plus room for the database,
+        # its dumps and the logs. SQL Server creates vault.mdf once the images are pulled and the
+        # containers run, so a first run that aborted earlier is checked again.
+        - name: 'bitwarden_server'
+          creates: '{{ bitwarden_server__user_home_directory }}/mssql/data/vault.mdf'
+          path: '{{ __bitwarden_server__home_stat_result["stat"]["exists"]
+            | ternary(bitwarden_server__user_home_directory, bitwarden_server__user_home_directory | dirname) }}'
+          required_mib: 10240
+
+  tags:
+    - 'bitwarden_server'

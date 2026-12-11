@@ -50,6 +50,30 @@
     Unchanged: README recommends 2.16 for RHEL 8 and the latest release otherwise (#662).
     Last 2.16 release: 2.16.20 on 2026-11-02. AAP 2.5 to 2.7 default to 2.16.
 
+- id: 'bitwarden-server-upstream-sync'
+  what: >
+    The bitwarden_server role rebuilds what the upstream installer generates (containers,
+    environment, nginx config, app-id.json, identity certificate) instead of running
+    bitwarden.sh, so upstream changes to the installer are not picked up by the automatic
+    image updates.
+  where:
+    - 'roles/bitwarden_server/defaults/main.yml'
+    - 'roles/bitwarden_server/templates/'
+    - 'roles/bitwarden_server/vars/main.yml'
+  done_when: >
+    The diff below is empty, or its changes are carried over into the role (and the
+    commits in this entry moved to the new upstream heads).
+  check: >
+    In a clone of https://github.com/bitwarden/server run
+    `git diff cc3ec2b76..origin/main -- util/Setup/ util/MsSql/ util/Nginx/ src/*/entrypoint.sh`,
+    in a clone of https://github.com/bitwarden/self-host run
+    `git diff 1a8eeb8..origin/main -- bitwarden.sh run.sh`. Look for new or renamed
+    containers, environment variables, volumes, template changes and changed entrypoints.
+  action: >
+    Carry the changes over into the role, update the `Based on` lines of the templates and
+    the commits above.
+  interval: 'quarterly'
+
 - id: 'distro-eol-debian-12'
   what: >
     Debian 12 has no Valkey, so the setup playbooks pick Redis there, and per-OS vars

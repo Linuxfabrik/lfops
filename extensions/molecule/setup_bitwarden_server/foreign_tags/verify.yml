@@ -1,0 +1,34 @@
+# The converge alone only proves that the run limited to a foreign tag did not abort. The
+# assertions below make sure that means something: the run has to have reached the hosts with that
+# tag, and the hosts have to be without the user bitwarden-server, since with the user the role's
+# 'always' tasks find what they look for whatever the role does.
+- name: 'Verify the foreign-tag run reached hosts without Bitwarden'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+  tasks:
+
+    - name: 'getent passwd bitwarden-server'
+      ansible.builtin.getent:
+        database: 'passwd'
+        key: 'bitwarden-server'
+        fail_key: false
+
+    - name: 'Assert the user bitwarden-server does not exist'
+      ansible.builtin.assert:
+        that: 'ansible_facts["getent_passwd"]["bitwarden-server"] | d(none) is none'
+        fail_msg: 'the host has the user bitwarden-server, so the run did not test a host without it'
+
+    - name: 'slurp /var/log/linuxfabrik-lfops.log'
+      ansible.builtin.slurp:
+        src: '/var/log/linuxfabrik-lfops.log'
+      register: '__molecule__lfops_log_result'
+
+    # log-start.yml records every play together with its tag selection, so this proves the run
+    # reached the host with the foreign tag instead of matching no host at all.
+    - name: 'Assert the playbook ran with --tags apache_httpd'
+      ansible.builtin.assert:
+        that: '__molecule__lfops_log is search("Playbook linuxfabrik\.lfops\.setup_bitwarden_server: START \(Tags: \[.apache_httpd.\]")'
+        fail_msg: 'no run of setup_bitwarden_server with --tags apache_httpd in /var/log/linuxfabrik-lfops.log: {{ __molecule__lfops_log }}'
+      vars:
+        __molecule__lfops_log: '{{ __molecule__lfops_log_result["content"] | ansible.builtin.b64decode }}'

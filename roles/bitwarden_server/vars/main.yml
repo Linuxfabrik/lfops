@@ -1,0 +1,173 @@
+# The services of the upstream docker-compose.yml (bitwarden/server cc3ec2b76
+# util/Setup/Templates/DockerCompose.hbs, see bitwarden-server-upstream-sync in
+# tools/maintenance.yml), each as one rootless Podman container
+# `bitwarden-<name>`, sorted by start order. Left out: `key-connector` and `scim`, which only
+# Enterprise organizations use (EnableKeyConnector, EnableScim).
+#
+# * `ip`: last octet of the fixed address on both networks. nginx resolves its upstreams
+#   once at start; a container restarted with a new address would answer 502 until nginx
+#   restarts too. The addresses also go into /etc/hosts of nginx (AddHost=), so nginx needs no
+#   DNS at start.
+# * `public`: also on the network with outbound access. mssql, web and attachments are only on
+#   the internal network, as upstream.
+# * `secrets`: gets the bitwarden-server.env credential (upstream: env/global.override.env).
+# * `version`: `core` or `web`, the field of version.json in bitwarden/self-host that tags the
+#   image.
+__bitwarden_server__containers:
+  - name: 'mssql'
+    ip: 10
+    public: false
+    secrets: false
+    version: 'core'
+  - name: 'web'
+    ip: 11
+    public: false
+    secrets: false
+    version: 'web'
+  - name: 'attachments'
+    ip: 12
+    public: false
+    secrets: false
+    version: 'core'
+  - name: 'api'
+    ip: 13
+    public: true
+    secrets: true
+    version: 'core'
+  - name: 'identity'
+    ip: 14
+    public: true
+    secrets: true
+    version: 'core'
+  - name: 'sso'
+    ip: 15
+    public: true
+    secrets: true
+    version: 'core'
+  - name: 'admin'
+    ip: 16
+    public: true
+    secrets: true
+    version: 'core'
+  - name: 'icons'
+    ip: 17
+    public: true
+    secrets: false
+    version: 'core'
+  - name: 'notifications'
+    ip: 18
+    public: true
+    secrets: true
+    version: 'core'
+  - name: 'events'
+    ip: 19
+    public: true
+    secrets: true
+    version: 'core'
+  - name: 'nginx'
+    ip: 20
+    public: true
+    secrets: false
+    version: 'core'
+
+# Below the home of the service user, mirroring the upstream `bwdata` directory.
+__bitwarden_server__directories:
+  - 'ca-certificates'
+  - 'core'
+  - 'core/attachments'
+  - 'identity'
+  - 'logs'
+  - 'logs/admin'
+  - 'logs/api'
+  - 'logs/events'
+  - 'logs/icons'
+  - 'logs/identity'
+  - 'logs/mssql'
+  - 'logs/nginx'
+  - 'logs/notifications'
+  - 'logs/sso'
+  - 'mssql'
+  - 'mssql/backups'
+  - 'mssql/data'
+  - 'nginx'
+  - 'web'
+
+# Upstream EnvironmentFileBuilder.cs and Bitwarden's documentation for the EU cloud region.
+__bitwarden_server__region_uris:
+  EU:
+    api: 'https://api.bitwarden.eu'
+    identity: 'https://identity.bitwarden.eu'
+    push_relay: 'https://push.bitwarden.eu'
+  US:
+    api: 'https://api.bitwarden.com'
+    identity: 'https://identity.bitwarden.com'
+    push_relay: 'https://push.bitwarden.com'
+
+__bitwarden_server__internal_ip: '{{ bitwarden_server__internal_network_subnet | regex_replace("\.0/24$", ".") }}'
+__bitwarden_server__public_ip: '{{ bitwarden_server__public_network_subnet | regex_replace("\.0/24$", ".") }}'
+__bitwarden_server__region: '{{ __bitwarden_server__region_uris[bitwarden_server__cloud_region] }}'
+__bitwarden_server__url: 'https://{{ bitwarden_server__domain }}'
+
+# Upstream docker/global.env, which every service but mssql and nginx gets.
+__bitwarden_server__environment_global: |-
+  Environment=ASPNETCORE_ENVIRONMENT=Production
+  Environment=globalSettings__baseServiceUri__vault={{ __bitwarden_server__url }}
+  Environment=globalSettings__pushRelayBaseUri={{ (bitwarden_server__push_relay_enabled | bool) | ternary(__bitwarden_server__region["push_relay"], "") }}
+  Environment=globalSettings__selfHosted=true
+
+# The settings of upstream env/global.override.env that are no secret, for the services that get
+# that file. The secret ones are in templates/etc/credstore/bitwarden-server.env.j2. Left out:
+# `globalSettings__duo__aKey` (not read by the server since Duo's Universal Prompt), and the
+# empty or "REPLACE" placeholders upstream writes for the optional `hibpApiKey`,
+# `yubico__clientId`, `yubico__key` and `sqlServer__migrationExecutionTimeoutSeconds`.
+__bitwarden_server__environment_override: |-
+  Environment=adminSettings__admins={{
+      (bitwarden_server__admins__combined_var | selectattr("state", "undefined") | map(attribute="name") | list)
+      | union(bitwarden_server__admins__combined_var | selectattr("state", "defined") | selectattr("state", "ne", "absent") | map(attribute="name") | list)
+      | join(",")
+    }}
+  Environment=globalSettings__baseServiceUri__cloudRegion={{ bitwarden_server__cloud_region }}
+  Environment=globalSettings__disableUserRegistration={{ bitwarden_server__disable_user_registration | bool | string | lower }}
+  Environment=globalSettings__enableCloudCommunication={{ bitwarden_server__enable_cloud_communication | bool | string | lower }}
+  Environment=globalSettings__installation__apiUri={{ __bitwarden_server__region["api"] }}
+  Environment=globalSettings__installation__identityUri={{ __bitwarden_server__region["identity"] }}
+  Environment=globalSettings__mail__replyToEmail={{ bitwarden_server__mail_from }}
+  Environment=globalSettings__mail__smtp__host={{ bitwarden_server__smtp_host }}
+  Environment=globalSettings__mail__smtp__port={{ bitwarden_server__smtp_port }}
+  Environment=globalSettings__mail__smtp__ssl={{ bitwarden_server__smtp_ssl | bool | string | lower }}
+  Environment=globalSettings__mail__smtp__startTls={{ bitwarden_server__smtp_start_tls | bool | string | lower }}
+  Environment=globalSettings__mail__smtp__username={{ bitwarden_server__smtp_login["username"] | d("") }}
+
+# The entrypoints of the images start as container root, create a user with LOCAL_UID / LOCAL_GID
+# and drop to it with gosu. The UID and GID of the service user map to themselves in the
+# container, so everything the services write to the bind mounts belongs to the service user on
+# the host. `%U` and `%G` are expanded by the user's service manager, since Quadlet passes them
+# into ExecStart= unchanged.
+__bitwarden_server__quadlet_common: |-
+  Environment=LOCAL_GID=%G
+  Environment=LOCAL_UID=%U
+  GIDMap=+%G:0:1
+  LogDriver=journald
+  UIDMap=+%U:0:1
+
+# Sources the secrets into the environment of the process, which keeps them out of the
+# container configuration in Podman's storage (`podman inspect` shows only Environment=), and
+# refuses to start without them. The file is shell-quoted by the template.
+__bitwarden_server__quadlet_secrets_wrapper: |-
+  Entrypoint=/bin/sh
+  Exec=-c "set -e; test -s /run/secrets/bitwarden.env; set -a; . /run/secrets/bitwarden.env; set +a; exec /entrypoint.sh"
+
+# The addresses nginx sees for the requests of Apache, which come in through the published port:
+# Podman's port forwarder connects from an address of the nginx container itself, on either of
+# its networks (it changed between two starts), so both are fixed. nginx takes the client address
+# from X-Forwarded-For for these only. Verified with Podman 5.4.2 on Debian 13, 5.7.0 on Ubuntu
+# 26.04 and 6.1.4 on Rocky 10.
+__bitwarden_server__nginx_real_ips:
+  - '{{ __bitwarden_server__internal_ip }}20'
+  - '{{ __bitwarden_server__public_ip }}20'
+
+__bitwarden_server__end_of_play_message: >-
+  bitwarden_server: Bitwarden is installed. Create the first account: open
+  https://{{ bitwarden_server__domain }}/admin, log in with an address from
+  bitwarden_server__admins__*_var, and invite yourself; registration is disabled unless
+  bitwarden_server__disable_user_registration is false.

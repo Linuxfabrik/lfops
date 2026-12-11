@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+#
+# Author:  Linuxfabrik GmbH, Zurich, Switzerland
+# Contact: info (at) linuxfabrik (dot) ch
+#          https://www.linuxfabrik.ch/
+# License: The Unlicense, see LICENSE file.
+
+# {{ ansible_managed }}
+# 2026121101
+
+# Dumps the Bitwarden database `vault` to /backup/bitwarden-server/vault.bak, replacing the
+# previous dump only once the new one is verified. Runs as bitwarden-server, by
+# bitwarden-server-dump.service. bitwarden-server-update calls it with --pre-update before every
+# update, which writes vault-pre-update.bak instead, so that the next nightly dump does not
+# replace the state before the update before the backup has picked it up.
+
+set -o errexit -o nounset -o pipefail
+
+if [ "${1:-}" = '--pre-update' ]; then
+    readonly BACKUP_FILE='/backup/bitwarden-server/vault-pre-update.bak'
+else
+    readonly BACKUP_FILE='/backup/bitwarden-server/vault.bak'
+fi
+readonly HOME_DIR='{{ bitwarden_server__user_home_directory }}'
+
+if [ "$(id --user --name)" != 'bitwarden-server' ]; then
+    echo "Run the dump with 'systemctl start bitwarden-server-dump.service'." >&2
+    exit 1
+fi
+
+# one dump at a time, the timer may meet an update
+exec 9>"$XDG_RUNTIME_DIR/bitwarden-server-dump.lock"
+flock 9
+
+umask 077
+
+# A database in the FULL recovery model without log backups keeps its whole transaction log, so
+# it is switched to SIMPLE, unless someone takes log backups on purpose. The upstream image
+# creates `vault` in FULL. CHECKSUM and VERIFYONLY make a damaged dump fail here, not at restore.
+# The SA password never leaves the container: sqlcmd reads it from the file the unit mounted.
+# Verified with the image ghcr.io/bitwarden/mssql 2026.11.0.
+export DUMP_SQL="
+IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'vault' AND recovery_model = 1)
+  AND NOT EXISTS (SELECT 1 FROM msdb.dbo.backupset WHERE database_name = N'vault' AND type = 'L')
+  ALTER DATABASE [vault] SET RECOVERY SIMPLE;
+BACKUP DATABASE [vault] TO DISK = N'/etc/bitwarden/mssql/backups/vault.bak.tmp' WITH INIT, CHECKSUM;
+RESTORE VERIFYONLY FROM DISK = N'/etc/bitwarden/mssql/backups/vault.bak.tmp' WITH CHECKSUM;
+"
+podman exec --env DUMP_SQL --user "$(id --user)" bitwarden-mssql /bin/sh -c '
+    SQLCMDPASSWORD="$(cat /run/secrets/sa_password)" \
+    exec /opt/mssql-tools18/bin/sqlcmd -b -C -S localhost -U sa -Q "$DUMP_SQL"
+'
+
+# sqlservr creates the file with 0660
+chmod 600 "$HOME_DIR/mssql/backups/vault.bak.tmp"
+# rename within /backup, so that a copy across filesystems never leaves a half-written dump
+mv "$HOME_DIR/mssql/backups/vault.bak.tmp" "$BACKUP_FILE.tmp"
+mv "$BACKUP_FILE.tmp" "$BACKUP_FILE"
+echo "Dumped the database vault to $BACKUP_FILE."

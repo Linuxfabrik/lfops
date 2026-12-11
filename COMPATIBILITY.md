@@ -19,6 +19,7 @@ Which Ansible role is proven to run on which OS?
 | at                                    |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora 35                                    |
 | audit                                 |        |        |   x    |   x    |   (x)   |           |           |           |                                              |
 | bind                                  |        |        |   x    |   x    |    x    |           |           |           |                                              |
+| bitwarden_server                      |   -    |   x    |   -    |   -    |    x    |     -     |     -     |     x     | systemd 256+                                 |
 | blocky                                |        |        |   x    |   x    |   (x)   |           |           |           |                                              |
 | bootloader                            |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora 44                                    |
 | borg_local                            |        |        |   x    |  (x)   |   (x)   |           |           |           |                                              |

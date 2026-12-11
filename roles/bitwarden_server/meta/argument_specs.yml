@@ -1,0 +1,200 @@
+argument_specs:
+  main:
+    options:
+
+      bitwarden_server__admins__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Email addresses that may log into the System Administrator Portal. Dependent-role injection.'
+
+      bitwarden_server__admins__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Email addresses that may log into the System Administrator Portal. Group-level override.'
+
+      bitwarden_server__admins__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Email addresses that may log into the System Administrator Portal. Host-level override.'
+
+      bitwarden_server__cloud_region:
+        type: 'str'
+        required: false
+        default: 'EU'
+        choices:
+          - 'EU'
+          - 'US'
+        description: 'The Bitwarden cloud region the installation ID was requested in.'
+
+      bitwarden_server__container_enabled:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Whether the containers start at boot.'
+
+      bitwarden_server__container_state:
+        type: 'str'
+        required: false
+        default: 'started'
+        choices:
+          - 'absent'
+          - 'present'
+          - 'started'
+          - 'stopped'
+        description: 'The state of the containers.'
+
+      bitwarden_server__disable_user_registration:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Whether only invited users can create an account.'
+
+      bitwarden_server__domain:
+        type: 'str'
+        required: true
+        description: 'The domain under which the users reach Bitwarden.'
+
+      bitwarden_server__dump_on_calendar:
+        type: 'str'
+        required: false
+        description: 'When the database dump runs, in systemd OnCalendar format.'
+
+      bitwarden_server__enable_cloud_communication:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Whether the server syncs the billing of organizations with the Bitwarden cloud.'
+
+      bitwarden_server__identity_certificate_password:
+        type: 'str'
+        required: true
+        no_log: true
+        description: 'The password of the signing certificate of the identity server.'
+
+      bitwarden_server__installation:
+        type: 'dict'
+        required: true
+        no_log: true
+        description: 'The installation ID and key from https://bitwarden.com/host, as `id` and `key`.'
+
+      bitwarden_server__installation_check:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Whether the preflight checks the installation ID against the Bitwarden cloud.'
+
+      bitwarden_server__internal_identity_key:
+        type: 'str'
+        required: true
+        no_log: true
+        description: 'The key the services authenticate to the identity server with.'
+
+      bitwarden_server__internal_network_subnet:
+        type: 'str'
+        required: false
+        default: '10.89.250.0/24'
+        description: 'The /24 subnet of the container network without outbound access.'
+
+      bitwarden_server__mail_from:
+        type: 'str'
+        required: false
+        description: 'The sender (From) address of the mails.'
+
+      bitwarden_server__mssql_sa_password:
+        type: 'str'
+        required: true
+        no_log: true
+        description: 'The password of the SQL Server login `sa`.'
+
+      bitwarden_server__oidc_identity_client_key:
+        type: 'str'
+        required: true
+        no_log: true
+        description: 'The client secret of the OIDC client of the identity server.'
+
+      bitwarden_server__port:
+        type: 'int'
+        required: false
+        default: 8080
+        description: 'The port on 127.0.0.1 nginx listens on.'
+
+      bitwarden_server__public_network_subnet:
+        type: 'str'
+        required: false
+        default: '10.89.251.0/24'
+        description: 'The /24 subnet of the container network with outbound access.'
+
+      bitwarden_server__push_relay_enabled:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Whether the server sends push notifications to the mobile apps through the Bitwarden push relay.'
+
+      bitwarden_server__smtp_host:
+        type: 'str'
+        required: true
+        description: 'The SMTP relay the server sends its mails through.'
+
+      bitwarden_server__smtp_login:
+        type: 'dict'
+        required: false
+        default: {}
+        no_log: true
+        description: 'The login at the SMTP relay, as `username` and `password`.'
+
+      bitwarden_server__smtp_port:
+        type: 'int'
+        required: false
+        default: 587
+        description: 'The port of the SMTP relay.'
+
+      bitwarden_server__smtp_ssl:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Whether the connection to the SMTP relay uses implicit TLS.'
+
+      bitwarden_server__smtp_start_tls:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Whether the connection to the SMTP relay uses STARTTLS.'
+
+      bitwarden_server__update_on_calendar:
+        type: 'str'
+        required: false
+        description: 'When the update runs, in systemd OnCalendar format.'
+
+      bitwarden_server__update_timer_enabled:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Whether the Bitwarden containers are updated automatically.'
+
+      bitwarden_server__user_home_directory:
+        type: 'str'
+        required: false
+        default: '/opt/bitwarden-server'
+        description: 'Home directory of the user that runs the containers.'
+
+      bitwarden_server__version:
+        type: 'str'
+        required: true
+        description: 'The release of bitwarden/self-host to install.'
+
+      bitwarden_server__vhost_virtualhost_port:
+        type: 'int'
+        required: false
+        default: 80
+        description: 'The port of the Apache vHost the reverse proxy forwards to.'
+
+      bitwarden_server__web_version:
+        type: 'str'
+        required: false
+        description: 'The tag of the web vault image.'

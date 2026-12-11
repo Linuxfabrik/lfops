@@ -1,0 +1,6 @@
+# Molecule scenario marker for the 'foreign_tags' sub-scenario, run with
+# `molecule test --scenario-name setup_bitwarden_server/foreign_tags`.
+#
+# Covers a run of setup_bitwarden_server limited to another role's tags against hosts without
+# Bitwarden, as `--tags apache_httpd` to bring up the vHost on a fresh host. The 'install'
+# sub-scenario covers the ordinary run.

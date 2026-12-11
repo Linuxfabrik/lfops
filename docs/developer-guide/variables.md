@@ -10,7 +10,7 @@
 * Put large static lists and "magic values" into `vars/main.yml`, not into the playbook.
 * Seed random but idempotent values with `inventory_hostname`: `{{ 59 | random(seed=inventory_hostname) }}`.
 * Guard optional strings or lists with `is defined and my_var | length > 0`. Bare `is defined` is fine for dict subkeys where presence is the signal and for result attributes.
-* Group credentials as subkeys of one dict (e.g. `<role>__login` with `username`, `password`), matching the `linuxfabrik.lfops.bitwarden_item` lookup.
+* Group credentials as subkeys of one dict (e.g. `<role>__login` with `username`, `password`), matching the `linuxfabrik.lfops.bitwarden_item` lookup. A secret without a username of its own, such as a key, a token or the password of a fixed login (`bitwarden_server__mssql_sa_password` for `sa`), is a plain string.
 * Use `ansible_facts["os_family"]`, not `ansible_os_family`.
 
 
