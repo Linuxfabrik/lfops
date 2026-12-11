@@ -161,8 +161,19 @@
 
 - block:
 
+  # Ansible creates this directory on the first task that runs as postgres and then warns about
+  # the mode it chose ("Module remote_tmp ... did not exist and was created with a mode of 0700").
+  - name: 'mkdir -p /var/lib/pgsql/.ansible/tmp'
+    ansible.builtin.file:
+      path: '/var/lib/pgsql/.ansible/tmp'
+      owner: 'postgres'
+      group: 'postgres'
+      mode: 0o700
+      state: 'directory'
+
   - name: 'Create, update or delete PostgreSQL users'
     community.postgresql.postgresql_user:
+      login_db: 'postgres'
       login_port: '{{ postgresql_server__conf_port }}'
       name: '{{ item["username"] }}'
       password: '{{ item["password"] | d(omit) }}'
@@ -184,6 +195,7 @@
 
   - name: 'SELECT datname FROM pg_database'
     community.postgresql.postgresql_query:
+      login_db: 'postgres'
       login_port: '{{ postgresql_server__conf_port }}'
       login_password: '{{ postgresql_server__login_password | d(omit) }}'
       query: 'SELECT datname FROM pg_database'
