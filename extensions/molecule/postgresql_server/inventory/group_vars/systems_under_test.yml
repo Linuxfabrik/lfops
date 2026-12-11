@@ -9,12 +9,32 @@ postgresql_server__conf_listen_addresses:
   - '*'
 postgresql_server__conf_max_connections: 150
 
+# The certificate comes from prepare.yml. The CA file is not needed for the connections in
+# verify.yml, it is set to prove that the server starts with it.
+postgresql_server__conf_ssl_ca_file: '/etc/pki/tls/certs/molecule.crt'
+postgresql_server__conf_ssl_cert_file: '/etc/pki/tls/certs/molecule.crt'
+postgresql_server__conf_ssl_key_file: '/etc/pki/tls/private/molecule.key'
+postgresql_server__conf_ssl_min_protocol_version: 'TLSv1.3'
+
 postgresql_server__databases__group_var:
   - name: 'app'
     owner: 'app'
   # the dump used to skip every database whose name starts with "template"
   - name: 'template_app'
     owner: 'app'
+
+# Enforces TLS for 127.0.0.1: drops the `host` default and adds a `hostssl` record for the same
+# address. ::1 keeps its `host` default.
+postgresql_server__pg_hba_host_entries__group_var:
+  - type: 'host'
+    database: 'all'
+    user: 'all'
+    address: '127.0.0.1/32'
+    state: 'absent'
+  - type: 'hostssl'
+    database: 'all'
+    user: 'all'
+    address: '127.0.0.1/32'
 
 # Replaces the catch-all default for Unix-socket connections in place, and adds a more specific
 # entry that only works if the role renders it before the defaults.
