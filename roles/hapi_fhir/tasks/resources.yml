@@ -1,0 +1,82 @@
+# Not part of tasks/main.yml: the resources go to the running server, which the podman_containers
+# role only starts after this role has deployed the configuration. The playbook includes this
+# file after podman_containers.
+- block:
+
+  # The first start creates the database schema and installs the implementation guides, which
+  # takes minutes. The server only answers once that is done.
+  - name: 'curl http://127.0.0.1:{{ hapi_fhir__port }}/fhir/metadata'
+    ansible.builtin.uri:
+      url: 'http://127.0.0.1:{{ hapi_fhir__port }}/fhir/metadata'
+      headers:
+        Accept: 'application/fhir+json'
+    register: '__hapi_fhir__metadata_result'
+    retries: 60
+    delay: 15
+    until: '__hapi_fhir__metadata_result["status"] | d(0) == 200'
+
+  # 404: never existed, 410: deleted
+  - name: 'curl http://127.0.0.1:{{ hapi_fhir__port }}/fhir/<ResourceType>/<id>'
+    ansible.builtin.uri:
+      url: 'http://127.0.0.1:{{ hapi_fhir__port }}/fhir/{{ item["name"] }}'
+      headers:
+        Accept: 'application/fhir+json'
+      status_code:
+        - 200
+        - 404
+        - 410
+    loop: '{{ hapi_fhir__resources__combined_var }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+    register: '__hapi_fhir__resources_result'
+
+  # An update with identical content answers 200 and keeps the version (ETag), so the version
+  # tells whether the server changed anything. Verified with HAPI FHIR 9.0.0.
+  - name: 'curl --request PUT http://127.0.0.1:{{ hapi_fhir__port }}/fhir/<ResourceType>/<id>'
+    ansible.builtin.uri:
+      url: 'http://127.0.0.1:{{ hapi_fhir__port }}/fhir/{{ item["item"]["name"] }}'
+      method: 'PUT'
+      body: '{{ item["item"]["content"] | combine(__hapi_fhir__resource_identity) }}'
+      body_format: 'json'
+      headers:
+        Accept: 'application/fhir+json'
+        Content-Type: 'application/fhir+json'
+      status_code:
+        - 200
+        - 201
+    when:
+      - 'item["item"]["state"] | d("present") != "absent"'
+    loop: '{{ __hapi_fhir__resources_result["results"] }}'
+    loop_control:
+      label: '{{ item["item"]["name"] }}'
+    register: '__hapi_fhir__resources_put_result'
+    vars:
+      # the name is the single source for both, whatever the content says
+      __hapi_fhir__resource_identity:
+        resourceType: '{{ item["item"]["name"] | split("/") | first }}'
+        id: '{{ item["item"]["name"] | split("/") | last }}'
+    changed_when: >-
+      __hapi_fhir__resources_put_result["status"] == 201
+      or __hapi_fhir__resources_put_result["etag"] | d("") != item["etag"] | d("")
+
+  # A DELETE answers 200 for a resource that is already gone as well.
+  - name: 'curl --request DELETE http://127.0.0.1:{{ hapi_fhir__port }}/fhir/<ResourceType>/<id>'
+    ansible.builtin.uri:
+      url: 'http://127.0.0.1:{{ hapi_fhir__port }}/fhir/{{ item["item"]["name"] }}'
+      method: 'DELETE'
+      headers:
+        Accept: 'application/fhir+json'
+    when:
+      - 'item["item"]["state"] | d("present") == "absent"'
+      - 'item["status"] | d(0) == 200'
+    loop: '{{ __hapi_fhir__resources_result["results"] }}'
+    loop_control:
+      label: '{{ item["item"]["name"] }}'
+    changed_when: true # the resource existed
+
+  when:
+    - 'hapi_fhir__container_state == "started"'
+    - 'hapi_fhir__resources__combined_var | length > 0'
+  tags:
+    - 'hapi_fhir'
+    - 'hapi_fhir:resources'

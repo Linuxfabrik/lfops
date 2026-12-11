@@ -1,0 +1,67 @@
+# Variables the playbooks under test need, applied to every system under test.
+#
+# Where a value is compared in verify.yml, it deliberately differs from the role default, so the
+# check can tell "the running server uses what the inventory asked for" apart from "the running
+# server happens to use the default of the image".
+hapi_fhir__cors_allowed_origins:
+  - 'https://app.example.com'
+hapi_fhir__database_host: '127.0.0.1'
+hapi_fhir__database_login:
+  username: 'hapi_fhir'
+  password: 'linuxfabrik'
+hapi_fhir__implementation_guides__group_var:
+  - name: 'hl7.fhir.uv.ipa'
+    version: '1.0.0'
+hapi_fhir__java_tool_options: '-Xmx1g -XX:+ExitOnOutOfMemoryError'
+# the sample rules of hapi-fhir-jpaserver-starter
+hapi_fhir__mdm_rules:
+  version: '1'
+  mdmTypes:
+    - 'Patient'
+    - 'Practitioner'
+  candidateSearchParams:
+    - resourceType: 'Patient'
+      searchParams:
+        - 'birthdate'
+    - resourceType: '*'
+      searchParams:
+        - 'identifier'
+  candidateFilterSearchParams:
+    - resourceType: '*'
+      searchParam: 'active'
+      fixedValue: 'true'
+  matchFields:
+    - name: 'cosine-given-name'
+      resourceType: '*'
+      resourcePath: 'name.given'
+      matcher:
+        algorithm: 'COLOGNE'
+    - name: 'jaro-last-name'
+      resourceType: '*'
+      resourcePath: 'name.family'
+      matcher:
+        algorithm: 'SOUNDEX'
+  matchResultMap:
+    cosine-given-name: 'POSSIBLE_MATCH'
+    cosine-given-name,jaro-last-name: 'MATCH'
+  eidSystem: 'https://fhir.example.com/NamingSystem/eid'
+hapi_fhir__port: 8081
+hapi_fhir__raw: |-
+  hapi:
+    fhir:
+      server_address: 'https://fhir.example.com/fhir'
+hapi_fhir__resources__group_var:
+  - name: 'Organization/molecule'
+    content:
+      name: 'Molecule Hospital'
+  - name: 'Organization/molecule-absent'
+    state: 'absent'
+hapi_fhir__version: 'v9.0.0-1'
+
+postgresql_server__databases__group_var:
+  - name: 'hapi_fhir'
+    owner: 'hapi_fhir'
+postgresql_server__users__group_var:
+  - username: 'hapi_fhir'
+    password: 'linuxfabrik'
+postgresql_server__version: '18'

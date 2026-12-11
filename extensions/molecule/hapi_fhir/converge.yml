@@ -1,0 +1,7 @@
+# The server needs an existing PostgreSQL database, which the postgresql_server playbook provides
+# on the same host here.
+- name: 'Converge postgresql_server playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.postgresql_server'
+
+- name: 'Converge hapi_fhir playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.hapi_fhir'
