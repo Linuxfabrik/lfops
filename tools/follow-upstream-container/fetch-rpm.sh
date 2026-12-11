@@ -10,6 +10,8 @@
 # `${ALLOW_PRERELEASE}` only if a final build exists: rpm sorts `7.3.0-1.alpha.1` after
 # `7.3.0-1`, so `--latest-limit=1` alone would pick the pre-release (verified against
 # dnf 4.14 on Rocky 9).
+# A build the repository does not serve exits with 3, so tools/follow-upstream can look
+# for it in the `vault_rpm_repo`.
 
 dnf install --assumeyes --quiet cpio >/dev/null
 # dnf hides the packages of a modular repository whose module stream is not enabled, and
@@ -22,12 +24,12 @@ releases=$(dnf --quiet --repo=app \
     repoquery --arch=noarch,x86_64 --queryformat '%{release}' "${PACKAGE}-${VERSION}" \
     | sort --unique)
 if [ -z "${releases}" ]; then
-    fail "${PACKAGE} ${VERSION} not found in ${REPO_DISPLAY}"
+    fail "${PACKAGE} ${VERSION} not found in ${REPO_DISPLAY}" 3
 fi
 # `${RELEASE}` (`follow_release`) asks for exactly this build
 if [ -n "${RELEASE}" ]; then
     if ! grep --quiet --line-regexp --fixed-strings "${RELEASE}" <<< "${releases}"; then
-        fail "${PACKAGE} ${VERSION}-${RELEASE} not found in ${REPO_DISPLAY}"
+        fail "${PACKAGE} ${VERSION}-${RELEASE} not found in ${REPO_DISPLAY}" 3
     fi
     releases=${RELEASE}
 fi
