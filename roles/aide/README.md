@@ -122,6 +122,7 @@ This role is compatible with the following aide versions:
     * `!/opt/gitlab/sv/[^/]+/(log/)?supervise` and `!/opt/gitlab/var` are added. GitLab writes the pid and the state of its services there whenever it starts them.
     * `!/opt/librenms/\.cache`, `!/opt/librenms/\.git`, `!/opt/librenms/bootstrap/cache`, `!/opt/librenms/logs`, `!/opt/librenms/rrd` and `!/opt/librenms/storage` are added. LibreNMS writes its time series, logs and caches there with every poll, and its nightly `daily.sh` fetches the git metadata and refreshes the caches of Composer and pip. The code and `.env` stay covered, so an update to a new release is reported.
     * `!/opt/[^/]+/\.local/share/containers` is added. Rootless podman of service users with their home below `/opt` rewrites its container storage on every container start and image update.
+    * `!/root/\.local/share/glances` is added. Glances keeps and rotates its log file there when run as root.
     * `!/root/\.mongodb/mongosh` is added. mongosh writes a log file per session there and removes the old ones itself.
     * `!/root/\.wp-cli/cache` is added. WP-CLI keeps every WordPress release that the wordpress role downloads as root there.
     * `!/usr/share/httpd/\.ansible/tmp`, `!/usr/share/httpd/\.cache` and `!/usr/share/httpd/\.config/libreoffice` are added. In the home of the web server user, Ansible creates a directory for every task the nextcloud and wordpress roles run as apache, libsmbclient rewrites its name cache, and LibreOffice rewrites its profile with every document it converts.

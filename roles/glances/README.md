@@ -8,7 +8,7 @@ This role installs [glances](https://nicolargo.github.io/glances/) and drops a s
 
 ## How the Role Behaves
 
-On RHEL 8 / 9 (and clones) and on Debian / Ubuntu, glances is installed from the distribution package. On RHEL 10 and clones (Rocky / Alma 10), `glances` is not packaged in EPEL 10, so it is installed into a dedicated Python venv at `/opt/python-venv/glances` (the `glances` binary is exposed in `/usr/local/bin`).
+On RHEL 8 / 9 (and clones) and on Debian / Ubuntu, glances is installed from the distribution package. On RHEL 10 and clones (Rocky / Alma 10), `glances` is not packaged in EPEL 10, so it is installed into a dedicated Python venv at `/opt/python-venv/glances` (the `glances` binary is exposed in `/usr/local/bin`). There the role also creates `/root/.local/share/glances`, where this glances keeps its log file when run as root, so that its first run does not leave an AIDE finding.
 
 
 ## Dependent Roles

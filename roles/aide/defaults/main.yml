@@ -139,6 +139,12 @@ aide__rules__role_var:
     type: 'negative'
   - path: '/root/\.gnupg/(.*/)?\.#lk'
     type: 'negative'
+  # Not in the shipped list. Glances keeps its log file here and rotates it, whenever an admin
+  # runs it as root: in `$XDG_CACHE_HOME/glances` if that variable is set, else here
+  # (glances/logger.py). The glances role creates the directory, so that its parents are part
+  # of the database. Verified with Glances 5.0.0 and aide 0.19.2 on Rocky 10.
+  - path: '/root/\.local/share/glances'
+    type: 'negative'
   # Not in the shipped list. mongosh, which the mongodb role and its mongodb-dump.service run as
   # root, writes a log file per session here and removes the old ones itself.
   - path: '/root/\.mongodb/mongosh'
