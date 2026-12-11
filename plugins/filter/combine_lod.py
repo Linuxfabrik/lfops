@@ -162,6 +162,19 @@ RETURN = r"""
 """
 
 
+def _hashable(value):
+    """Returns `value` in a form that can be used as a dictionary key.
+
+    A unique_key may point to a list (e.g. the objects a privilege applies
+    to) or a dictionary, which Python cannot hash.
+    """
+    if isinstance(value, collections.abc.Mapping):
+        return tuple((k, _hashable(v)) for k, v in sorted(value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(_hashable(v) for v in value)
+    return value
+
+
 def combine_lod(*args, **kwargs):
     """Combines a list of dictionaries based on an unique_key.
 
@@ -220,7 +233,7 @@ def combine_lod(*args, **kwargs):
 
             # the python dict.update function does exactly what we want.
             # it is also used for ansible.builtin.combine(..., recurse=False, list_merge='replace').
-            result[key].update(item)
+            result[_hashable(key)].update(item)
 
     return list(result.values())
 

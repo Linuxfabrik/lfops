@@ -366,6 +366,42 @@ class Test(unittest.TestCase):
         result = combine_lod(input1, unique_key=['hostgroup', 'address', 'port'])
         self.assertEqual(result, expected)
 
+    def test_combine_lod_list_as_unique_key_value(self):
+        """a unique_key may point to a list, alone or as part of a composite key"""
+
+        input1 = yaml.safe_load(
+            textwrap.dedent("""
+        - objs: ['db1']
+          roles: ['PUBLIC']
+          state: 'present'
+        - objs: ['db2']
+          roles: ['PUBLIC']
+          state: 'present'
+        """)
+        )
+        input2 = yaml.safe_load(
+            textwrap.dedent("""
+        - objs: ['db1']
+          roles: ['PUBLIC']
+          state: 'absent'
+        """)
+        )
+        expected = yaml.safe_load(
+            textwrap.dedent("""
+        - objs: ['db1']
+          roles: ['PUBLIC']
+          state: 'absent'
+        - objs: ['db2']
+          roles: ['PUBLIC']
+          state: 'present'
+        """)
+        )
+
+        self.assertEqual(combine_lod(input1 + input2, unique_key='objs'), expected)
+        self.assertEqual(
+            combine_lod(input1 + input2, unique_key=['objs', 'roles']), expected
+        )
+
     def test_combine_lod_list_merge(self):
         """a key holding a list should be replaced wholesale, no append / prepend"""
 
