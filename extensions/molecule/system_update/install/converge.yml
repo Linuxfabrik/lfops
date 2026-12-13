@@ -3,3 +3,9 @@
 # update + reboot chain.
 - name: 'Converge system_update playbook'
   ansible.builtin.import_playbook: 'linuxfabrik.lfops.system_update'
+
+
+# The update scripts check AIDE before they install anything, but only on a host that runs
+# the AIDE check of the aide role. verify.yml reads the mail they send on a finding.
+- name: 'Converge aide playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.aide'
