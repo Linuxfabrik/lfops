@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* vHosts answer `HEAD` requests instead of 405, as link checkers, crawlers and `curl --head` expect (**role:apache_httpd**, **role:grav**, **role:icingaweb2**, **role:librenms**, **role:mastodon**, **role:wordpress**).
 * **role:apache_tomcat**: On Tomcat 10.1, the access log no longer contains the thread name and the request duration, and stuck threads are no longer logged, as the RHEL 10 package ships it.
 * **plugin:compact, plugin:dashboard**: The report at the end of a run lists the most severe section last, so failures are on screen when the run ends.
 * **role:apache_httpd**: Text responses are compressed by default, with Brotli for clients that offer it and gzip for the others. Brotli responses are 3 to 8 percent smaller than gzip ones. Read the BREACH note in the role README; to keep responses uncompressed, disable the `brotli`, `deflate` and `filter` modules in `apache_httpd__mods__*_var`.

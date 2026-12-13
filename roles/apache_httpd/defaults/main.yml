@@ -312,6 +312,7 @@ apache_httpd__vhosts__role_var:
       - 'php'
     allowed_http_methods:
       - 'GET'
+      - 'HEAD'
       - 'OPTIONS'
 
     conf_custom_log: 'logs/localhost-access.log combined'

@@ -160,10 +160,8 @@
     # --resolve points the name at the host itself, so no DNS is needed for names that exist only in
     # this scenario. --insecure because the certificates are self-signed; this weakens nothing that
     # is under test, since ALPN happens during the handshake either way.
-    # A GET, not --head: the app vHost template only permits the methods in allowed_http_methods,
-    # which defaults to GET and OPTIONS, so a HEAD would be answered with 405 by the rewrite rules
-    # rather than by the application. --output /dev/null throws the body away and leaves
-    # --write-out to report the negotiated version and the status.
+    # --output /dev/null throws the body away and leaves --write-out to report the negotiated
+    # version and the status.
     - name: 'curl --http2 https://<vhost>/' # noqa command-instead-of-module (ansible.builtin.uri speaks HTTP/1.1 only and cannot report the negotiated protocol)
       ansible.builtin.command: >-
         curl --silent --insecure --http2
@@ -212,6 +210,35 @@
       ansible.builtin.assert:
         that: '__molecule__apache_httpd_curl_http11_result["stdout"] == "1.1 200"'
         fail_msg: 'a client refusing HTTP/2 got "{{ __molecule__apache_httpd_curl_http11_result["stdout"] }}", expected "1.1 200"'
+
+    # None of the served vHosts sets allowed_http_methods, so they get the template default. HEAD
+    # has to pass (RFC 9110 requires it wherever GET works, and link checkers and monitoring send
+    # it), while a method outside the default list still has to end in the 405 of the rewrite rules.
+    - name: 'curl --request <method> https://<vhost>/' # noqa command-instead-of-module (ansible.builtin.uri cannot pin the name to 127.0.0.1 the way --resolve does)
+      ansible.builtin.command: >-
+        curl --silent --insecure
+        --resolve {{ item[0]["conf_server_name"] }}:443:127.0.0.1
+        {{ (item[1] == "HEAD") | ternary("--head", "--request " ~ item[1]) }}
+        --output /dev/null
+        --write-out '%{http_code}'
+        https://{{ item[0]["conf_server_name"] }}/
+      register: '__molecule__apache_httpd_curl_method_result'
+      changed_when: false
+      loop: '{{ __molecule__served_vhosts | product(["HEAD", "PUT"]) | list }}'
+      loop_control:
+        label: '{{ item[1] }} {{ item[0]["conf_server_name"] }}'
+
+    - name: 'Assert HEAD is allowed and PUT is not'
+      ansible.builtin.assert:
+        that: 'item["stdout"] == __molecule__expected'
+        fail_msg: >-
+          {{ item["item"][1] }} on {{ item["item"][0]["conf_server_name"] }} answered
+          "{{ item["stdout"] }}", expected "{{ __molecule__expected }}"
+      vars:
+        __molecule__expected: '{{ (item["item"][1] == "HEAD") | ternary("200", "405") }}'
+      loop: '{{ __molecule__apache_httpd_curl_method_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"][1] }} {{ item["item"][0]["conf_server_name"] }}'
 
     # The vHost answers its ServerAlias and rejects every Host header that names neither it nor its
     # ServerName, also one that only starts with the ServerName. It is the first vHost on port 443

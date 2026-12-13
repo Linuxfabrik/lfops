@@ -51,6 +51,7 @@ librenms__apache_httpd__vhosts__dependent_var:
     allowed_http_methods:
       - 'DELETE'
       - 'GET'
+      - 'HEAD'
       - 'OPTIONS'
       - 'PATCH'
       - 'POST'

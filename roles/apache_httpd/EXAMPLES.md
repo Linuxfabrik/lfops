@@ -65,6 +65,7 @@ apache_httpd__vhosts__host_var:
   - template: 'proxy'
     allowed_http_methods:
       - 'GET'
+      - 'HEAD'
       - 'OPTIONS'
       - 'POST'
       - 'PUT'
@@ -124,6 +125,7 @@ apache_httpd__vhosts__host_var:
     virtualhost_port: 443
     allowed_http_methods:
       - 'GET'
+      - 'HEAD'
       - 'OPTIONS'
       - 'POST'
     conf_allow_override: 'All'

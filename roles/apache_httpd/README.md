@@ -636,7 +636,7 @@ The remaining subkeys configure the contents of the vHost and are only honoured 
 
 `allowed_http_methods`
 
-* Restrict allowed [HTTP methods](https://developer.mozilla.org/en-US/docs/Web/HTTP/Methods). Only the explicitly listed ones are allowed; all others return [405 Method Not Allowed](https://en.wikipedia.org/wiki/List_of_HTTP_status_codes). This does not disable TRACE. Always enable GET and OPTIONS at least. For an OPTIONS request, Apache always returns `Allow: GET,POST,OPTIONS,HEAD`, no matter what. We are NOT using [LimitExcept](https://httpd.apache.org/docs/2.4/mod/core.html#limitexcept), because this directive is not allowed in a VirtualHost context. Use `skip_allowed_http_methods` to allow all HTTP methods.
+* Restrict allowed [HTTP methods](https://developer.mozilla.org/en-US/docs/Web/HTTP/Methods). Only the explicitly listed ones are allowed; all others return [405 Method Not Allowed](https://en.wikipedia.org/wiki/List_of_HTTP_status_codes). This does not disable TRACE. Always enable GET, HEAD and OPTIONS at least, RFC 9110 requires HEAD wherever GET works. For an OPTIONS request, Apache always returns `Allow: GET,POST,OPTIONS,HEAD`, no matter what. We are NOT using [LimitExcept](https://httpd.apache.org/docs/2.4/mod/core.html#limitexcept), because this directive is not allowed in a VirtualHost context. Use `skip_allowed_http_methods` to allow all HTTP methods.
 * Available HTTP methods:
 
     * CONNECT, DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT
@@ -646,7 +646,7 @@ The remaining subkeys configure the contents of the vHost and are only honoured 
     * COPY, LOCK, MKCOL, MOVE, PROPFIND, PROPPATCH, UNLOCK
 * Applies to: app, localhost, proxy, wordpress.
 * Type: List.
-* Default: `['GET', 'OPTIONS']`
+* Default: `['GET', 'HEAD', 'OPTIONS']`
 
 `authz_document_root`
 
