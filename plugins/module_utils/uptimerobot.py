@@ -99,6 +99,18 @@ MONITOR_SUB_TYPE_PORT = {
     'pop3': 110,
     'imap': 143,
 }
+# The HTTP status codes UptimeRobot knows. getMonitors reports exactly these as
+# `up` or `down`; any other code in `custom_http_statuses` is dropped without an
+# error. Verified against the UptimeRobot v2 API on 2026-12-13.
+HTTP_STATUS_CODES = (
+    200, 201, 202, 203, 204, 205, 206, 207, 208, 226,
+    300, 301, 302, 303, 304, 305, 306, 307, 308,
+    400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414,
+    415, 416, 417, 418, 421, 422, 423, 424, 426, 428, 429, 430, 431, 440, 449,
+    450, 451, 494, 495, 496, 497, 499,
+    500, 501, 502, 503, 504, 505, 508, 509, 510, 511, 520, 521, 522, 523, 524,
+    525, 526, 527, 530, 598, 599,
+)  # fmt: skip
 KEYWORD_TYPE = {'exist': 1, 'notex': 2}
 KEYWORD_CASE_TYPE = {'cs': 0, 'ci': 1}
 HTTP_AUTH_TYPE = {'basic': 1, 'digest': 2}

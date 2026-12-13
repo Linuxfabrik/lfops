@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **plugin:uptimerobot_monitor, role:uptimerobot**: Monitors take `accepted_statuscodes`, the list of HTTP status codes that count as up, and `alert_contacts` as a plain list of names, with `alert_threshold` and `alert_recurrence` set once per monitor.
 * **role:certmonger, playbook:certmonger**: Requests certificates from the FreeIPA certificate authority and has certmonger renew them. They are stored under the same paths as the certificates of the `acme_sh` role.
 * **role:postgresql_server**: Serves TLS with the certificate and key given in `postgresql_server__conf_ssl_cert_file` and `postgresql_server__conf_ssl_key_file`, for example one issued by the `acme_sh` role.
 * **role:hapi_fhir, playbook:hapi_fhir**: Runs a HAPI FHIR server as a Podman container against a PostgreSQL database, optionally with Master Data Management (MDM).

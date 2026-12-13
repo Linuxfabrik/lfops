@@ -64,6 +64,104 @@ class TestNormalizeMwindows(unittest.TestCase):
         self.assertEqual(mod._normalize_desired_mwindows(''), '')
 
 
+class _FailJson(Exception):
+    pass
+
+
+class _Module:
+    """Minimal stand-in for AnsibleModule: params plus a raising fail_json."""
+
+    def __init__(self, **params):
+        self.params = params
+
+    def fail_json(self, msg):
+        raise _FailJson(msg)
+
+
+class TestBuildAlertContacts(unittest.TestCase):
+    # Contacts with an id need no lookup, so no API call is made.
+
+    def test_dict_items_keep_their_own_threshold_and_recurrence(self):
+        module = _Module(alert_threshold=5, alert_recurrence=30)
+        items = [{'id': 2, 'threshold': 1, 'recurrence': 0}, {'id': 1}]
+        self.assertEqual(
+            mod._build_alert_contacts(module, 'linuxfabrik', items), '2_1_0-1_5_30'
+        )
+
+    def test_monitor_level_values_default_to_zero(self):
+        module = _Module(alert_threshold=None, alert_recurrence=None)
+        self.assertEqual(
+            mod._build_alert_contacts(module, 'linuxfabrik', [{'id': 1}]), '1_0_0'
+        )
+
+    def test_name_and_dict_form_give_the_same_wire_string(self):
+        contacts = [{'friendly_name': 'monitoring@example.com', 'id': '7'}]
+        original = mod.ur.get_alert_contacts
+        mod.ur.get_alert_contacts = lambda module, api_key: (True, contacts)
+        try:
+            module = _Module(alert_threshold=1, alert_recurrence=0)
+            by_name = mod._build_alert_contacts(
+                module, 'linuxfabrik', ['monitoring@example.com']
+            )
+            by_dict = mod._build_alert_contacts(
+                module,
+                'linuxfabrik',
+                [
+                    {
+                        'friendly_name': 'monitoring@example.com',
+                        'threshold': 1,
+                        'recurrence': 0,
+                    }
+                ],
+            )
+        finally:
+            mod.ur.get_alert_contacts = original
+        self.assertEqual(by_name, '7_1_0')
+        self.assertEqual(by_dict, by_name)
+
+    def test_item_without_name_or_id_fails(self):
+        module = _Module(alert_threshold=None, alert_recurrence=None)
+        for item in ({'threshold': 1}, 42, ''):
+            with self.assertRaises(_FailJson):
+                mod._build_alert_contacts(module, 'linuxfabrik', [item])
+
+
+class TestAcceptedStatuscodes(unittest.TestCase):
+    # The codes sent with `:1` are the complete list of up codes, and
+    # UptimeRobot silently drops codes it does not know.
+
+    def test_single_code(self):
+        self.assertEqual(mod._accepted_statuscodes_wire(['401']), '401:1')
+
+    def test_range_expands_to_the_known_codes_only(self):
+        self.assertEqual(
+            mod._accepted_statuscodes_wire(['200-299']),
+            '200:1_201:1_202:1_203:1_204:1_205:1_206:1_207:1_208:1_226:1',
+        )
+
+    def test_codes_and_ranges_are_merged_and_sorted(self):
+        self.assertEqual(
+            mod._accepted_statuscodes_wire(['401', '200-201', '200']),
+            '200:1_201:1_401:1',
+        )
+
+    def test_unknown_code_or_empty_range_is_rejected(self):
+        for accepted in (['425'], ['209-225'], ['299-200'], []):
+            with self.assertRaises(ValueError):
+                mod._accepted_statuscodes_wire(accepted)
+
+    def test_malformed_item_is_rejected(self):
+        for accepted in (['2xx'], ['200-299-300'], ['200:1'], ['']):
+            with self.assertRaises(ValueError):
+                mod._accepted_statuscodes_wire(accepted)
+
+    def test_matches_the_up_list_the_api_reports(self):
+        self.assertEqual(
+            mod._up_codes_wire(API_STATUS_TABLE['up']),
+            mod._accepted_statuscodes_wire(['401']),
+        )
+
+
 class TestNormalizeCustomHttpHeaders(unittest.TestCase):
     # The API only accepts a JSON object and returns the headers as a dict, so
     # the user's dict, the user's JSON string and the API form have to end up as
