@@ -23,6 +23,7 @@ from __future__ import absolute_import, division, print_function
 __metaclass__ = type
 
 import hashlib
+import html
 import json
 import os
 import time
@@ -59,13 +60,10 @@ _CACHEABLE_GETS = frozenset(
 _WRITE_INVALIDATES = {
     'deleteAlertContact': 'getAlertContacts',
     'deleteMWindow': 'getMWindows',
-    'deleteMonitor': 'getMonitors',
     'deletePSP': 'getPSPs',
     'editMWindow': 'getMWindows',
-    'editMonitor': 'getMonitors',
     'editPSP': 'getPSPs',
     'newMWindow': 'getMWindows',
-    'newMonitor': 'getMonitors',
     'newPSP': 'getPSPs',
 }
 
@@ -75,22 +73,8 @@ _WRITE_INVALIDATES = {
 
 MONITOR_TYPE = {'http': 1, 'keyw': 2, 'ping': 3, 'port': 4, 'beat': 5}
 MONITOR_STATUS_READ = {0: 'paused', 1: 'wait', 2: 'up', 8: 'seems_down', 9: 'down'}
-MONITOR_STATUS_WRITE = {'paused': 0, 'up': 1}  # write side only allows pause/un-pause
-# The preset of a port monitor, not its port number. Verified against the
-# UptimeRobot v2 API on 2026-10-09: newMonitor without `port` monitors the port
-# in MONITOR_SUB_TYPE_PORT for codes 1 to 6 and rejects a port number such as 443
-# ("port must not be greater than 65535"); with `port`, the port wins. editMonitor
-# ignores `sub_type` altogether, and getMonitors reports 1 for every port monitor,
-# so only `port` tells which preset is in effect.
-MONITOR_SUB_TYPE = {
-    'http': 1,
-    'https': 2,
-    'ftp': 3,
-    'smtp': 4,
-    'pop3': 5,
-    'imap': 6,
-    'custom': 99,
-}
+# The port a `sub_type` preset of a port monitor stands for. UptimeRobot itself
+# only stores the port.
 MONITOR_SUB_TYPE_PORT = {
     'http': 80,
     'https': 443,
@@ -99,9 +83,10 @@ MONITOR_SUB_TYPE_PORT = {
     'pop3': 110,
     'imap': 143,
 }
-# The HTTP status codes UptimeRobot knows. getMonitors reports exactly these as
-# `up` or `down`; any other code in `custom_http_statuses` is dropped without an
-# error. Verified against the UptimeRobot v2 API on 2026-12-13.
+# The HTTP status codes UptimeRobot knows. v2 getMonitors reports exactly these
+# as `up` or `down`, and v3 takes none but these in `successHttpResponseCodes`
+# (besides whole classes such as `2xx`). Verified against the UptimeRobot API
+# v2 and v3 on 2026-12-13.
 HTTP_STATUS_CODES = (
     200, 201, 202, 203, 204, 205, 206, 207, 208, 226,
     300, 301, 302, 303, 304, 305, 306, 307, 308,
@@ -124,8 +109,6 @@ HTTP_METHOD = {
     'options': 7,
 }
 POST_TYPE = {'key-value': 1, 'raw data': 2}
-POST_CONTENT_TYPE = {'application/json': 1, 'content/json': 1, 'text/html': 0}
-DISABLE_DOMAIN_EXPIRE = {'enable': 0, 'disable': 1}
 
 MWINDOW_TYPE = {'once': 1, 'daily': 2, 'weekly': 3, 'monthly': 4}
 MWINDOW_DAY = {
@@ -553,44 +536,6 @@ def _translate_keys(params, mapping_per_key):
 # --- Per-resource API: monitors ---------------------------------------------
 
 
-# Common to new + edit. `id` and `status` are edit-only; `type` is create-only.
-_MONITOR_COMMON_KEYS = {
-    'friendly_name',
-    'url',
-    'sub_type',
-    'port',
-    'keyword_type',
-    'keyword_case_type',
-    'keyword_value',
-    'interval',
-    'timeout',
-    'http_username',
-    'http_password',
-    'http_auth_type',
-    'post_type',
-    'post_value',
-    'http_method',
-    'post_content_type',
-    'alert_contacts',
-    'mwindows',
-    'custom_http_headers',
-    'custom_http_statuses',
-    'ignore_ssl_errors',
-    'disable_domain_expire_notifications',
-}
-
-_MONITOR_TRANSLATIONS = {
-    'sub_type': MONITOR_SUB_TYPE,
-    'keyword_type': KEYWORD_TYPE,
-    'keyword_case_type': KEYWORD_CASE_TYPE,
-    'http_auth_type': HTTP_AUTH_TYPE,
-    'http_method': HTTP_METHOD,
-    'post_type': POST_TYPE,
-    'post_content_type': POST_CONTENT_TYPE,
-    'disable_domain_expire_notifications': DISABLE_DOMAIN_EXPIRE,
-}
-
-
 def get_monitors(module, api_key, search=None):
     """Return the full list of monitors with enum-style fields translated to
     their human-readable labels (matching the user-facing parameter names).
@@ -654,26 +599,6 @@ def _translate_monitor_response(item):
             contact['type'] = ALERT_CONTACT_TYPE_READ.get(
                 contact['type'], contact['type']
             )
-
-
-def new_monitor(module, api_key, params):
-    allowed = _MONITOR_COMMON_KEYS | {'type'}
-    body = _filter_keys(params, allowed)
-    body = _translate_keys(body, dict(_MONITOR_TRANSLATIONS, type=MONITOR_TYPE))
-    return _request(module, api_key, 'newMonitor', body, 'monitor')
-
-
-def edit_monitor(module, api_key, params):
-    allowed = _MONITOR_COMMON_KEYS | {'id', 'status'}
-    body = _filter_keys(params, allowed)
-    body = _translate_keys(
-        body, dict(_MONITOR_TRANSLATIONS, status=MONITOR_STATUS_WRITE)
-    )
-    return _request(module, api_key, 'editMonitor', body, 'monitor')
-
-
-def delete_monitor(module, api_key, monitor_id):
-    return _request(module, api_key, 'deleteMonitor', {'id': monitor_id}, 'monitor')
 
 
 # --- Per-resource API: maintenance windows ----------------------------------
@@ -901,6 +826,237 @@ def delete_psp(module, api_key, psp_id):
 
 # --- Per-resource API: alert contacts ---------------------------------------
 
+# --- Monitors (v3) -----------------------------------------------------------
+# Verified against the UptimeRobot API v3 on 2026-12-13:
+# * POST /monitors needs `interval`, and `timeout` for every type but
+#   HEARTBEAT. An unknown body field is answered with HTTP 400.
+# * The type of a monitor cannot be changed.
+# * Pausing and resuming are separate calls (POST /monitors/{id}/pause and
+#   /start, both idempotent), not a field of the monitor.
+# * `successHttpResponseCodes` takes strings, either a code UptimeRobot knows
+#   (HTTP_STATUS_CODES) or a class such as `2xx`, and returns them as sent. A
+#   range such as `200-204`, an unknown code or an empty list is not rejected,
+#   the monitor silently falls back to `2xx` and `3xx`.
+# * `httpPassword` comes back in clear text. `authType` reads HTTP_BASIC on
+#   a monitor without credentials.
+# * `postValueData` comes back as an object if it was sent as an object or as
+#   a JSON string, and as a string otherwise.
+# * `tagNames` creates missing tags and replaces the list; tags keep their
+#   case. `groupId` 0 stands for no group.
+# * Monitors created long ago can report `=` in `friendlyName` and `url` as
+#   `&#061;`.
+# * DELETE /monitors/{id} answers 200 without a body.
+# * GET /monitors is answered from a cache for 60 seconds (`x-cache: HIT`),
+#   so it misses a monitor created in the meantime and still shows a deleted
+#   one. The cache is keyed by the query parameters the API knows: another
+#   `limit` gets a fresh answer, an unknown parameter or `Cache-Control:
+#   no-cache` does not. GET /monitors/{id} is not cached.
+
+# v3 knows more types: DNS, API, UDP and VISUAL_COMPARISON need a `config` block
+# of their own and are not offered. THIRD_PARTY_SERVICE is what
+# uptimerobot_provider manages.
+MONITOR_TYPE_V3 = {
+    'beat': 'HEARTBEAT',
+    'http': 'HTTP',
+    'keyw': 'KEYWORD',
+    'ping': 'PING',
+    'port': 'PORT',
+}
+# The complete list of v3. A monitor that is not paused compares as `up`.
+MONITOR_STATUS_V3_READ = {
+    'DOWN': 'down',
+    'LOOKS_DOWN': 'seems_down',
+    'PAUSED': 'paused',
+    'STARTED': 'wait',
+    'UP': 'up',
+}
+KEYWORD_TYPE_V3 = {'exist': 'ALERT_EXISTS', 'notex': 'ALERT_NOT_EXISTS'}
+# The complete list of v3.
+HTTP_AUTH_TYPE_V3 = {
+    'basic': 'HTTP_BASIC',
+    'bearer': 'BEARER',
+    'digest': 'DIGEST',
+    'none': 'NONE',
+}
+# v3 also knows QUERY, a method still in draft at the IETF. Not offered.
+HTTP_METHODS_V3 = ('delete', 'get', 'head', 'options', 'patch', 'post', 'put')
+POST_TYPE_V3 = {'key-value': 'KEY_VALUE', 'raw data': 'RAW_JSON'}
+
+_MONITORS_V3_CACHE = 'v3monitors'
+
+
+def _fresh_limit():
+    """A page size for GET /monitors that gets around the cache of the API.
+
+    It changes every second and only repeats after 100 seconds, while the
+    cache keeps an answer for 60. With up to 200 per page the size itself does
+    not matter much, `_list_v3()` follows the pages.
+    """
+    return 101 + int(time.time()) % 100
+
+
+def _invalidate_monitor_caches():
+    _cache_invalidate('getMonitors')
+    _cache_invalidate(_MONITORS_V3_CACHE)
+
+
+def password_digest(password, api_key):
+    """What a HTTP password is compared by, so the clear text stays off the disk.
+
+    The digest is keyed with the API key: without the key it cannot be
+    guessed at, and who has the key can read the password from the API anyway.
+    """
+    if not password:
+        return ''
+    return hashlib.pbkdf2_hmac(
+        'sha256', password.encode('utf-8'), api_key.encode('utf-8'), 100000
+    ).hex()
+
+
+def _reverse(mapping, value):
+    for label, wire in mapping.items():
+        if wire == value:
+            return label
+    return value.lower() if isinstance(value, str) else value
+
+
+def monitor_from_v3(item):
+    """Translate a v3 monitor into the names and values of the module options.
+
+    `item` has been through `_strip_password()`: the digest of the HTTP password
+    is passed on as `http_password_digest`, a clear text password is ignored.
+    """
+    post_value = item.get('postValueData')
+    if isinstance(post_value, (dict, list)):
+        post_value = json.dumps(post_value, sort_keys=True)
+    monitor_type = item.get('type')
+    return {
+        'accepted_statuscodes': [
+            str(code) for code in item.get('successHttpResponseCodes') or []
+        ],
+        'alert_contacts': sorted(
+            (
+                {
+                    'id': int(contact['alertContactId']),
+                    'threshold': int(contact.get('threshold') or 0),
+                    'recurrence': int(contact.get('recurrence') or 0),
+                }
+                for contact in item.get('assignedAlertContacts') or []
+            ),
+            key=lambda contact: contact['id'],
+        ),
+        # no headers come back as {} from a single monitor and as [] in the list
+        'custom_http_headers': item.get('customHttpHeaders') or {},
+        'domain_expiration_reminder': item.get('domainExpirationReminder'),
+        'follow_redirects': item.get('followRedirections'),
+        'friendly_name': html.unescape(item.get('friendlyName') or ''),
+        'grace_period': item.get('gracePeriod'),
+        'group_id': int(item.get('groupId') or 0),
+        'heartbeat_url': item.get('heartbeatUrl'),
+        'http_auth_type': _reverse(HTTP_AUTH_TYPE_V3, item.get('authType')),
+        'http_method': (item.get('httpMethodType') or '').lower() or None,
+        'http_password_digest': item.get('httpPasswordDigest') or '',
+        'http_username': item.get('httpUsername') or '',
+        'id': item.get('id'),
+        'ignore_ssl_errors': (
+            None if item.get('checkSSLErrors') is None else not item['checkSSLErrors']
+        ),
+        'interval': item.get('interval'),
+        'keyword_case_type': (
+            None
+            if monitor_type != 'KEYWORD'
+            else ('ci' if item.get('keywordCaseType') == 1 else 'cs')
+        ),
+        'keyword_type': _reverse(KEYWORD_TYPE_V3, item.get('keywordType')),
+        'keyword_value': item.get('keywordValue') or '',
+        'mwindows': sorted(
+            int(window['id']) for window in item.get('maintenanceWindows') or []
+        ),
+        'port': item.get('port'),
+        'post_type': _reverse(POST_TYPE_V3, item.get('postValueType')),
+        'post_value': post_value,
+        'ssl_expiration_reminder': item.get('sslExpirationReminder'),
+        'status': MONITOR_STATUS_V3_READ.get(item.get('status'), item.get('status')),
+        'tags': sorted(
+            tag.get('name') if isinstance(tag, dict) else tag
+            for tag in item.get('tags') or []
+        ),
+        'timeout': item.get('timeout'),
+        'type': _reverse(MONITOR_TYPE_V3, monitor_type),
+        'url': html.unescape(item.get('url') or ''),
+    }
+
+
+def _strip_password(item, api_key):
+    """Replace the clear text HTTP password of a v3 monitor by its digest."""
+    if isinstance(item, dict) and 'httpPassword' in item:
+        item['httpPasswordDigest'] = password_digest(item.pop('httpPassword'), api_key)
+    return item
+
+
+def list_monitors(module, api_key):
+    """Return all monitors but the provider monitors, see `monitor_from_v3()`.
+
+    The raw list is kept on disk for CACHE_TTL_SECONDS and dropped by every
+    write of this collection, so a play over many monitors fetches it once per
+    change instead of once per task.
+    """
+    items = _cache_read(_MONITORS_V3_CACHE, api_key, {})
+    if items is None:
+        success, items = _list_v3(module, api_key, f'monitors?limit={_fresh_limit()}')
+        if not success:
+            return False, items
+        for item in items:
+            _strip_password(item, api_key)
+        _cache_write(_MONITORS_V3_CACHE, api_key, {}, items)
+    return True, [
+        monitor_from_v3(item)
+        for item in items
+        if item.get('type') != PROVIDER_MONITOR_TYPE
+    ]
+
+
+def _monitor_write(module, api_key, method, path, body):
+    success, result = _request_v3(module, api_key, method, path, body)
+    _invalidate_monitor_caches()
+    if not success:
+        return False, result
+    result = _unwrap_v3(result)
+    if isinstance(result, dict) and 'id' in result:
+        return True, monitor_from_v3(_strip_password(result, api_key))
+    return True, result
+
+
+def create_monitor(module, api_key, body):
+    return _monitor_write(module, api_key, 'POST', 'monitors', body)
+
+
+def update_monitor(module, api_key, monitor_id, body):
+    return _monitor_write(module, api_key, 'PATCH', f'monitors/{monitor_id}', body)
+
+
+def pause_monitor(module, api_key, monitor_id, paused):
+    action = 'pause' if paused else 'start'
+    return _monitor_write(
+        module, api_key, 'POST', f'monitors/{monitor_id}/{action}', None
+    )
+
+
+def delete_monitor(module, api_key, monitor_id):
+    """Delete the monitor. A monitor that is already gone counts as deleted."""
+    success, result = _monitor_write(
+        module, api_key, 'DELETE', f'monitors/{monitor_id}', None
+    )
+    if not success and _is_not_found(result):
+        return True, None
+    return success, result
+
+
+def get_monitor_groups(module, api_key):
+    """Return the monitor groups as a list of {'id', 'name', ...}."""
+    return _list_v3(module, api_key, 'monitor-groups')
+
+
 # --- Third-party providers (v3 only) -----------------------------------------
 # UptimeRobot watches the status page of a provider (Cloudflare, GitHub, ...)
 # as a monitor of the type THIRD_PARTY_SERVICE. v2 knows neither the provider
@@ -916,11 +1072,7 @@ def delete_psp(module, api_key, psp_id):
 #   only on update. `notify` needs both of its keys.
 # * `trackedComponentIds` comes back as sent (unsorted, duplicates kept); an
 #   empty list is stored as null, which stands for every component.
-# * GET /monitors is answered from a cache for 60 seconds (`x-cache: HIT`),
-#   so it misses a monitor created in the meantime and still shows a deleted
-#   one. The cache is keyed by the query parameters the API knows: another
-#   `limit` gets a fresh answer, an unknown parameter or `Cache-Control:
-#   no-cache` does not. GET /monitors/{id} is not cached.
+# * The list of monitors is cached, see "Monitors (v3)".
 
 PROVIDER_MONITOR_TYPE = 'THIRD_PARTY_SERVICE'
 PROVIDER_SEVERITIES = ('all', 'major', 'none')
@@ -968,15 +1120,14 @@ def get_provider(module, api_key, provider_id):
 def get_provider_monitor(module, api_key, provider):
     """Return the monitor that tracks `provider` (a catalog entry), or None.
 
-    The list is cached on the server side for 60 seconds, which would hide a
-    monitor created just before. A `limit` that changes every second and only
-    repeats after 100 seconds always gets a fresh answer. The name filter
-    leaves a handful of monitors at most, so the page size does not matter.
-    The monitor itself is then read by ID, which is never cached.
+    The list is cached on the server side, which would hide a monitor created
+    just before, hence `_fresh_limit()`. The monitor itself is then read by
+    ID, which is never cached.
     """
-    limit = 101 + int(time.time()) % 100
     success, monitors = _list_v3(
-        module, api_key, f'monitors?limit={limit}&name={quote(provider["name"])}'
+        module,
+        api_key,
+        f'monitors?limit={_fresh_limit()}&name={quote(provider["name"])}',
     )
     if not success:
         return False, monitors
@@ -999,7 +1150,7 @@ def get_provider_monitor(module, api_key, provider):
 
 def new_provider_monitor(module, api_key, body):
     success, result = _request_v3(module, api_key, 'POST', 'monitors', body)
-    _cache_invalidate('getMonitors')
+    _invalidate_monitor_caches()
     return success, _unwrap_v3(result) if success else result
 
 
@@ -1007,7 +1158,7 @@ def edit_provider_monitor(module, api_key, monitor_id, body):
     success, result = _request_v3(
         module, api_key, 'PATCH', f'monitors/{monitor_id}', body
     )
-    _cache_invalidate('getMonitors')
+    _invalidate_monitor_caches()
     return success, _unwrap_v3(result) if success else result
 
 
@@ -1016,7 +1167,7 @@ def delete_provider_monitor(module, api_key, monitor_id):
     success, result = _request_v3(
         module, api_key, 'DELETE', f'monitors/{monitor_id}', None
     )
-    _cache_invalidate('getMonitors')
+    _invalidate_monitor_caches()
     if not success and _is_not_found(result):
         return True, None
     return success, result

@@ -22,6 +22,8 @@ __metaclass__ = type
 
 import io
 import json
+import shutil
+import tempfile
 import unittest
 from unittest import mock
 
@@ -59,33 +61,11 @@ class TestTranslateHelpers(unittest.TestCase):
         self.assertEqual(params['type'], 1)
         self.assertEqual(params['interval'], 300)
 
-    def test_sub_type_presets_are_codes_not_ports(self):
-        # 'https' was sent as 443, which UptimeRobot rejects without `port`
-        # (UptimeRobot v2 API, 2026-10-09).
-        params = {'sub_type': 'https'}
-        ur._translate_keys(params, {'sub_type': ur.MONITOR_SUB_TYPE})
-        self.assertEqual(params['sub_type'], 2)
+    def test_presets_stand_for_their_well_known_ports(self):
         self.assertEqual(
-            ur.MONITOR_SUB_TYPE,
-            {
-                'custom': 99,
-                'ftp': 3,
-                'http': 1,
-                'https': 2,
-                'imap': 6,
-                'pop3': 5,
-                'smtp': 4,
-            },
+            ur.MONITOR_SUB_TYPE_PORT,
+            {'ftp': 21, 'http': 80, 'https': 443, 'imap': 143, 'pop3': 110, 'smtp': 25},
         )
-
-    def test_every_preset_but_custom_has_a_port(self):
-        self.assertEqual(
-            set(ur.MONITOR_SUB_TYPE_PORT), set(ur.MONITOR_SUB_TYPE) - {'custom'}
-        )
-
-    def test_post_content_type_application_json(self):
-        self.assertEqual(ur.POST_CONTENT_TYPE['application/json'], 1)
-        self.assertEqual(ur.POST_CONTENT_TYPE['content/json'], 1)
 
 
 class _FakeModule:
@@ -397,10 +377,6 @@ class TestNewMWindow(unittest.TestCase):
         self.assertNotIn('Authorization', calls[0]['headers'])
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class TestListV3(unittest.TestCase):
     """v3 lists are paged with a `nextLink`, which is a complete URL."""
 
@@ -530,3 +506,200 @@ class TestResolveAlertContacts(unittest.TestCase):
         result, listing = self.resolve([])
         self.assertEqual(result, [])
         listing.assert_not_called()
+
+
+class TestMonitorFromV3(unittest.TestCase):
+    """A v3 monitor is read into the names and values of the module options."""
+
+    ITEM = {  # noqa: RUF012
+        'assignedAlertContacts': [
+            {'alertContactId': '7848371', 'threshold': 1, 'recurrence': 0},
+            {'alertContactId': 7848370, 'threshold': 0, 'recurrence': 30},
+        ],
+        'authType': 'HTTP_BASIC',
+        'checkSSLErrors': True,
+        'customHttpHeaders': [],
+        'domainExpirationReminder': True,
+        'followRedirections': False,
+        'friendlyName': '001 www.example.com/?a&#061;b',
+        'gracePeriod': 30,
+        'groupId': 0,
+        'heartbeatUrl': None,
+        'httpMethodType': 'GET',
+        'httpPassword': 'linuxfabrik',
+        'httpPasswordDigest': 'd1g35t',
+        'httpUsername': 'user',
+        'id': 805000001,
+        'interval': 60,
+        'keywordCaseType': 1,
+        'keywordType': 'ALERT_NOT_EXISTS',
+        'keywordValue': 'OK',
+        'maintenanceWindows': [{'id': 254626}, {'id': 254625}],
+        'port': None,
+        'postValueData': {'b': 1, 'a': 2},
+        'postValueType': 'RAW_JSON',
+        'sslExpirationReminder': False,
+        'status': 'LOOKS_DOWN',
+        'successHttpResponseCodes': ['2xx', '401'],
+        'tags': [{'id': 2, 'name': 'web'}, {'id': 1, 'name': 'prod'}],
+        'timeout': 30,
+        'type': 'KEYWORD',
+        'url': 'https://www.example.com/?a&#061;b',
+    }
+
+    def test_all_fields(self):
+        self.assertEqual(
+            ur.monitor_from_v3(dict(self.ITEM)),
+            {
+                'accepted_statuscodes': ['2xx', '401'],
+                'alert_contacts': [
+                    {'id': 7848370, 'threshold': 0, 'recurrence': 30},
+                    {'id': 7848371, 'threshold': 1, 'recurrence': 0},
+                ],
+                'custom_http_headers': {},
+                'domain_expiration_reminder': True,
+                'follow_redirects': False,
+                'friendly_name': '001 www.example.com/?a=b',
+                'grace_period': 30,
+                'group_id': 0,
+                'heartbeat_url': None,
+                'http_auth_type': 'basic',
+                'http_method': 'get',
+                'http_password_digest': 'd1g35t',
+                'http_username': 'user',
+                'id': 805000001,
+                'ignore_ssl_errors': False,
+                'interval': 60,
+                'keyword_case_type': 'ci',
+                'keyword_type': 'notex',
+                'keyword_value': 'OK',
+                'mwindows': [254625, 254626],
+                'port': None,
+                'post_type': 'raw data',
+                'post_value': '{"a": 2, "b": 1}',
+                'ssl_expiration_reminder': False,
+                'status': 'seems_down',
+                'tags': ['prod', 'web'],
+                'timeout': 30,
+                'type': 'keyw',
+                'url': 'https://www.example.com/?a=b',
+            },
+        )
+
+    def test_values_without_a_label_are_passed_on_in_lower_case(self):
+        monitor = ur.monitor_from_v3(
+            {'type': 'DNS', 'status': 'NEW_STATE', 'authType': None}
+        )
+        self.assertEqual(monitor['type'], 'dns')
+        self.assertEqual(monitor['status'], 'NEW_STATE')
+        self.assertIsNone(monitor['http_auth_type'])
+        self.assertIsNone(monitor['keyword_case_type'])
+        self.assertIsNone(monitor['ignore_ssl_errors'])
+
+    def test_no_password_has_no_digest(self):
+        self.assertEqual(ur.password_digest('', 'k'), '')
+        self.assertEqual(ur.password_digest(None, 'k'), '')
+        self.assertEqual(len(ur.password_digest('linuxfabrik', 'k')), 64)
+
+    def test_digest_is_keyed_with_the_api_key(self):
+        self.assertNotEqual(
+            ur.password_digest('linuxfabrik', 'k'),
+            ur.password_digest('linuxfabrik', 'other'),
+        )
+
+
+class TestListMonitors(unittest.TestCase):
+    """The list leaves out provider monitors and gets around the API cache."""
+
+    def setUp(self):
+        self.cache_dir = tempfile.mkdtemp(prefix='lfops_uptimerobot_list_')
+        self.urls = []
+
+    def tearDown(self):
+        shutil.rmtree(self.cache_dir, ignore_errors=True)
+
+    def list(self, now=1797175000):
+        def fake_fetch_url(module, url, **_kwargs):
+            self.urls.append(url)
+            data = [
+                {'id': 1, 'type': 'HTTP', 'friendlyName': 'a', 'httpPassword': 'x'},
+                {'id': 2, 'type': 'THIRD_PARTY_SERVICE', 'friendlyName': 'GitHub'},
+            ]
+            return _FakeResponse({'data': data, 'nextLink': None}), {'status': 200}
+
+        with mock.patch.object(
+            ur, 'fetch_url', side_effect=fake_fetch_url
+        ), mock.patch.object(ur, 'CACHE_DIR', self.cache_dir), mock.patch.object(
+            ur.time, 'time', return_value=now
+        ):
+            return ur.list_monitors(_FakeModule(), 'k')
+
+    def test_provider_monitors_are_left_out(self):
+        success, monitors = self.list()
+        self.assertTrue(success)
+        self.assertEqual([m['friendly_name'] for m in monitors], ['a'])
+        self.assertEqual(
+            monitors[0]['http_password_digest'], ur.password_digest('x', 'k')
+        )
+
+    def test_second_call_is_answered_from_disk(self):
+        self.assertEqual(self.list(), self.list())
+        self.assertEqual(len(self.urls), 1)
+
+    def test_limit_changes_every_second_and_stays_valid(self):
+        limits = set()
+        for second in range(100):
+            with mock.patch.object(ur.time, 'time', return_value=1797175000 + second):
+                limits.add(ur._fresh_limit())
+        self.assertEqual(len(limits), 100)
+        self.assertTrue(min(limits) >= 101 and max(limits) <= 200)
+
+
+class TestMonitorWrites(unittest.TestCase):
+    def call(self, function, status, payload, *args):
+        calls = []
+
+        def fake_fetch_url(module, url, data=None, method=None, **_kwargs):
+            calls.append((method, url.split('/v3/')[1], data))
+            if status >= 300:
+                return None, {'status': status, 'msg': 'HTTP Error', 'body': b'{}'}
+            return _FakeResponse(payload), {'status': status}
+
+        with mock.patch.object(
+            ur, 'fetch_url', side_effect=fake_fetch_url
+        ), mock.patch.object(ur, '_cache_invalidate') as invalidate:
+            result = function(_FakeModule(), 'k', *args)
+        return result, calls, [c[0][0] for c in invalidate.call_args_list]
+
+    def test_update_returns_the_translated_monitor_and_drops_both_caches(self):
+        result, calls, invalidated = self.call(
+            ur.update_monitor,
+            200,
+            {'id': 7, 'type': 'HTTP', 'friendlyName': 'a', 'httpPassword': 'x'},
+            7,
+            {'interval': 60},
+        )
+        self.assertEqual(calls, [('PATCH', 'monitors/7', b'{"interval": 60}')])
+        self.assertTrue(result[0])
+        self.assertEqual(result[1]['friendly_name'], 'a')
+        self.assertNotIn('httpPassword', result[1])
+        self.assertEqual(invalidated, ['getMonitors', 'v3monitors'])
+
+    def test_pause_and_start(self):
+        for paused, action in ((True, 'pause'), (False, 'start')):
+            _, calls, _ = self.call(ur.pause_monitor, 201, {'id': 7}, 7, paused)
+            self.assertEqual(calls, [('POST', f'monitors/7/{action}', None)])
+
+    def test_deleting_a_monitor_that_is_gone_is_not_an_error(self):
+        result, _, invalidated = self.call(ur.delete_monitor, 404, None, 7)
+        self.assertEqual(result, (True, None))
+        self.assertEqual(invalidated, ['getMonitors', 'v3monitors'])
+
+    def test_other_errors_are_passed_on(self):
+        result, _, _ = self.call(ur.delete_monitor, 500, None, 7)
+        self.assertFalse(result[0])
+        self.assertIn('HTTP 500', result[1])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **plugin:uptimerobot_monitor, role:uptimerobot**: The monitor options `custom_http_statuses`, `disable_domain_expire_notifications` and `post_content_type` are gone, because API v3 of UptimeRobot, which the module now uses, has no counterpart. Use `accepted_statuscodes` and `domain_expiration_reminder` instead. An empty `alert_contacts` or `mwindows` list now detaches all contacts or windows instead of being ignored.
 * **role:apache_httpd**: The HSTS header no longer carries `includeSubDomains` and `preload` by default, so a visit to one host name no longer locks browsers out of other subdomains that lack a valid certificate. Domains on the HSTS preload list, or meant to get there, set `apache_httpd__mod_headers_strict_transport_security: 'max-age=63072000; includeSubDomains; preload'`, otherwise they may be dropped from the list.
 * **role:crypto_policy**: On RHEL 9, the default policy adds the `PQ` sub-policy, so TLS and SSH use the hybrid post-quantum key exchange with clients that support it, after the reboot the role requests. Hosts whose repositories stop before RHEL 9.7 fail with `Unknown policy 'PQ'`; set `crypto_policy__policy` to the previous value there.
 * **role:acme_sh**: Certificates are issued as ECDSA P-384 instead of P-256, and existing P-256 certificates are reissued on the next run. Set `acme_sh__key_length: 'ec-256'` to keep them.
@@ -21,7 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 * **plugin:uptimerobot_provider, role:uptimerobot**: Tracks the status pages of third-party providers such as Cloudflare, GitHub or Hetzner with `uptimerobot__providers`, optionally limited to the components in use, and alerts when a provider reports an outage.
 * **role:mariadb_server**: `plugin_hash_string` for users, for example to let the operating system user `root` log in as an account with few privileges through `unix_socket`.
-* **plugin:uptimerobot_monitor, role:uptimerobot**: Monitors take `accepted_statuscodes`, the list of HTTP status codes that count as up, and `alert_contacts` as a plain list of names, with `alert_threshold` and `alert_recurrence` set once per monitor.
+* **plugin:uptimerobot_monitor, role:uptimerobot**: Monitors take `accepted_statuscodes`, the list of HTTP status codes that count as up, and `alert_contacts` as a plain list of names, with `alert_threshold` and `alert_recurrence` set once per monitor. They also take `tags`, `group`, `follow_redirects`, `ssl_expiration_reminder`, `domain_expiration_reminder`, `grace_period` for heartbeat monitors, and `bearer` and `none` as `http_auth_type`.
 * **role:certmonger, playbook:certmonger**: Requests certificates from the FreeIPA certificate authority and has certmonger renew them. They are stored under the same paths as the certificates of the `acme_sh` role.
 * **role:postgresql_server**: Serves TLS with the certificate and key given in `postgresql_server__conf_ssl_cert_file` and `postgresql_server__conf_ssl_key_file`, for example one issued by the `acme_sh` role.
 * **role:hapi_fhir, playbook:hapi_fhir**: Runs a HAPI FHIR server as a Podman container against a PostgreSQL database, optionally with Master Data Management (MDM) and a verified TLS connection to the database.
@@ -34,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **plugin:uptimerobot_monitor, role:uptimerobot**: Monitors are managed through API v3 of UptimeRobot. A changed `http_password` is detected and applied, and `status: 'paused'` also works for a monitor that is created in the same run.
 * **role:system_update**: The "AIDE reported changes" mail contains the AIDE report instead of only the path of the log file.
 * **role:mariadb_server**: The TLS key belongs to `root:mysql` with mode `0640` instead of `mysql:mysql` with `0400`, and the certificate keeps its owner, so a certificate renewed by certmonger or acme.sh stays readable for MariaDB.
 * vHosts answer `HEAD` requests instead of 405, as link checkers, crawlers and `curl --head` expect (**role:apache_httpd**, **role:grav**, **role:icingaweb2**, **role:librenms**, **role:mastodon**, **role:wordpress**).
@@ -48,7 +50,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 * **role:certmonger**: A service that does not run as root can still read its key after a renewal (`key_owner`, `key_mode`), and the `reload_cmd` also runs on hosts with SELinux.
-* **plugin:uptimerobot_monitor, role:uptimerobot**: `custom_http_headers` given as a dict is no longer rejected with `must be an object`, and monitors with `custom_http_headers` or `custom_http_statuses` no longer report `changed` on every run.
+* **plugin:uptimerobot_monitor, role:uptimerobot**: `custom_http_headers` given as a dict is no longer rejected with `must be an object`, and monitors with `custom_http_headers` or `post_type` no longer report `changed` on every run ([#729](https://github.com/Linuxfabrik/lfops/issues/729)).
 * **role:postgresql_server**: `postgresql_server__privs__*_var` no longer aborts the run with `unhashable type: 'list'`.
 * **role:glances, role:aide**: On RHEL 10, running glances as root no longer leaves an AIDE finding.
 * **role:postfix**: Postfix no longer warns `database ... is older than source file` after a run on a host with a lagging clock.

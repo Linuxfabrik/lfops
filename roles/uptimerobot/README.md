@@ -23,7 +23,7 @@ The role works with six concepts that map 1:1 to UptimeRobot's data model and to
 
 The role chains the five CRUD modules in the right order: maintenance windows first, then monitors (which can reference windows by name), then providers, then PSPs (which reference monitors by name), finally the alert-contact cleanup.
 
-The modules currently target UptimeRobot API v2 (POST + form-urlencoded), except for `linuxfabrik.lfops.uptimerobot_provider`, which needs API v3, as does creating a recurring maintenance window. The full reference for that API — endpoint paths, parameters, return shapes, enumerations — lives at <https://uptimerobot.com/api/legacy/>. A future migration to API v3 stays local to `plugins/module_utils/uptimerobot.py` and does not change the role's variables or task layout.
+`linuxfabrik.lfops.uptimerobot_monitor` and `linuxfabrik.lfops.uptimerobot_provider` use UptimeRobot API v3 (JSON, API key as bearer token). The other modules use API v2 (POST + form-urlencoded), except for creating a recurring maintenance window, which needs v3 as well. The reference for v2 — endpoint paths, parameters, return shapes, enumerations — lives at <https://uptimerobot.com/api/legacy/>. Which API a module uses stays local to `plugins/module_utils/uptimerobot.py` and does not show in the role's variables or task layout.
 
 
 ### API Limits and Wire-Format Quirks
@@ -36,10 +36,11 @@ UptimeRobot's API has a few sharp edges that are useful to know up front. The mo
     * On HTTP 429 the response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` and `Retry-After`. The wrapper sleeps for `Retry-After` (capped at 60s) and retries once; a second 429 fails the task with the rate-limit headers in the message. For inventories with hundreds of monitors, run the role serially (no `serial:` / no `forks` against `localhost`) and consider a Pro key.
 * **Pagination**: `getMonitors` and friends return at most 50 items per page. The wrapper pages through automatically.
 * **`custom_http_headers`** is sent as a JSON object. Pass it as a dict in the inventory or as a JSON object string; anything else fails the task. An empty dict removes the headers from the monitor.
-* **`accepted_statuscodes`** lists the HTTP status codes that count as up, as codes or inclusive ranges, e.g. `['200-299', '401']`. Every other code counts as down. UptimeRobot only knows a fixed set of codes (for example 200 to 208 and 226, but not 209 to 225); an item that matches none of them fails the task. Prefer it over `custom_http_statuses`.
-* **`custom_http_statuses`** uses an UptimeRobot-specific wire format: `'<code>:<flag>_<code>:<flag>'`, e.g. `'404:0_200:1'`. Underscore-separated pairs, colon between status and flag (1 = treat as up, 0 = treat as down). Only the listed codes are compared against the monitor: UptimeRobot reports the complete status table, including codes it derives on its own, so removing a pair from the list does not trigger an update.
-* **`alert_contacts`** is *not* exposed as a JSON list to the wire; it is a string of the form `id_threshold_recurrence-id_threshold_recurrence`. The role builds that string from the contacts in your inventory and from `alert_threshold` / `alert_recurrence` of the monitor, so you never write the wire form by hand.
-* **`mwindows`** is a dash-separated string of IDs (`12345-67890`); same story — the role builds it from `friendly_name` / `id`.
+* **`accepted_statuscodes`** lists the HTTP status codes that count as up, as codes, inclusive ranges or classes, e.g. `['200-299', '401']` or `['2xx', '401']`. Every other code counts as down. UptimeRobot only knows a fixed set of codes (for example 200 to 208 and 226, but not 209 to 225) and whole classes. A range is therefore sent as the known codes it covers, or as the class if it covers all of them; an item that matches no known code fails the task.
+* **`http_password`** is compared against the monitor like any other option. It is never returned by a module or shown in a diff, and the on-disk cache holds a digest instead of the password.
+* **Pausing** is not a property of a monitor but an action. `status: 'paused'` on a monitor that does not exist yet creates it and pauses it right away, so it might run one check in between.
+* **Empty lists** in `alert_contacts`, `mwindows` and `tags` detach everything, an empty `custom_http_headers` dict removes all headers. Leaving the key out keeps what the monitor has.
+* **Old monitors** can report a `=` in their name or URL as `&#061;`. The module decodes it, so such a monitor is found and does not show up as changed.
 * **PSP `monitors`** is comma-separated (`12345,67890`); ditto.
 * **Alert contacts** can only be created and edited through the UptimeRobot web UI. The API exposes delete only.
 * **Monitor `type` is immutable** — UptimeRobot will not change a monitor's type after creation. Recreate the monitor (`state: 'absent'` then `state: 'present'`) if you need to switch.
@@ -47,10 +48,11 @@ UptimeRobot's API has a few sharp edges that are useful to know up front. The mo
 
 ### Performance / Caching
 
-To keep the per-item API cost down when the role loops a CRUD module over a long list, `module_utils.uptimerobot` writes the four heavy `getX` responses (`getMonitors`, `getAlertContacts`, `getMWindows`, `getPSPs`) to a short-lived on-disk cache under `~/.cache/ansible-uptimerobot/` with a 60-second TTL. Cache files are mode `0600` because they hold the full resource list returned by the API.
+To keep the per-item API cost down when the role loops a CRUD module over a long list, `module_utils.uptimerobot` writes the list of monitors of API v3 and the four heavy `getX` responses of API v2 (`getMonitors`, `getAlertContacts`, `getMWindows`, `getPSPs`) to a short-lived on-disk cache under `~/.cache/ansible-uptimerobot/` with a 60-second TTL. Cache files are mode `0600` because they hold the full resource list returned by the API.
 
 * **Read calls** check the cache first; a hit replaces the (paginated) HTTP request entirely. Logged as `cache HIT <endpoint> (...)` in syslog.
 * **Mutating calls** (`newX` / `editX` / `deleteX`) succeed against the API and then invalidate the matching `getX` cache so the next read sees the post-write state.
+* **UptimeRobot itself** answers the list of monitors of API v3 from a cache of its own for 60 seconds. The modules get around it, so a monitor created or changed a moment ago is seen right away.
 * Cache files are per-engineer (the path is in your `$HOME`), so different engineers running against the same UptimeRobot account don't share state.
 * If you need to force a fresh read, delete the directory:
 
@@ -151,72 +153,92 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
     * `port`:
 
-        * Optional. TCP port for `type: 'port'`. Required with `sub_type: 'custom'`, and takes precedence over the port of any other `sub_type`.
+        * Optional. TCP port for `type: 'port'`. Required on create unless `sub_type` names a preset, and takes precedence over the port of any `sub_type`.
         * Type: Number.
 
     * `keyword_type` / `keyword_case_type` / `keyword_value`:
 
-        * Optional. For `type: 'keyw'`. `keyword_type` is `'exist'` (alert when keyword is present) or `'notex'` (alert when keyword is missing). `keyword_case_type` is `'cs'` or `'ci'`. `keyword_value` is the literal string searched for in the response body.
+        * Optional. For `type: 'keyw'`. `keyword_type` is `'exist'` (alert when keyword is present) or `'notex'` (alert when keyword is missing). `keyword_case_type` is `'cs'` or `'ci'`; a keyword monitor is created with `'cs'` unless told otherwise. `keyword_value` is the literal string searched for in the response body. `keyword_type` and `keyword_value` are required when creating a keyword monitor.
         * Type: String.
 
     * `interval`:
 
-        * Optional. Check interval in seconds. UptimeRobot enforces a per-plan minimum (e.g. 30s on Pro).
+        * Optional. Check interval in seconds. UptimeRobot enforces a per-plan minimum. A monitor is created with `300` unless told otherwise.
         * Type: Number.
 
     * `timeout`:
 
-        * Optional. Per-check timeout in seconds.
+        * Optional. Per-check timeout in seconds, at most `60`. Not used by `type: 'beat'`. A monitor is created with `30` unless told otherwise.
+        * Type: Number.
+
+    * `grace_period`:
+
+        * Optional. For `type: 'beat'`: seconds to wait past the expected heartbeat before alerting.
         * Type: Number.
 
     * `status`:
 
-        * Optional. `'up'` un-pauses the monitor, `'paused'` pauses it. Only honoured on update.
+        * Optional. `'up'` resumes the monitor, `'paused'` pauses it. A monitor created with `'paused'` is paused right after its creation.
         * Type: String.
 
     * `http_method`:
 
-        * Optional. HTTP method for HTTP(S) monitors (`'get'`, `'head'`, `'post'`, `'put'`, `'patch'`, `'delete'`, `'options'`).
+        * Optional. HTTP method for HTTP(S) monitors (`'get'`, `'head'`, `'post'`, `'put'`, `'patch'`, `'delete'`, `'options'`). UptimeRobot uses `'head'` unless told otherwise.
         * Type: String.
 
     * `http_username` / `http_password` / `http_auth_type`:
 
-        * Optional. Auth credentials for HTTP(S) monitors. `http_auth_type` is `'basic'` or `'digest'`.
+        * Optional. Auth credentials for HTTP(S) monitors. `http_auth_type` is `'basic'`, `'bearer'`, `'digest'` or `'none'`.
         * Type: String.
 
-    * `post_type` / `post_value` / `post_content_type`:
+    * `post_type` / `post_value`:
 
-        * Optional. Request body payload for `POST` / `PUT` / `PATCH` checks. `post_type` is `'key-value'` or `'raw data'`. `post_content_type` is `'text/html'` or `'application/json'` (`'content/json'` is accepted as well).
+        * Optional. Request body payload for `POST` / `PUT` / `PATCH` checks. `post_type` is `'key-value'` or `'raw data'`, which is sent as JSON. A `post_value` that holds a JSON object or array is sent as such.
         * Type: String.
 
     * `custom_http_headers`:
 
-        * Optional. Extra HTTP headers. Pass a dict or a JSON object string.
+        * Optional. Extra HTTP headers. Pass a dict or a JSON object string. The headers are replaced as a whole.
         * Type: Dict / String.
 
     * `accepted_statuscodes`:
 
-        * Optional. HTTP status codes that count as up, as codes (`'401'`) or inclusive ranges (`'200-299'`). Every other code counts as down. Without it, UptimeRobot treats 2xx and 3xx codes as up. Cannot be combined with `custom_http_statuses`.
+        * Optional. HTTP status codes that count as up, as codes (`'401'`), inclusive ranges (`'200-299'`) or classes (`'2xx'`). Every other code counts as down. Without it, UptimeRobot treats 2xx and 3xx codes as up.
         * Type: List of strings.
-
-    * `custom_http_statuses`:
-
-        * Optional. Override which HTTP status codes count as up vs. down. UptimeRobot wire format applies (see UptimeRobot's documentation). Cannot be combined with `accepted_statuscodes`.
-        * Type: String.
 
     * `ignore_ssl_errors`:
 
         * Optional. If `true`, accept invalid / self-signed TLS certificates.
         * Type: Bool.
 
-    * `disable_domain_expire_notifications`:
+    * `ssl_expiration_reminder`:
 
-        * Optional. `'disable'` silences UptimeRobot's domain-expiry warnings, `'enable'` keeps them on.
+        * Optional. Whether UptimeRobot notifies when the TLS certificate is about to expire.
+        * Type: Bool.
+
+    * `domain_expiration_reminder`:
+
+        * Optional. Whether UptimeRobot notifies when the domain is about to expire.
+        * Type: Bool.
+
+    * `follow_redirects`:
+
+        * Optional. Whether the check follows HTTP redirects.
+        * Type: Bool.
+
+    * `tags`:
+
+        * Optional. Tags of the monitor. UptimeRobot creates a missing tag. The list is replaced on every run.
+        * Type: List of strings.
+
+    * `group`:
+
+        * Optional. Name of an existing monitor group to put the monitor into. An empty string takes it out of its group.
         * Type: String.
 
     * `alert_contacts`:
 
-        * Optional. Existing alert contacts to notify, each given as its friendly name. An item may also be a `{friendly_name | id, threshold, recurrence}` dict, whose `threshold` and `recurrence` then override `alert_threshold` and `alert_recurrence` for that contact.
+        * Optional. Existing alert contacts to notify, each given as its friendly name. A monitor is created without contacts unless told otherwise. An item may also be a `{friendly_name | id, threshold, recurrence}` dict, whose `threshold` and `recurrence` then override `alert_threshold` and `alert_recurrence` for that contact.
         * Type: List of strings or dictionaries.
 
     * `alert_recurrence`:
@@ -227,7 +249,7 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
     * `alert_threshold`:
 
-        * Optional. Alert delay for the `alert_contacts` (0 = immediately).
+        * Optional. Alert delay in minutes for the `alert_contacts` (0 = immediately).
         * Type: Number.
         * Default: `0`
 
