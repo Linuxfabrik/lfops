@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # {{ ansible_managed }}
-# 2026120701
+# 2026121301
 
 # Apply Rocky Linux security hot-fixes from the dedicated `security` repository,
 # together with the dependencies they need from the other enabled repositories,
@@ -47,6 +47,20 @@ send_msg () {
         --data-urlencode "parse_mode=HTML" --data-urlencode "disable_web_page_preview=true" \
         "{{ system_update__rocketchat_url }}"
 {% endif %}
+}
+
+aide_report () {
+    # print the AIDE report saved at $1 for the mail body, cut off after
+    # AIDE_REPORT_MAX_BYTES: a report lists every finding, on a host that drifted far that is
+    # megabytes. The summary and the lists of added, removed and changed entries come first,
+    # so the cut costs the per-file details at the end.
+    # Verified against aide 0.16 on Rocky 8 and 0.19.2 on Rocky 9.
+    local report="$1" size
+    head --bytes="$AIDE_REPORT_MAX_BYTES" "$report"
+    size=$(stat --format=%s "$report")
+    if [ "${size:-0}" -gt "$AIDE_REPORT_MAX_BYTES" ]; then
+        printf '\n\n[Report cut off after %s of %s bytes, the rest is in %s]\n' "$AIDE_REPORT_MAX_BYTES" "$size" "$report"
+    fi
 }
 
 {% if system_update__security_post_update_code | length %}
@@ -145,6 +159,9 @@ fi
 AIDE_CONFIG='/etc/aide.conf'
 AIDE_DB='/var/lib/aide/aide.db.gz'
 AIDE_DB_NEW='/var/lib/aide/aide.db.new.gz'
+# send_msg hands the body to curl as one argument, which the kernel limits to 128 KiB
+# (MAX_ARG_STRLEN), and mail relays limit the message size.
+AIDE_REPORT_MAX_BYTES=65536
 AIDE_UNIT='aidecheck'
 
 # check before the transaction, the same way update-and-reboot does, and only re-baseline
@@ -166,7 +183,9 @@ if systemctl is-active --quiet "${AIDE_UNIT}.timer"; then
     elif [ "$AIDE_CHECK_RC" -lt 8 ]; then
         log "AIDE reported changes before the security update; the database will not be re-baselined"
         cp /var/log/aide/aide.log /var/log/aide/aide.log-pre-security-update
-        send_msg "$SUBJECT_PREFIX - AIDE reported changes before Security Update" "Please check the logfile at /var/log/aide/aide.log-pre-security-update (saved before the update ran)."
+        send_msg "$SUBJECT_PREFIX - AIDE reported changes before Security Update" "The AIDE check before the security update reported changes, so the AIDE database will not be updated after the update. The report, also kept at /var/log/aide/aide.log-pre-security-update:
+
+$(aide_report /var/log/aide/aide.log-pre-security-update)"
     else
         log "AIDE check failed with exit code ${AIDE_CHECK_RC} before the security update; the database will not be re-baselined"
         send_msg "$SUBJECT_PREFIX - AIDE check failed before Security Update" "The AIDE check before the security update could not run (exit code ${AIDE_CHECK_RC}), so the AIDE database will not be updated after the update. Output:

@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:system_update**: The "AIDE reported changes" mail contains the AIDE report instead of only the path of the log file.
 * **role:mariadb_server**: The TLS key belongs to `root:mysql` with mode `0640` instead of `mysql:mysql` with `0400`, and the certificate keeps its owner, so a certificate renewed by certmonger or acme.sh stays readable for MariaDB.
 * vHosts answer `HEAD` requests instead of 405, as link checkers, crawlers and `curl --head` expect (**role:apache_httpd**, **role:grav**, **role:icingaweb2**, **role:librenms**, **role:mastodon**, **role:wordpress**).
 * **role:apache_tomcat**: On Tomcat 10.1, the access log no longer contains the thread name and the request duration, and stuck threads are no longer logged, as the RHEL 10 package ships it.
