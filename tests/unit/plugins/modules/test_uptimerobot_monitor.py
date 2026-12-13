@@ -64,6 +64,56 @@ class TestNormalizeMwindows(unittest.TestCase):
         self.assertEqual(mod._normalize_desired_mwindows(''), '')
 
 
+# getMonitors returns the complete up/down table, including codes nobody sent,
+# so only the codes listed in the desired wire string are compared. Table taken
+# (shortened) from a monitor configured with `200:0_401:1`.
+API_STATUS_TABLE = {
+    'up': [401],
+    'down': [200, 201, 204, 301, 302, 400, 403, 404, 500, 503],
+}
+
+
+class TestNormalizeCustomHttpStatuses(unittest.TestCase):
+    def test_matching_listed_codes_compare_equal(self):
+        current, desired = mod._normalize_custom_http_statuses(
+            API_STATUS_TABLE, '200:0_401:1'
+        )
+        self.assertEqual(current, desired)
+        self.assertEqual(desired, '200:0_401:1')
+
+    def test_changed_code_is_a_diff(self):
+        current, desired = mod._normalize_custom_http_statuses(
+            API_STATUS_TABLE, '200:0_401:0'
+        )
+        self.assertEqual(current, '200:0_401:1')
+        self.assertNotEqual(current, desired)
+
+    def test_unknown_code_is_a_diff(self):
+        current, desired = mod._normalize_custom_http_statuses(
+            API_STATUS_TABLE, '999:1'
+        )
+        self.assertEqual(current, '999:?')
+        self.assertNotEqual(current, desired)
+
+    def test_missing_table_is_a_diff(self):
+        current, desired = mod._normalize_custom_http_statuses(None, '200:0')
+        self.assertEqual(current, '200:?')
+        self.assertNotEqual(current, desired)
+
+    def test_no_diff_through_diff_for_update(self):
+        current, desired = mod._normalize_custom_http_statuses(
+            API_STATUS_TABLE, '200:0_401:1'
+        )
+        self.assertEqual(
+            mod.ur.diff_for_update(
+                {'custom_http_statuses': current},
+                {'custom_http_statuses': desired},
+                ['custom_http_statuses'],
+            ),
+            {},
+        )
+
+
 class TestApplySubTypePort(unittest.TestCase):
     # UptimeRobot ignores sub_type on edit and reports 1 for it on every port
     # monitor, so a preset has to travel, and compare, as its port.
