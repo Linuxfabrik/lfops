@@ -591,6 +591,7 @@ def get_monitors(module, api_key, search=None):
     # custom headers, etc. as null. The literal `True` here is intentional —
     # the API rejects the int `1` on this particular flag.
     params['alert_contacts'] = 1
+    params['custom_http_headers'] = 1
     params['custom_http_statuses'] = 1
     params['mwindows'] = 1
     params['http_request_details'] = True
