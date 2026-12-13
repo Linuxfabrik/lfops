@@ -42,3 +42,14 @@
         owner: 'root'
         group: 'root'
         mode: 0o600
+
+
+# The server runs without TLS first, as on a host that gets its certificate later. Converge then
+# turns TLS on and adds the hostssl record in one run against the running server.
+- name: 'Install PostgreSQL without TLS'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.postgresql_server'
+  vars:
+    postgresql_server__conf_ssl_ca_file: ''
+    postgresql_server__conf_ssl_cert_file: ''
+    postgresql_server__conf_ssl_key_file: ''
+    postgresql_server__pg_hba_host_entries__group_var: []
