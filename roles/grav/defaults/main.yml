@@ -37,6 +37,7 @@ grav__apache_httpd__vhosts__dependent_var:
       - 'xsl'
     allowed_http_methods:
       - 'GET'
+      - 'HEAD'
       - 'OPTIONS'
     virtualhost_port: 80
     conf_allow_override: 'All'

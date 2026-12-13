@@ -63,6 +63,7 @@ apache_httpd__vhosts__host_var:
     allowed_http_methods:
       - 'DELETE'
       - 'GET'
+      - 'HEAD'
       - 'OPTIONS'
       - 'POST'
       - 'PUT'

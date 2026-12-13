@@ -25,6 +25,7 @@ wordpress__apache_httpd__vhosts__dependent_var:
     template: 'wordpress'
     allowed_http_methods:
       - 'GET'
+      - 'HEAD'
       - 'OPTIONS'
       - 'POST'
     virtualhost_port: 80

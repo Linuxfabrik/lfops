@@ -22,6 +22,7 @@ icingaweb2__apache_httpd__vhosts__dependent_var:
     allowed_http_methods:
       - 'DELETE' # for the icinga director api
       - 'GET'
+      - 'HEAD'
       - 'OPTIONS'
       - 'POST'
       - 'PUT' # for grafana grizzly
