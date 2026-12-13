@@ -21,8 +21,8 @@ freeipa_server__ipa_admin_password: 'linuxfabrik'
 
 # The VMs have no DNS server that knows the FreeIPA domain, so the clients cannot discover the
 # server and are told where it is.
-ipaclient_domain: 'lfops.test'
-ipaclient_servers:
+ipaclient_domain: 'lfops.test' # noqa var-naming[pattern] variable of the freeipa.ansible_freeipa collection
+ipaclient_servers: # noqa var-naming[pattern] variable of the freeipa.ansible_freeipa collection
   - '{{ __molecule__certmonger_server }}.lfops.test'
 
 __molecule__certmonger_server: '{{ groups["lfops_freeipa_server"] | first }}'

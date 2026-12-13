@@ -432,21 +432,22 @@
     when:
       - 'mariadb_server__cnf_tmpdir__combined_var | length > 0'
 
-  - name: 'Make sure mariadb can read the SSL cert'
+  # The certificate and its key stay with root, MariaDB reads the key through its group. The tool
+  # that issued the certificate keeps renewing both, and one that writes the files anew with the
+  # owner it has on record (certmonger) does not undo what this role set on every renewal.
+  - name: 'chmod 0644 {{ mariadb_server__cnf_ssl_cert__combined_var }}'
     ansible.builtin.file:
       path: '{{ mariadb_server__cnf_ssl_cert__combined_var }}'
-      owner: 'mysql'
-      group: 'root'
       mode: 0o644
     when:
-      - 'mariadb_server__cnf_ssl_key__combined_var | length > 0'
+      - 'mariadb_server__cnf_ssl_cert__combined_var | length > 0'
 
-  - name: 'Make sure mariadb can read the SSL key'
+  - name: 'chown root:mysql {{ mariadb_server__cnf_ssl_key__combined_var }}; chmod 0640 {{ mariadb_server__cnf_ssl_key__combined_var }}'
     ansible.builtin.file:
       path: '{{ mariadb_server__cnf_ssl_key__combined_var }}'
-      owner: 'mysql'
+      owner: 'root'
       group: 'mysql'
-      mode: 0o400
+      mode: 0o640
     when:
       - 'mariadb_server__cnf_ssl_key__combined_var | length > 0'
 
@@ -972,6 +973,7 @@
       host: '{{ item["host"] }}'
       password: '{{ item["password"] | d(omit) }}'
       plugin: '{{ item["plugin"] | d(omit) }}'
+      plugin_hash_string: '{{ item["plugin_hash_string"] | d(omit) }}'
       tls_requires: '{{ item["tls_requires"] | d(omit) }}'
       priv: '{{ item["priv"] | join("/") if item["priv"] is defined else omit }}'
       state: '{{ item["state"] | d("present") }}'

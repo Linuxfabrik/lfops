@@ -1,0 +1,70 @@
+# One certificate per database server, each with the command that makes its server read the
+# renewed certificate without a restart.
+certmonger__certificates__group_var:
+  - name: '{{ inventory_hostname }}.lfops.test'
+    key_mode: '0640'
+    key_owner: 'root:postgres'
+    reload_cmd: 'systemctl reload postgresql-{{ postgresql_server__version }}.service'
+  - name: 'mariadb-{{ inventory_hostname }}.lfops.test'
+    key_mode: '0640'
+    key_owner: 'root:mysql'
+    reload_cmd: 'mariadb --user=certmonger --execute="FLUSH SSL"'
+
+# for the FreeIPA server that prepare.yml installs, and for the clients it joins
+freeipa_server__directory_manager_password: 'linuxfabrik'
+freeipa_server__ipa_admin_password: 'linuxfabrik'
+
+# The VMs have no DNS server that knows the FreeIPA domain, so the clients cannot discover the
+# server and are told where it is.
+ipaclient_domain: 'lfops.test' # noqa var-naming[pattern] variable of the freeipa.ansible_freeipa collection
+ipaclient_servers: # noqa var-naming[pattern] variable of the freeipa.ansible_freeipa collection
+  - '{{ __molecule__certmonger_server }}.lfops.test'
+
+# verify.yml connects to the name in the certificate, which resolves to the address of the VM,
+# so the admin has to be allowed from there as well.
+mariadb_server__admin_user:
+  username: 'mariadb-admin'
+  password: 'linuxfabrik'
+  host:
+    - '%'
+    - '127.0.0.1'
+    - '::1'
+    - 'localhost'
+mariadb_server__cnf_ssl_ca__group_var: '/etc/ipa/ca.crt'
+mariadb_server__cnf_ssl_cert__group_var: '/etc/pki/tls/certs/mariadb-{{ inventory_hostname }}.lfops.test.crt'
+mariadb_server__cnf_ssl_key__group_var: '/etc/pki/tls/private/mariadb-{{ inventory_hostname }}.lfops.test.key'
+mariadb_server__dump_user:
+  username: 'mariadb-dump'
+  password: 'linuxfabrik'
+
+# The reload command runs as root without a password. The account it uses is authenticated by
+# the socket, only for the operating system user root, and may reload, nothing else.
+mariadb_server__users__group_var:
+  - username: 'certmonger'
+    host: 'localhost'
+    plugin: 'unix_socket'
+    plugin_hash_string: 'root'
+    priv:
+      - '*.*:RELOAD'
+
+postgresql_server__conf_listen_addresses:
+  - '*'
+postgresql_server__conf_ssl_cert_file: '/etc/pki/tls/certs/{{ inventory_hostname }}.lfops.test.crt'
+postgresql_server__conf_ssl_key_file: '/etc/pki/tls/private/{{ inventory_hostname }}.lfops.test.key'
+postgresql_server__databases__group_var:
+  - name: 'app'
+    owner: 'app'
+# TLS only, from everywhere
+postgresql_server__pg_hba_host_entries__group_var:
+  - type: 'hostssl'
+    database: 'app'
+    user: 'app'
+    address: 'all'
+postgresql_server__users__group_var:
+  - username: 'app'
+    password: 'linuxfabrik'
+postgresql_server__version: '18'
+
+repo_mariadb__version: '11.8'
+
+__molecule__certmonger_server: '{{ groups["lfops_freeipa_server"] | first }}'

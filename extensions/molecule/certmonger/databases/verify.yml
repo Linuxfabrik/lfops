@@ -1,0 +1,112 @@
+# verify.yml runs after converge and again after the idempotence step. It asserts what a client
+# of the database servers sees: a certificate of the FreeIPA certificate authority for the name
+# it connects to, and the renewed one right after certmonger renewed it.
+- name: 'Verify PostgreSQL and MariaDB serve the certificates certmonger requested'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+
+  vars:
+
+    __molecule__postgresql_name: '{{ inventory_hostname }}.lfops.test'
+    __molecule__mariadb_name: 'mariadb-{{ inventory_hostname }}.lfops.test'
+    __molecule__psql: '/usr/pgsql-{{ postgresql_server__version }}/bin/psql --no-align --tuples-only --no-psqlrc'
+    # what the two servers present to a client right now
+    __molecule__served_serials_cmd: >-
+      set -o errexit -o pipefail;
+      openssl s_client -connect {{ __molecule__postgresql_name }}:5432 -starttls postgres < /dev/null 2> /dev/null
+      | openssl x509 -noout -serial;
+      openssl s_client -connect {{ __molecule__mariadb_name }}:3306 -starttls mysql < /dev/null 2> /dev/null
+      | openssl x509 -noout -serial
+    __molecule__file_serials_cmd: >-
+      set -o errexit;
+      openssl x509 -noout -serial -in /etc/pki/tls/certs/{{ __molecule__postgresql_name }}.crt;
+      openssl x509 -noout -serial -in /etc/pki/tls/certs/{{ __molecule__mariadb_name }}.crt
+
+  tasks:
+
+    # The clients only accept a certificate of the FreeIPA CA for the name they connect to, so a
+    # successful query proves that the server presents it and can read its key.
+    - name: 'psql with sslmode=verify-full'
+      ansible.builtin.command: >-
+        {{ __molecule__psql }}
+        "host={{ __molecule__postgresql_name }} user=app dbname=app sslmode=verify-full sslrootcert=/etc/ipa/ca.crt"
+        --command="SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()"
+      environment:
+        PGPASSWORD: 'linuxfabrik'
+      register: '__molecule__postgresql_tls_result'
+      changed_when: false
+
+    - name: 'mariadb --ssl-verify-server-cert'
+      ansible.builtin.command: >-
+        mariadb --host={{ __molecule__mariadb_name }} --user=mariadb-admin --password=linuxfabrik
+        --ssl-ca=/etc/ipa/ca.crt --ssl-verify-server-cert
+        --batch --skip-column-names --execute="SHOW SESSION STATUS LIKE 'Ssl_version'"
+      register: '__molecule__mariadb_tls_result'
+      changed_when: false
+
+    - name: 'Assert both connections are encrypted'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__postgresql_tls_result["stdout"] == "t"'
+          - '__molecule__mariadb_tls_result["stdout"] is search("TLSv1\.[23]")'
+        fail_msg: 'PostgreSQL: {{ __molecule__postgresql_tls_result["stdout"] }}, MariaDB: {{ __molecule__mariadb_tls_result["stdout"] }}'
+
+    # A renewal: certmonger gets new certificates, saves them and runs the reload commands. The
+    # servers then have to present the certificates that are in the files, with other serial
+    # numbers than before.
+    - name: 'openssl s_client ... | openssl x509 -noout -serial'
+      ansible.builtin.shell:
+        cmd: '{{ __molecule__served_serials_cmd }}'
+        executable: '/bin/bash'
+      register: '__molecule__serials_before_result'
+      changed_when: false
+
+    - name: 'ipa-getcert resubmit --id ... --wait'
+      ansible.builtin.command: 'ipa-getcert resubmit --id {{ item }} --wait --wait-timeout 120'
+      changed_when: false
+      loop:
+        - '{{ __molecule__postgresql_name }}'
+        - '{{ __molecule__mariadb_name }}'
+
+    - name: 'openssl s_client ... | openssl x509 -noout -serial'
+      ansible.builtin.shell:
+        cmd: '{{ __molecule__served_serials_cmd }}'
+        executable: '/bin/bash'
+      register: '__molecule__serials_after_result'
+      changed_when: false
+      # the reload commands run right after certmonger saved the files, give them a moment
+      retries: 5
+      delay: 2
+      until: '__molecule__serials_after_result["stdout_lines"] | intersect(__molecule__serials_before_result["stdout_lines"]) | length == 0'
+
+    - name: 'openssl x509 -noout -serial -in ...'
+      ansible.builtin.shell:
+        cmd: '{{ __molecule__file_serials_cmd }}'
+        executable: '/bin/bash'
+      register: '__molecule__serials_file_result'
+      changed_when: false
+
+    - name: 'Assert both servers present the renewed certificates'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__serials_after_result["stdout_lines"] | length == 2'
+          - '__molecule__serials_after_result["stdout_lines"] == __molecule__serials_file_result["stdout_lines"]'
+          - '__molecule__serials_after_result["stdout_lines"] | intersect(__molecule__serials_before_result["stdout_lines"]) | length == 0'
+        fail_msg: 'before: {{ __molecule__serials_before_result["stdout_lines"] }}, after: {{ __molecule__serials_after_result["stdout_lines"] }}, files: {{ __molecule__serials_file_result["stdout_lines"] }}'
+
+    # The servers started as their own users have to read the keys again after the renewal.
+    - name: 'psql with sslmode=verify-full, after the renewal'
+      ansible.builtin.command: >-
+        {{ __molecule__psql }}
+        "host={{ __molecule__postgresql_name }} user=app dbname=app sslmode=verify-full sslrootcert=/etc/ipa/ca.crt"
+        --command="SELECT 1"
+      environment:
+        PGPASSWORD: 'linuxfabrik'
+      changed_when: false
+
+    - name: 'mariadb --ssl-verify-server-cert, after the renewal'
+      ansible.builtin.command: >-
+        mariadb --host={{ __molecule__mariadb_name }} --user=mariadb-admin --password=linuxfabrik
+        --ssl-ca=/etc/ipa/ca.crt --ssl-verify-server-cert --execute="SELECT 1"
+      changed_when: false

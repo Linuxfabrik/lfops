@@ -396,6 +396,11 @@ mariadb_server__dump_user:
         * Optional. Plugin to authenticate the user with.
         * Type: String.
 
+    * `plugin_hash_string`:
+
+        * Optional. String the plugin stores for the user, passed on as it is (`IDENTIFIED VIA <plugin> AS ...`). With `unix_socket` on MariaDB 11.6 and newer, this is the operating system user that may log in as this account, which gives `root` a passwordless account with few privileges, for example for a `FLUSH SSL` after a certificate renewal.
+        * Type: String.
+
     * `tls_requires`:
 
         * Optional. Specify for client TLS auth. Have a look at the example.
@@ -1097,13 +1102,13 @@ Variables for `z00-linuxfabrik.cnf` directives and their default values, defined
 
 `mariadb_server__cnf_ssl_cert__group_var` / `mariadb_server__cnf_ssl_cert__host_var`
 
-* [mariadb.com](https://mariadb.com/docs/server/security/encryption/data-in-transit-encryption/ssltls-system-variables#ssl_cert). Note: the role changes the owner to `mysql` to make sure that mariadb can read the file.
+* [mariadb.com](https://mariadb.com/docs/server/security/encryption/data-in-transit-encryption/ssltls-system-variables#ssl_cert). Note: the role sets the mode of the file to `0644`.
 * Type: String.
 * Default: `''`
 
 `mariadb_server__cnf_ssl_key__group_var` / `mariadb_server__cnf_ssl_key__host_var`
 
-* [mariadb.com](https://mariadb.com/docs/server/security/encryption/data-in-transit-encryption/ssltls-system-variables#ssl_key). Note: the role changes the owner to `mysql` to make sure that mariadb can read the file.
+* [mariadb.com](https://mariadb.com/docs/server/security/encryption/data-in-transit-encryption/ssltls-system-variables#ssl_key). Note: the role sets the owner of the file to `root`, its group to `mysql` and its mode to `0640`, so MariaDB can read it and the tool that issued the certificate can keep renewing it.
 * Type: String.
 * Default: `''`
 
