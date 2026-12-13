@@ -18,6 +18,7 @@ This role runs a [HAPI FHIR](https://hapifhir.io/) server, the open source FHIR 
 * A change to the configuration restarts the container. An image update takes a change of `hapi_fhir__version`; there is no automatic update.
 * Cross-origin requests from browsers and the Model Context Protocol endpoint are off, see `hapi_fhir__cors_allowed_origins` and `hapi_fhir__mcp_enabled`.
 * The full-text index of the server (Hibernate Search) is off, since it would need a writable directory. Searches with `_content` and `_text` do not work, and the server logs `HSEARCH800001` when it tries to pre-expand a ValueSet; both are harmless for everything else.
+* The role copies the file of `hapi_fhir__database_ca_file` to `/etc/hapi-fhir/database-ca.crt`, which is what the container reads. After the certificate authority was replaced, run the role again.
 * This role does not manage the firewall, TLS or the database. Applications reach the server over plain HTTP.
 
 
@@ -139,6 +140,12 @@ hapi_fhir__version: 'v9.0.0-1'
 * Default: `[]`
 * Deviates from the upstream default `['*']`, with which any web page open in the browser of a user inside the network can read and change the resources of the server, which has no authentication.
 
+`hapi_fhir__database_ca_file`
+
+* Path on the host to the certificate (PEM) of the certificate authority that issued the certificate of the PostgreSQL server, for example `/etc/ipa/ca.crt` on a host joined to FreeIPA. If set, the server only connects to the database with TLS, and only if the certificate was issued by this authority for the name in `hapi_fhir__database_host` (`sslmode=verify-full`). Left empty, the connection is encrypted if the database server offers it, but its certificate is not verified.
+* Type: String.
+* Default: `''`
+
 `hapi_fhir__database_name`
 
 * Name of the PostgreSQL database.
@@ -247,6 +254,7 @@ hapi_fhir__container_enabled: true
 hapi_fhir__container_state: 'started'
 hapi_fhir__cors_allowed_origins:
   - 'https://app.example.com'
+hapi_fhir__database_ca_file: '/etc/ipa/ca.crt'
 hapi_fhir__database_name: 'hapi_fhir'
 hapi_fhir__database_port: 5432
 hapi_fhir__implementation_guides__host_var:
@@ -289,7 +297,7 @@ hapi_fhir__resources__host_var:
 
 **The playbook fails at `curl http://127.0.0.1:8080/fhir/metadata` after 15 minutes**
 
-* The server did not come up. `journalctl --unit=hapi-fhir-container.service` shows why, usually the database (`Connection refused`: `listen_addresses` or the firewall of the database host; `no pg_hba.conf entry`; `password authentication failed`) or an implementation guide that cannot be downloaded. `hapi-fhir-database-login` failing right at the start means that the login cannot be decrypted; run the role again.
+* The server did not come up. `journalctl --unit=hapi-fhir-container.service` shows why, usually the database (`Connection refused`: `listen_addresses` or the firewall of the database host; `no pg_hba.conf entry`; `password authentication failed`; with `hapi_fhir__database_ca_file`: `PKIX path building failed` for a certificate of another authority, `Hostname ... is invalid` for a certificate that does not contain the name in `hapi_fhir__database_host`, `The server does not support SSL`) or an implementation guide that cannot be downloaded. `hapi-fhir-database-login` failing right at the start means that the login cannot be decrypted; run the role again.
 
 
 ## License

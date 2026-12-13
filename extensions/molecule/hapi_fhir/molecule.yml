@@ -1,1 +1,8 @@
-# Molecule scenario marker
+# Molecule scenario marker for the 'hapi_fhir' scenario, run with
+# `molecule test --scenario-name hapi_fhir`.
+#
+# It overrides the prepare step (see prepare.yml), which puts the certificate of the database
+# server on the VMs.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'

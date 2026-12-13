@@ -26,6 +26,12 @@ argument_specs:
         default: []
         description: 'Origins that browsers may send cross-origin requests from.'
 
+      hapi_fhir__database_ca_file:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'Path on the host to the certificate of the CA that issued the certificate of the PostgreSQL server. If set, the server only connects with TLS and verifies the certificate.'
+
       hapi_fhir__database_host:
         type: 'str'
         required: true

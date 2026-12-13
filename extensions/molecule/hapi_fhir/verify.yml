@@ -53,6 +53,22 @@
       changed_when: false
       failed_when: '__molecule__psql_result["stdout"] | trim != "1"'
 
+    - name: 'Assert the connections of the server to the database are encrypted'
+      ansible.builtin.command: >-
+        /usr/pgsql-{{ postgresql_server__version }}/bin/psql --no-align --tuples-only --no-psqlrc
+        --dbname=hapi_fhir
+        --command="SELECT count(*) FILTER (WHERE s.ssl), count(*) FILTER (WHERE NOT s.ssl)
+        FROM pg_stat_activity a JOIN pg_stat_ssl s USING (pid) WHERE a.usename = 'hapi_fhir'"
+      become: true
+      become_user: 'postgres'
+      register: '__molecule__psql_ssl_result'
+      changed_when: false
+      failed_when: '__molecule__psql_ssl_result["stdout"] | trim is not match("^[1-9][0-9]*\\|0$")'
+
+    - name: 'grep sslmode=verify-full /etc/hapi-fhir/application.yaml'
+      ansible.builtin.command: 'grep --fixed-strings "sslmode=verify-full&sslrootcert=/app/config/database-ca.crt" /etc/hapi-fhir/application.yaml'
+      changed_when: false
+
     - name: 'Assert the resource from the inventory exists with its content'
       ansible.builtin.uri:
         url: '{{ __molecule__base_url }}/fhir/Organization/molecule'
