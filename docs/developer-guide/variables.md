@@ -4,7 +4,8 @@
 * Document all user-facing variables in the README, formatted as in `roles/example/README.md`.
 * No defaults for mandatory variables, and none for secrets (passwords, tokens etc.).
 * Software versions are always mandatory, never role defaults: a bumped default silently changes what an existing inventory deploys.
-* Add variables where needed, but treat renaming a documented variable, changing its default, or making a previously ignored one take effect as a breaking change, even though nothing fails: Ansible ignores unknown inventory variables without a warning, so an inventory still using the old name silently gets the default.
+* Add variables where needed, but treat renaming a documented variable or making a previously ignored one take effect as a breaking change, even though nothing fails: Ansible ignores unknown inventory variables without a warning, so an inventory still using the old name silently gets the default.
+* A changed default is a breaking change if, on an existing host, something that used to work can fail or a function disappears: a tightened limit, a disabled feature, a timeout that now ends requests. A default that keeps everything working and only adds, resizes or relaxes (more log lines, more workers, one more allowed HTTP method) goes under `Changed`. The test: an entry that needs a migration instruction is breaking.
 * Naming: `<role name>__<optional: config file>_<setting name>`, e.g. `apache_httpd__server_admin`, reusing config file key names where possible (`redis__conf_maxmemory`).
 * Prefix role-internal variables with `__`, e.g. `__example__sysconfig_path`.
 * Put large static lists and "magic values" into `vars/main.yml`, not into the playbook.
