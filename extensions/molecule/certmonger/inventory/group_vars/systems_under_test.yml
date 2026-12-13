@@ -1,0 +1,18 @@
+# The first certificate is for the name of the VM, which needs no preparation in FreeIPA. The
+# second one is for another name with an alternative name, both added to FreeIPA by prepare.yml.
+# The reload commands leave a file behind, so verify.yml can tell that certmonger ran them.
+certmonger__certificates__group_var:
+  - name: '{{ inventory_hostname }}.lfops.test'
+    reload_cmd: 'touch /var/tmp/molecule-certmonger-reload'
+  - name: 'app-{{ inventory_hostname }}.lfops.test'
+    alternative_names:
+      - 'alt-{{ inventory_hostname }}.lfops.test'
+  # requested by prepare.yml, the role has to stop tracking it
+  - name: 'obsolete.lfops.test'
+    state: 'absent'
+# differs from the role default, so verify.yml can tell the two apart
+certmonger__key_size: 4096
+
+# for the FreeIPA server that prepare.yml installs
+freeipa_server__directory_manager_password: 'linuxfabrik'
+freeipa_server__ipa_admin_password: 'linuxfabrik'

@@ -1,0 +1,53 @@
+# argument_specs validates required variables and types automatically at role entry.
+# use this for simple "is defined" / type checks. for complex validations
+# (value ranges, cross-variable logic), use ansible.builtin.assert in the tasks.
+argument_specs:
+  main:
+    options:
+
+      certmonger__certificates__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Certificates to request. Each item has a mandatory `name` and optional `alternative_names`, `reload_cmd` and `state`. Dependent-role injection.'
+
+      certmonger__certificates__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Certificates to request. Each item has a mandatory `name` and optional `alternative_names`, `reload_cmd` and `state`. Group-level override.'
+
+      certmonger__certificates__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Certificates to request. Each item has a mandatory `name` and optional `alternative_names`, `reload_cmd` and `state`. Host-level override.'
+
+      certmonger__key_size:
+        type: 'int'
+        required: false
+        default: 3072
+        description: 'Size of the RSA key that is generated for a certificate, in bits.'
+
+      certmonger__reload_cmd:
+        type: 'str'
+        required: false
+        description: 'Command certmonger runs after it saved a certificate. Takes precedence over the `reload_cmd` subkey.'
+
+      certmonger__service_enabled:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Enables or disables the certmonger service, analogous to `systemctl enable/disable`.'
+
+      certmonger__service_state:
+        type: 'str'
+        required: false
+        default: 'started'
+        choices:
+          - 'started'
+          - 'stopped'
+        description: 'State of the certmonger service, analogous to `systemctl start/stop`.'

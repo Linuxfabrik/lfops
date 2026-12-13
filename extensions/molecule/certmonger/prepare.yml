@@ -1,0 +1,48 @@
+# Replaces the shared vm-prepare.yml for this scenario (see molecule.yml). The prepare step of the
+# freeipa_server scenario imports it and gives each VM the FQDN the FreeIPA installer insists on.
+- name: 'Prepare VMs for FreeIPA'
+  ansible.builtin.import_playbook: '../freeipa_server/prepare.yml'
+
+
+# Every VM is its own FreeIPA server and requests the certificates from itself, which a server
+# does the same way as a client. That saves a second VM per operating system.
+- name: 'Install the FreeIPA server'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.freeipa_server'
+
+
+# The role only requests certificates for names that have a host entry in FreeIPA which the
+# requesting host manages (see "Requirements" in the role README).
+- name: 'Add the host entries for the names that are not the name of the VM'
+  hosts: 'systems_under_test'
+  gather_facts: false
+
+  tasks:
+
+    - name: 'ipa host-add ...; ipa host-add-managedby ...'
+      ansible.builtin.shell:
+        cmd: >-
+          set -o errexit -o pipefail;
+          echo "$IPA_ADMIN_PASSWORD" | kinit admin > /dev/null;
+          ipa host-show {{ item }} > /dev/null 2>&1 && exit 0;
+          ipa host-add {{ item }} --force;
+          ipa host-add-managedby {{ item }} --hosts={{ inventory_hostname }}.lfops.test;
+          echo changed
+        executable: '/bin/bash'
+      environment:
+        IPA_ADMIN_PASSWORD: '{{ freeipa_server__ipa_admin_password }}'
+      loop:
+        - 'alt-{{ inventory_hostname }}.lfops.test'
+        - 'app-{{ inventory_hostname }}.lfops.test'
+      register: '__molecule__certmonger_host_add_result'
+      changed_when: '"changed" in __molecule__certmonger_host_add_result["stdout"]'
+
+    # A certificate the inventory marks as absent. The name is only the label of the request,
+    # the certificate itself is for the VM, so it needs no host entry.
+    - name: 'ipa-getcert request --id obsolete.lfops.test ...'
+      ansible.builtin.command: >-
+        ipa-getcert request --id obsolete.lfops.test
+        --certfile /etc/pki/tls/certs/obsolete.lfops.test.crt
+        --keyfile /etc/pki/tls/private/obsolete.lfops.test.key
+        --wait --wait-timeout 120
+      args:
+        creates: '/etc/pki/tls/certs/obsolete.lfops.test.crt'
