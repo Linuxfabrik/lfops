@@ -383,45 +383,15 @@ def _build_alert_contacts(module, api_key, items):
     """
     if not items:
         return None
-    default_threshold = module.params.get('alert_threshold') or 0
-    default_recurrence = module.params.get('alert_recurrence') or 0
-    normalized = []
-    for item in items:
-        if isinstance(item, str):
-            item = {'friendly_name': item}
-        if not isinstance(item, dict) or not (
-            item.get('friendly_name') or item.get('id')
-        ):
-            module.fail_json(
-                msg='Each item of `alert_contacts` must be a friendly name, or a '
-                f'dict with `friendly_name` or `id`. Got: {item!r}'
-            )
-        normalized.append(item)
-    items = normalized
-    needs_resolution = [i.get('friendly_name') for i in items if not i.get('id')]
-    by_name = {}
-    if needs_resolution:
-        success, contacts = ur.get_alert_contacts(module, api_key)
-        if not success:
-            module.fail_json(msg=f'Could not list alert contacts: {contacts}')
-        by_name = {c.get('friendly_name'): c for c in contacts}
-
-    resolved = []
-    for item in items:
-        contact_id = item.get('id')
-        if contact_id is None:
-            name = item['friendly_name']
-            if name not in by_name:
-                module.fail_json(msg=f'Alert contact {name!r} not found on UptimeRobot')
-            contact_id = int(by_name[name]['id'])
-        resolved.append(
-            {
-                'id': contact_id,
-                'threshold': int(item.get('threshold', default_threshold)),
-                'recurrence': int(item.get('recurrence', default_recurrence)),
-            }
+    return ur.alert_contacts_wire(
+        ur.resolve_alert_contacts(
+            module,
+            api_key,
+            items,
+            default_threshold=module.params.get('alert_threshold') or 0,
+            default_recurrence=module.params.get('alert_recurrence') or 0,
         )
-    return ur.alert_contacts_wire(resolved)
+    )
 
 
 def _build_mwindows(module, api_key, items):

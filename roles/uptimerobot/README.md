@@ -1,6 +1,6 @@
 # Ansible Role linuxfabrik.lfops.uptimerobot
 
-This role applies a declarative UptimeRobot configuration (monitors, maintenance windows, public status pages, and alert-contact cleanup) against an [UptimeRobot](https://uptimerobot.com/) account.
+This role applies a declarative UptimeRobot configuration (monitors, maintenance windows, third-party providers, public status pages, and alert-contact cleanup) against an [UptimeRobot](https://uptimerobot.com/) account.
 
 UptimeRobot is a hosted uptime-monitoring service. You configure *monitors* (HTTP / keyword / port / ping / heartbeat checks), wire them up to *alert contacts* (email, SMS, webhook, Slack, ...), schedule *maintenance windows* during which alerts are suppressed, and optionally publish a *public status page* (PSP) that aggregates a set of monitors. Everything lives in UptimeRobot's cloud; there is no agent on your hosts.
 
@@ -12,17 +12,18 @@ UptimeRobot is a hosted uptime-monitoring service. You configure *monitors* (HTT
 
 The role does not deploy any software on the target hosts. It runs on the Ansible controller, talks to the UptimeRobot HTTP API, and brings the account into the desired state. Run it on `localhost` (or any host that has outbound HTTPS to `api.uptimerobot.com`).
 
-The role works with five concepts that map 1:1 to UptimeRobot's data model and to one Ansible CRUD module each (plus a parallel set of read-only `*_info` modules — see the migration section below):
+The role works with six concepts that map 1:1 to UptimeRobot's data model and to one Ansible CRUD module each (plus a parallel set of read-only `*_info` modules — see the migration section below):
 
 * **Monitor** (`linuxfabrik.lfops.uptimerobot_monitor`) — a single check (URL, host, heartbeat). Carries its own interval, timeout, HTTP method, optional auth, optional keyword search, and references to alert contacts and maintenance windows.
 * **Maintenance window** (`linuxfabrik.lfops.uptimerobot_mwindow`) — a recurring or one-off time slot in which monitors that reference it stop alerting. `daily`, `weekly`, `monthly`, or `once`.
+* **Provider** (`linuxfabrik.lfops.uptimerobot_provider`) — a third-party provider such as Cloudflare, GitHub or Hetzner, whose status page UptimeRobot tracks. Alerts when the provider reports an outage, optionally only for the components in use. How many providers an account may track depends on the plan.
 * **Public Status Page / PSP** (`linuxfabrik.lfops.uptimerobot_psp`) — a public web page that shows the current state of a hand-picked subset of monitors. Optional custom domain, optional password.
 * **Alert contact** (`linuxfabrik.lfops.uptimerobot_alert_contact`) — a notification target (email address, SMS number, webhook, ...). UptimeRobot's API does not allow creating or editing contacts; the module is therefore *delete-only* and used to clean up stale contacts. Add new contacts in the UptimeRobot web UI.
 * **Account** (`linuxfabrik.lfops.uptimerobot_account_info`) — read-only. Returns account-level facts (email, monitor quota, current monitor counters, SMS credits, ...).
 
-The role chains the four CRUD modules in the right order: maintenance windows first, then monitors (which can reference windows by name), then PSPs (which reference monitors by name), finally the alert-contact cleanup.
+The role chains the five CRUD modules in the right order: maintenance windows first, then monitors (which can reference windows by name), then providers, then PSPs (which reference monitors by name), finally the alert-contact cleanup.
 
-The modules currently target UptimeRobot API v2 (POST + form-urlencoded). The full reference for that API — endpoint paths, parameters, return shapes, enumerations — lives at <https://uptimerobot.com/api/legacy/>. A future migration to API v3 stays local to `plugins/module_utils/uptimerobot.py` and does not change the role's variables or task layout.
+The modules currently target UptimeRobot API v2 (POST + form-urlencoded), except for `linuxfabrik.lfops.uptimerobot_provider`, which needs API v3, as does creating a recurring maintenance window. The full reference for that API — endpoint paths, parameters, return shapes, enumerations — lives at <https://uptimerobot.com/api/legacy/>. A future migration to API v3 stays local to `plugins/module_utils/uptimerobot.py` and does not change the role's variables or task layout.
 
 
 ### API Limits and Wire-Format Quirks
@@ -71,7 +72,7 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
 `uptimerobot`
 
-* Runs everything: maintenance windows, then monitors, then public status pages, then alert-contact cleanup.
+* Runs everything: maintenance windows, then monitors, then providers, then public status pages, then alert-contact cleanup.
 * Triggers: none.
 
 `uptimerobot:mwindow`
@@ -81,6 +82,10 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 `uptimerobot:monitor`
 
 * Apply monitors only. Maintenance windows referenced by name must already exist.
+
+`uptimerobot:provider`
+
+* Apply providers only.
 
 `uptimerobot:psp`
 
@@ -286,6 +291,67 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
         * Optional. `'present'` (default) or `'absent'`.
         * Type: String.
 
+`uptimerobot__providers`
+
+* List of third-party providers whose status page UptimeRobot tracks. UptimeRobot alerts the given alert contacts when the provider reports an outage. There is one entry per provider, and UptimeRobot names the monitor after the provider. Unlike a monitor, a provider has no interval, cannot be paused and cannot be assigned to a maintenance window.
+* Type: List of dictionaries.
+* Default: `[]`
+
+* Subkeys:
+
+    * `name`:
+
+        * Mandatory. Name of the provider as listed in the UptimeRobot catalog, for example `'Cloudflare'`. If no provider has this name, the run fails and lists the catalog entries that come close.
+        * Type: String.
+
+    * `components`:
+
+        * Optional. Parts of the provider to track, so that an incident elsewhere does not alert. Each item is the name of a component as shown on the status page of the provider. A component that has children stands for itself and all of its children. If a name occurs more than once, give its parent as well, separated by ` > `, for example `'CH-DK-2 > Compute'`. If a name does not match, the run fails and lists the components of the provider. An empty list tracks the whole provider.
+        * Type: List of strings.
+        * Default: the whole provider
+
+    * `severity`:
+
+        * Optional. Which incidents alert: `'all'`, `'major'` (major outages only) or `'none'`.
+        * Type: String.
+        * Default: `'all'`
+
+    * `incremental_updates`:
+
+        * Optional. Whether to also alert on each update the provider posts to an incident that already alerted.
+        * Type: Bool.
+        * Default: `false`
+
+    * `maintenance_notifications`:
+
+        * Optional. Whether to alert on maintenance the provider announces.
+        * Type: Bool.
+        * Default: `true`
+
+    * `alert_contacts`:
+
+        * Optional. Alert contacts to notify, in the same form as for a monitor.
+        * Type: List.
+        * Default: none
+
+    * `alert_threshold`:
+
+        * Optional. Minutes to wait before alerting, for every alert contact that does not set its own `threshold`.
+        * Type: Number.
+        * Default: `0`
+
+    * `alert_recurrence`:
+
+        * Optional. Minutes after which the alert is repeated, for every alert contact that does not set its own `recurrence`.
+        * Type: Number.
+        * Default: `0`
+
+    * `state`:
+
+        * Optional. `'present'` or `'absent'`.
+        * Type: String.
+        * Default: `'present'`
+
 `uptimerobot__psps`
 
 * List of public status pages to manage. Identified by `friendly_name`.
@@ -336,7 +402,7 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
 ## Example Inventory
 
-A complete `group_vars/lfops_uptimerobot.yml` covering all four lists:
+A complete `group_vars/lfops_uptimerobot.yml` covering all five lists:
 
 ```yaml
 uptimerobot__api_key: "{{ lookup('linuxfabrik.lfops.bitwarden_item', {
@@ -387,6 +453,23 @@ uptimerobot__monitors:
   - prefix: '001'
     url: 'https://legacy.example.com'
     state: 'absent'
+
+uptimerobot__providers:
+  - name: 'GitHub'
+    severity: 'major'
+    alert_contacts:
+      - 'monitoring@example.com'
+    state: 'present'
+
+  # only what is in use: one zone, plus the services that have no zone
+  - name: 'Exoscale'
+    components:
+      - 'CH-DK-2 > Compute'
+      - 'CH-DK-2 > Managed Private Networks'
+      - 'Global'
+    alert_contacts:
+      - 'monitoring@example.com'
+    state: 'present'
 
 uptimerobot__psps:
   - friendly_name: 'Status - example.com'

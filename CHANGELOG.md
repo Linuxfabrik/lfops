@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **plugin:uptimerobot_provider, role:uptimerobot**: Tracks the status pages of third-party providers such as Cloudflare, GitHub or Hetzner with `uptimerobot__providers`, optionally limited to the components in use, and alerts when a provider reports an outage.
 * **role:mariadb_server**: `plugin_hash_string` for users, for example to let the operating system user `root` log in as an account with few privileges through `unix_socket`.
 * **plugin:uptimerobot_monitor, role:uptimerobot**: Monitors take `accepted_statuscodes`, the list of HTTP status codes that count as up, and `alert_contacts` as a plain list of names, with `alert_threshold` and `alert_recurrence` set once per monitor.
 * **role:certmonger, playbook:certmonger**: Requests certificates from the FreeIPA certificate authority and has certmonger renew them. They are stored under the same paths as the certificates of the `acme_sh` role.

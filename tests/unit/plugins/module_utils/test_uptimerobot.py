@@ -20,6 +20,7 @@ from __future__ import absolute_import, division, print_function
 
 __metaclass__ = type
 
+import io
 import json
 import unittest
 from unittest import mock
@@ -398,3 +399,134 @@ class TestNewMWindow(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestListV3(unittest.TestCase):
+    """v3 lists are paged with a `nextLink`, which is a complete URL."""
+
+    def run_list(self, pages):
+        calls = []
+
+        def fake_fetch_url(
+            module, url, data=None, headers=None, method=None, **_kwargs
+        ):
+            calls.append((method, url))
+            return _FakeResponse(pages[len(calls) - 1]), {'status': 200}
+
+        with mock.patch.object(ur, 'fetch_url', side_effect=fake_fetch_url):
+            result = ur._list_v3(_FakeModule(), 'k', 'monitors?limit=200')
+        return result, calls
+
+    def test_follows_next_link_to_the_last_page(self):
+        second = ur.API_BASE_V3 + 'monitors?limit=200&cursor=2'
+        result, calls = self.run_list(
+            [
+                {'data': [{'id': 1}, {'id': 2}], 'nextLink': second},
+                {'data': [{'id': 3}], 'nextLink': None},
+            ]
+        )
+        self.assertEqual(result, (True, [{'id': 1}, {'id': 2}, {'id': 3}]))
+        self.assertEqual(
+            calls,
+            [('GET', ur.API_BASE_V3 + 'monitors?limit=200'), ('GET', second)],
+        )
+
+    def test_single_page_without_next_link(self):
+        result, calls = self.run_list([{'data': []}])
+        self.assertEqual(result, (True, []))
+        self.assertEqual(len(calls), 1)
+
+
+class TestGetProviderMonitor(unittest.TestCase):
+    """The monitor list is cached for 60 seconds per set of query parameters."""
+
+    def lookup(self, now):
+        urls = []
+
+        def fake_fetch_url(module, url, **_kwargs):
+            urls.append(url)
+            return _FakeResponse({'data': [], 'nextLink': None}), {'status': 200}
+
+        with mock.patch.object(
+            ur, 'fetch_url', side_effect=fake_fetch_url
+        ), mock.patch.object(ur.time, 'time', return_value=now):
+            result = ur.get_provider_monitor(
+                _FakeModule(), 'k', {'id': 1617, 'name': "Let's Encrypt"}
+            )
+        self.assertEqual(result, (True, None))
+        return urls[0]
+
+    def test_every_lookup_within_the_cache_lifetime_has_its_own_url(self):
+        urls = {self.lookup(1797175000 + second) for second in range(100)}
+        self.assertEqual(len(urls), 100)
+
+    def test_limit_stays_valid_and_name_is_quoted(self):
+        for second in (0, 99):
+            url = self.lookup(1797175000 + second)
+            limit = int(url.split('limit=')[1].split('&')[0])
+            self.assertTrue(101 <= limit <= 200, url)
+            self.assertTrue(url.endswith('&name=Let%27s%20Encrypt'), url)
+
+
+class TestDeleteProviderMonitor(unittest.TestCase):
+    def delete(self, status, body):
+        def fake_fetch_url(module, url, **_kwargs):
+            if status == 200:
+                # the API answers a DELETE without a body
+                return io.BytesIO(b''), {'status': 200}
+            return None, {'status': status, 'body': json.dumps(body).encode('utf-8')}
+
+        with mock.patch.object(
+            ur, 'fetch_url', side_effect=fake_fetch_url
+        ), mock.patch.object(ur, '_cache_invalidate'):
+            return ur.delete_provider_monitor(_FakeModule(), 'k', 805013240)
+
+    def test_deleted(self):
+        self.assertEqual(self.delete(200, None), (True, None))
+
+    def test_already_gone_counts_as_deleted(self):
+        self.assertEqual(self.delete(404, {'message': 'not found'}), (True, None))
+
+    def test_other_errors_are_reported(self):
+        success, result = self.delete(500, {'message': 'Internal Server Error'})
+        self.assertFalse(success)
+        self.assertIn('HTTP 500', result)
+        self.assertIn('Internal Server Error', result)
+
+
+_ALERT_CONTACTS = (
+    {'id': '7068316', 'friendly_name': 'monitoring@example.com'},
+    {'id': '7068317', 'friendly_name': 'ops@example.com'},
+)
+
+
+class TestResolveAlertContacts(unittest.TestCase):
+    def resolve(self, items, **kwargs):
+        with mock.patch.object(
+            ur, 'get_alert_contacts', return_value=(True, list(_ALERT_CONTACTS))
+        ) as listing:
+            result = ur.resolve_alert_contacts(_FakeModule(), 'k', items, **kwargs)
+        return result, listing
+
+    def test_names_take_the_defaults(self):
+        result, _listing = self.resolve(
+            ['ops@example.com'], default_threshold=1, default_recurrence=30
+        )
+        self.assertEqual(result, [{'id': 7068317, 'threshold': 1, 'recurrence': 30}])
+
+    def test_own_values_win_over_the_defaults(self):
+        result, _listing = self.resolve(
+            [{'friendly_name': 'monitoring@example.com', 'threshold': 5}],
+            default_threshold=1,
+        )
+        self.assertEqual(result, [{'id': 7068316, 'threshold': 5, 'recurrence': 0}])
+
+    def test_ids_need_no_listing(self):
+        result, listing = self.resolve([{'id': '42'}])
+        self.assertEqual(result, [{'id': 42, 'threshold': 0, 'recurrence': 0}])
+        listing.assert_not_called()
+
+    def test_nothing_to_resolve(self):
+        result, listing = self.resolve([])
+        self.assertEqual(result, [])
+        listing.assert_not_called()

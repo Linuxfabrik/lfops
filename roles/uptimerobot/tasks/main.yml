@@ -1,6 +1,6 @@
 # Order matters: maintenance windows and alert contacts must exist (or be
 # deleted) before the monitors that reference them. PSPs come last because
-# they reference monitors.
+# they reference monitors. Providers depend on alert contacts only.
 
 - name: 'Print UptimeRobot resource counts before applying'
   ansible.builtin.debug:
@@ -8,6 +8,7 @@
       Will reconcile against UptimeRobot:
       {{ uptimerobot__mwindows | length }} maintenance window(s),
       {{ uptimerobot__monitors | length }} monitor(s),
+      {{ uptimerobot__providers | length }} provider(s),
       {{ uptimerobot__psps | length }} public status page(s),
       {{ uptimerobot__alert_contacts | length }} alert contact cleanup entr(y|ies).
   tags:
@@ -90,6 +91,30 @@
   tags:
     - 'uptimerobot'
     - 'uptimerobot:monitor'
+
+
+- block:
+
+  - name: 'Apply UptimeRobot providers'
+    linuxfabrik.lfops.uptimerobot_provider:
+      api_key: '{{ uptimerobot__api_key | d(omit, true) }}'
+      api_key_file: '{{ uptimerobot__api_key_file | d(omit, true) }}'
+      name: '{{ item.name }}'
+      components: '{{ item.components | d(omit) }}'
+      severity: '{{ item.severity | d(omit) }}'
+      incremental_updates: '{{ item.incremental_updates | d(omit) }}'
+      maintenance_notifications: '{{ item.maintenance_notifications | d(omit) }}'
+      alert_contacts: '{{ item.alert_contacts | d(omit) }}'
+      alert_recurrence: '{{ item.alert_recurrence | d(omit) }}'
+      alert_threshold: '{{ item.alert_threshold | d(omit) }}'
+      state: '{{ item.state | d("present") }}'
+    loop: '{{ uptimerobot__providers }}'
+    loop_control:
+      label: '{{ item.name }}'
+
+  tags:
+    - 'uptimerobot'
+    - 'uptimerobot:provider'
 
 
 - block:
