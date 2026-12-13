@@ -23,7 +23,7 @@ The role works with six concepts that map 1:1 to UptimeRobot's data model and to
 
 The role chains the five CRUD modules in the right order: maintenance windows first, then monitors (which can reference windows by name), then providers, then PSPs (which reference monitors by name), finally the alert-contact cleanup.
 
-`linuxfabrik.lfops.uptimerobot_monitor` and `linuxfabrik.lfops.uptimerobot_provider` use UptimeRobot API v3 (JSON, API key as bearer token). The other modules use API v2 (POST + form-urlencoded), except for creating a recurring maintenance window, which needs v3 as well. The reference for v2 — endpoint paths, parameters, return shapes, enumerations — lives at <https://uptimerobot.com/api/legacy/>. Which API a module uses stays local to `plugins/module_utils/uptimerobot.py` and does not show in the role's variables or task layout.
+The modules for monitors, maintenance windows and providers use UptimeRobot API v3 (JSON, API key as bearer token). The modules for public status pages, alert contacts and the account use API v2 (POST + form-urlencoded), whose reference — endpoint paths, parameters, return shapes, enumerations — lives at <https://uptimerobot.com/api/legacy/>. Which API a module uses stays local to `plugins/module_utils/uptimerobot.py` and does not show in the role's variables or task layout.
 
 
 ### API Limits and Wire-Format Quirks
@@ -41,6 +41,7 @@ UptimeRobot's API has a few sharp edges that are useful to know up front. The mo
 * **Pausing** is not a property of a monitor but an action. `status: 'paused'` on a monitor that does not exist yet creates it and pauses it right away, so it might run one check in between.
 * **Empty lists** in `alert_contacts`, `mwindows` and `tags` detach everything, an empty `custom_http_headers` dict removes all headers. Leaving the key out keeps what the monitor has.
 * **Old monitors** can report a `=` in their name or URL as `&#061;`. The module decodes it, so such a monitor is found and does not show up as changed.
+* **Maintenance window times** are in the time zone of the UptimeRobot account, not in UTC. The role compares the whole schedule of a window (type, days, start time, duration), so a window whose start time was stored wrongly is corrected.
 * **PSP `monitors`** is comma-separated (`12345,67890`); ditto.
 * **Alert contacts** can only be created and edited through the UptimeRobot web UI. The API exposes delete only.
 * **Monitor `type` is immutable** — UptimeRobot will not change a monitor's type after creation. Recreate the monitor (`state: 'absent'` then `state: 'present'`) if you need to switch.
@@ -48,11 +49,11 @@ UptimeRobot's API has a few sharp edges that are useful to know up front. The mo
 
 ### Performance / Caching
 
-To keep the per-item API cost down when the role loops a CRUD module over a long list, `module_utils.uptimerobot` writes the list of monitors of API v3 and the four heavy `getX` responses of API v2 (`getMonitors`, `getAlertContacts`, `getMWindows`, `getPSPs`) to a short-lived on-disk cache under `~/.cache/ansible-uptimerobot/` with a 60-second TTL. Cache files are mode `0600` because they hold the full resource list returned by the API.
+To keep the per-item API cost down when the role loops a CRUD module over a long list, `module_utils.uptimerobot` writes the lists of monitors and maintenance windows of API v3 and the three heavy `getX` responses of API v2 (`getMonitors`, `getAlertContacts`, `getPSPs`) to a short-lived on-disk cache under `~/.cache/ansible-uptimerobot/` with a 60-second TTL. Cache files are mode `0600` because they hold the full resource list returned by the API.
 
 * **Read calls** check the cache first; a hit replaces the (paginated) HTTP request entirely. Logged as `cache HIT <endpoint> (...)` in syslog.
 * **Mutating calls** (`newX` / `editX` / `deleteX`) succeed against the API and then invalidate the matching `getX` cache so the next read sees the post-write state.
-* **UptimeRobot itself** answers the list of monitors of API v3 from a cache of its own for 60 seconds. The modules get around it, so a monitor created or changed a moment ago is seen right away.
+* **UptimeRobot itself** answers the lists of monitors and maintenance windows of API v3 from a cache of its own for 60 seconds. The modules notice a cached answer and ask again, so a monitor or window created or changed a moment ago is seen right away.
 * Cache files are per-engineer (the path is in your `$HOME`), so different engineers running against the same UptimeRobot account don't share state.
 * If you need to force a fresh read, delete the directory:
 
@@ -60,7 +61,7 @@ To keep the per-item API cost down when the role loops a CRUD module over a long
     rm -rf ~/.cache/ansible-uptimerobot/
     ```
 
-Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMonitors` + 56× `getAlertContacts` + 56× `getMWindows` to one of each (the rest hit cache). Idempotent re-runs of the same playbook within a minute are nearly free.
+Typical impact: a `--check` run over 56 monitors goes from 56 times the list of monitors, alert contacts and maintenance windows to one of each (the rest hit cache). Idempotent re-runs of the same playbook within a minute are nearly free.
 
 
 ## Requirements
@@ -265,7 +266,7 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
 `uptimerobot__mwindows`
 
-* List of maintenance windows to manage. The role synthesises each window's `friendly_name` as `'<type> [<value>] <start_time>-<end_time>'` (e.g. `weekly mon 03:30-05:30`). Pass `friendly_name` to override.
+* List of maintenance windows to manage. The role synthesises each window's `friendly_name` as `'<type> [<value>] <start_time>-<end_time>'` (e.g. `weekly mon 03:30-05:30`). Pass `friendly_name` to override. With a synthesised name, a changed schedule changes the name and therefore creates a new window next to the old one; with a `friendly_name`, the schedule of the window is changed in place.
 * Type: List of dictionaries.
 * Default: `[]`
 
@@ -278,14 +279,14 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
     * `value`:
 
-        * For `type: 'weekly'`: day-of-week (`'mon'`..`'sun'`).
-        * For `type: 'monthly'`: day-of-month (`'1'`..`'31'`).
+        * For `type: 'weekly'`: day-of-week (`'mon'`..`'sun'`), several joined by a dash (`'mon-wed-fri'`).
+        * For `type: 'monthly'`: day-of-month (`'1'`..`'31'`, `'-1'` for the last day), several joined by a dash (`'1-15'`).
         * Otherwise: unused.
         * Type: String.
 
     * `start_time`:
 
-        * Mandatory on create. For `type: 'once'`: an RFC3339 timestamp. For `type: 'daily'` / `'weekly'` / `'monthly'`: `'HH:MM'`.
+        * Mandatory on create. For `type: 'once'`: `'YYYY-MM-DD HH:MM'`. For `type: 'daily'` / `'weekly'` / `'monthly'`: `'HH:MM'`. In the time zone of the UptimeRobot account.
         * Type: String.
 
     * `end_time`:
@@ -300,7 +301,7 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
     * `status`:
 
-        * Optional. `'active'` or `'paused'`. Only honoured on update.
+        * Optional. `'active'` or `'paused'`. A window created with `'paused'` is paused right after its creation.
         * Type: String.
 
     * `friendly_name`:

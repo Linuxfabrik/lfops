@@ -15,8 +15,8 @@ request encoding, error handling and translation run for real. It serves
 the v3 monitor endpoints with the quirks seen on the real API (`interval`
 and `timeout` required on create, an unknown body field rejected, pausing
 as a call of its own, the HTTP password in clear text, a DELETE answered
-without a body) plus the v3 monitor groups and v2 `getAlertContacts` and
-`getMWindows`, and records every call. The on-disk read cache is pointed
+without a body) plus the v3 monitor groups and maintenance windows and v2
+`getAlertContacts`, and records every call. The on-disk read cache is pointed
 at a fresh temporary directory per test. The collection import is wired
 up by tests/conftest.py.
 """
@@ -50,8 +50,8 @@ _CONTACTS = [
     {'id': '7068317', 'friendly_name': 'ops@example.com', 'type': 2},
 ]
 _MWINDOWS = [
-    {'id': 254625, 'friendly_name': 'daily 03:00-05:00', 'type': 2, 'status': 1},
-    {'id': 254626, 'friendly_name': 'weekly mon 03:30-05:30', 'type': 3, 'status': 1},
+    {'id': 254625, 'name': 'daily 03:00-05:00', 'interval': 'daily', 'days': []},
+    {'id': 254626, 'name': 'weekly mon 03:30-05:30', 'interval': 'weekly', 'days': [1]},
 ]
 _GROUPS = [{'id': 40405, 'name': 'Websites'}]
 
@@ -168,10 +168,8 @@ class _FakeUptimeRobot:
 
     def _v2(self, url):
         endpoint = url.rsplit('/', 1)[-1]
-        key, items = {
-            'getAlertContacts': ('alert_contacts', _CONTACTS),
-            'getMWindows': ('mwindows', _MWINDOWS),
-        }[endpoint]
+        assert endpoint == 'getAlertContacts', endpoint
+        key, items = 'alert_contacts', _CONTACTS
         self.calls.append(('POST', 'v2/' + endpoint, None))
         payload = {
             'stat': 'ok',
@@ -200,6 +198,9 @@ class _FakeUptimeRobot:
             if str(monitor['id']) == str(monitor_id):
                 return monitor
         return None
+
+    def _get_maintenance_windows(self, rest, body):
+        return 200, {'data': copy.deepcopy(_MWINDOWS), 'nextLink': None}
 
     def _get_monitor_groups(self, rest, body):
         return 200, {'data': copy.deepcopy(_GROUPS), 'nextLink': None}
