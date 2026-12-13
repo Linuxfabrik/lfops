@@ -4,4 +4,5 @@ uptimerobot__api_key_file: ''
 
 uptimerobot__monitors: []
 uptimerobot__mwindows: []
+uptimerobot__providers: []
 uptimerobot__psps: []

@@ -52,6 +52,18 @@ argument_specs:
           window's `friendly_name` as `'<type> [<value>] <start_time>-<end_time>'`
           (e.g. `weekly mon 03:30-05:30`).
 
+      uptimerobot__providers:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: >-
+          List of third-party providers whose status page UptimeRobot tracks.
+          Identified by `name`, the name of the provider in the UptimeRobot
+          catalog. Anything accepted by the
+          `linuxfabrik.lfops.uptimerobot_provider` module (`components`,
+          `severity`, `alert_contacts`, `state`, ...) can be set per item.
+
       uptimerobot__psps:
         type: 'list'
         elements: 'dict'

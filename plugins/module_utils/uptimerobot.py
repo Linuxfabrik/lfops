@@ -26,7 +26,7 @@ import hashlib
 import json
 import os
 import time
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from ansible.module_utils.urls import fetch_url
 
@@ -521,7 +521,9 @@ def _request_v3(module, api_key, method, path, payload):
         module.log(f'uptimerobot: {method} v3/{path} -> HTTP {status}')
         return False, f'HTTP {status} from {url}: {_error_from_info(info)}'
     try:
-        return True, json.loads(resp.read().decode('utf-8'))
+        body = resp.read().decode('utf-8')
+        # DELETE /monitors/{id} answers 200 without a body
+        return True, json.loads(body) if body.strip() else None
     except (ValueError, AttributeError) as exc:
         return False, f'Could not parse JSON from {url}: {exc}'
 
@@ -899,6 +901,126 @@ def delete_psp(module, api_key, psp_id):
 
 # --- Per-resource API: alert contacts ---------------------------------------
 
+# --- Third-party providers (v3 only) -----------------------------------------
+# UptimeRobot watches the status page of a provider (Cloudflare, GitHub, ...)
+# as a monitor of the type THIRD_PARTY_SERVICE. v2 knows neither the provider
+# catalog nor this monitor type.
+#
+# Verified against the UptimeRobot API v3 on 2026-12-13:
+# * One monitor per provider: a second POST for the same provider answers 201
+#   with the existing monitor.
+# * The monitor takes its name and URL from the catalog. `friendlyName`,
+#   `interval`, `maintenanceWindowsIds` and `tagNames` are rejected, and it
+#   cannot be paused.
+# * `providerId` is only accepted on create, `maintenanceNotificationsEnabled`
+#   only on update. `notify` needs both of its keys.
+# * `trackedComponentIds` comes back as sent (unsorted, duplicates kept); an
+#   empty list is stored as null, which stands for every component.
+# * GET /monitors is answered from a cache for 60 seconds (`x-cache: HIT`),
+#   so it misses a monitor created in the meantime and still shows a deleted
+#   one. The cache is keyed by the query parameters the API knows: another
+#   `limit` gets a fresh answer, an unknown parameter or `Cache-Control:
+#   no-cache` does not. GET /monitors/{id} is not cached.
+
+PROVIDER_MONITOR_TYPE = 'THIRD_PARTY_SERVICE'
+PROVIDER_SEVERITIES = ('all', 'major', 'none')
+
+
+def _is_not_found(result):
+    """True if `result` is the error string of `_request_v3()` for an HTTP 404."""
+    return isinstance(result, str) and result.startswith('HTTP 404 ')
+
+
+def _unwrap_v3(result):
+    """Single v3 objects come bare or wrapped in `data`, depending on the endpoint."""
+    if isinstance(result, dict) and isinstance(result.get('data'), dict):
+        return result['data']
+    return result
+
+
+def _list_v3(module, api_key, path):
+    """GET a v3 list endpoint and follow `nextLink` until the last page."""
+    items = []
+    while path:
+        success, result = _request_v3(module, api_key, 'GET', path, None)
+        if not success:
+            return False, result
+        if not isinstance(result, dict):
+            return False, f'Unexpected answer from v3/{path}: {result!r}'
+        items.extend(result.get('data') or [])
+        path = result.get('nextLink')
+    return True, items
+
+
+def search_providers(module, api_key, name):
+    """Return the catalog entries whose name or component names match `name`."""
+    return _list_v3(module, api_key, f'third-party-providers?search={quote(name)}')
+
+
+def get_provider(module, api_key, provider_id):
+    """Return one catalog entry including its component tree."""
+    success, result = _request_v3(
+        module, api_key, 'GET', f'third-party-providers/{provider_id}', None
+    )
+    return success, _unwrap_v3(result) if success else result
+
+
+def get_provider_monitor(module, api_key, provider):
+    """Return the monitor that tracks `provider` (a catalog entry), or None.
+
+    The list is cached on the server side for 60 seconds, which would hide a
+    monitor created just before. A `limit` that changes every second and only
+    repeats after 100 seconds always gets a fresh answer. The name filter
+    leaves a handful of monitors at most, so the page size does not matter.
+    The monitor itself is then read by ID, which is never cached.
+    """
+    limit = 101 + int(time.time()) % 100
+    success, monitors = _list_v3(
+        module, api_key, f'monitors?limit={limit}&name={quote(provider["name"])}'
+    )
+    if not success:
+        return False, monitors
+    for monitor in monitors:
+        tracked = (monitor.get('config') or {}).get('thirdPartyService') or {}
+        if (
+            monitor.get('type') == PROVIDER_MONITOR_TYPE
+            and tracked.get('providerId') == provider['id']
+        ):
+            success, result = _request_v3(
+                module, api_key, 'GET', f'monitors/{monitor["id"]}', None
+            )
+            if success:
+                return True, _unwrap_v3(result)
+            if _is_not_found(result):
+                return True, None
+            return False, result
+    return True, None
+
+
+def new_provider_monitor(module, api_key, body):
+    success, result = _request_v3(module, api_key, 'POST', 'monitors', body)
+    _cache_invalidate('getMonitors')
+    return success, _unwrap_v3(result) if success else result
+
+
+def edit_provider_monitor(module, api_key, monitor_id, body):
+    success, result = _request_v3(
+        module, api_key, 'PATCH', f'monitors/{monitor_id}', body
+    )
+    _cache_invalidate('getMonitors')
+    return success, _unwrap_v3(result) if success else result
+
+
+def delete_provider_monitor(module, api_key, monitor_id):
+    """Delete the monitor. A monitor that is already gone counts as deleted."""
+    success, result = _request_v3(
+        module, api_key, 'DELETE', f'monitors/{monitor_id}', None
+    )
+    _cache_invalidate('getMonitors')
+    if not success and _is_not_found(result):
+        return True, None
+    return success, result
+
 
 # Status read map for alert contacts (write side has no equivalent because
 # v2 does not allow create/edit; this is read-only for inspection).
@@ -975,6 +1097,53 @@ def resolve_friendly_names(items, names, kind):
             )
         out.append(int(by_name[name]['id']))
     return out
+
+
+def resolve_alert_contacts(
+    module, api_key, items, default_threshold=0, default_recurrence=0
+):
+    """Resolve the user-supplied list of alert contacts to a list of dicts
+    {'id', 'threshold', 'recurrence'}.
+
+    An item is a friendly name or a dict {friendly_name|id, threshold, recurrence}.
+    Items without own `threshold` / `recurrence` take the defaults. Fails the
+    module on a malformed item or an unknown friendly name.
+    """
+    normalized = []
+    for item in items or []:
+        if isinstance(item, str):
+            item = {'friendly_name': item}
+        if not isinstance(item, dict) or not (
+            item.get('friendly_name') or item.get('id')
+        ):
+            module.fail_json(
+                msg='Each item of `alert_contacts` must be a friendly name, or a '
+                f'dict with `friendly_name` or `id`. Got: {item!r}'
+            )
+        normalized.append(item)
+    by_name = {}
+    if any(not item.get('id') for item in normalized):
+        success, contacts = get_alert_contacts(module, api_key)
+        if not success:
+            module.fail_json(msg=f'Could not list alert contacts: {contacts}')
+        by_name = {c.get('friendly_name'): c for c in contacts}
+
+    resolved = []
+    for item in normalized:
+        contact_id = item.get('id')
+        if contact_id is None:
+            name = item['friendly_name']
+            if name not in by_name:
+                module.fail_json(msg=f'Alert contact {name!r} not found on UptimeRobot')
+            contact_id = by_name[name]['id']
+        resolved.append(
+            {
+                'id': int(contact_id),
+                'threshold': int(item.get('threshold', default_threshold)),
+                'recurrence': int(item.get('recurrence', default_recurrence)),
+            }
+        )
+    return resolved
 
 
 def diff_for_update(current, desired, fields):
