@@ -148,7 +148,7 @@ options:
         required: false
     custom_http_headers:
         description:
-            - Extra HTTP headers to send with each check. Accepts either a JSON-encoded string or a plain dict; the module forwards either form to UptimeRobot unchanged.
+            - Extra HTTP headers to send with each check, as a dict or as a JSON object string.
         type: raw
         required: false
     custom_http_statuses:
@@ -313,6 +313,8 @@ debug:
 """
 
 
+import json
+
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.linuxfabrik.lfops.plugins.module_utils import uptimerobot as ur
 
@@ -454,6 +456,30 @@ def _normalize_desired_alert_contacts(wire):
     return ur.alert_contacts_wire(parts)
 
 
+def _normalize_custom_http_headers(value):
+    """Return the headers as a JSON object string with sorted keys, the form the
+    API accepts and the one both sides are compared in.
+
+    `value` is a dict (the user's dict, or what getMonitors returns) or a JSON
+    string. newMonitor and editMonitor answer anything but a JSON object with
+    `custom_http_headers must be an object`, and getMonitors returns the headers
+    as a dict with names and values unchanged. Verified against the UptimeRobot
+    v2 API on 2026-12-13.
+
+    Raises ValueError if `value` is not a JSON object.
+    """
+    if value is None or value == '':
+        value = {}
+    if not isinstance(value, dict):
+        try:
+            value = json.loads(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f'not valid JSON ({exc})') from None
+        if not isinstance(value, dict):
+            raise ValueError('not a JSON object')
+    return json.dumps(value, sort_keys=True)
+
+
 def _normalize_custom_http_statuses(current_field, desired_wire):
     """Reduce both sides to the codes listed in `desired_wire`, as `code:flag`
     pairs in its order (flag 1 = up, 0 = down).
@@ -588,6 +614,15 @@ def main():
         if value is not None and value != '':
             desired[field] = value
     _apply_sub_type_port(desired)
+    if 'custom_http_headers' in desired:
+        try:
+            desired['custom_http_headers'] = _normalize_custom_http_headers(
+                desired['custom_http_headers']
+            )
+        except ValueError as exc:
+            module.fail_json(
+                msg=f'`custom_http_headers` must be a dict or a JSON object: {exc}'
+            )
     if module.params.get('alert_contacts'):
         desired['alert_contacts'] = _build_alert_contacts(
             module, api_key, module.params['alert_contacts']
@@ -707,7 +742,9 @@ def main():
         'post_value': current.get('post_value'),
         'http_method': current.get('http_method'),
         'post_content_type': current.get('post_content_type'),
-        'custom_http_headers': current.get('custom_http_headers'),
+        'custom_http_headers': _normalize_custom_http_headers(
+            current.get('custom_http_headers')
+        ),
         'custom_http_statuses': current.get('custom_http_statuses'),
         'ignore_ssl_errors': current.get('ignore_ssl_errors'),
         'disable_domain_expire_notifications': current.get(

@@ -64,6 +64,49 @@ class TestNormalizeMwindows(unittest.TestCase):
         self.assertEqual(mod._normalize_desired_mwindows(''), '')
 
 
+class TestNormalizeCustomHttpHeaders(unittest.TestCase):
+    # The API only accepts a JSON object and returns the headers as a dict, so
+    # the user's dict, the user's JSON string and the API form have to end up as
+    # the same string.
+
+    def test_dict_json_string_and_api_form_compare_equal(self):
+        expected = '{"Accept-Language": "de", "X-Test": "linuxfabrik"}'
+        self.assertEqual(
+            mod._normalize_custom_http_headers(
+                {'X-Test': 'linuxfabrik', 'Accept-Language': 'de'}
+            ),
+            expected,
+        )
+        self.assertEqual(
+            mod._normalize_custom_http_headers(
+                '{"X-Test": "linuxfabrik", "Accept-Language": "de"}'
+            ),
+            expected,
+        )
+
+    def test_result_is_a_json_object_and_not_a_python_repr(self):
+        self.assertEqual(
+            mod._normalize_custom_http_headers({'X-Test': 'linuxfabrik'}),
+            '{"X-Test": "linuxfabrik"}',
+        )
+
+    def test_no_headers_compare_equal_to_an_empty_dict(self):
+        self.assertEqual(mod._normalize_custom_http_headers(None), '{}')
+        self.assertEqual(mod._normalize_custom_http_headers({}), '{}')
+        self.assertEqual(mod._normalize_custom_http_headers('{}'), '{}')
+
+    def test_changed_value_differs(self):
+        self.assertNotEqual(
+            mod._normalize_custom_http_headers({'X-Test': 'linuxfabrik'}),
+            mod._normalize_custom_http_headers({'X-Test': 'changed'}),
+        )
+
+    def test_anything_but_a_json_object_is_rejected(self):
+        for value in ('X-Test: linuxfabrik', '["X-Test"]', '"X-Test"', 42):
+            with self.assertRaises(ValueError):
+                mod._normalize_custom_http_headers(value)
+
+
 # getMonitors returns the complete up/down table, including codes nobody sent,
 # so only the codes listed in the desired wire string are compared. Table taken
 # (shortened) from a monitor configured with `200:0_401:1`.
