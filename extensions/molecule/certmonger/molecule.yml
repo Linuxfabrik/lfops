@@ -2,7 +2,7 @@
 # `molecule test --scenario-name certmonger`.
 #
 # It overrides the prepare step (see prepare.yml), which installs the FreeIPA server the
-# certificates are requested from.
+# certificates are requested from and joins the other VMs to it.
 provisioner:
   playbooks:
     prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'
