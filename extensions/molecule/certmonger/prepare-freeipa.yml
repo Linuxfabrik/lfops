@@ -1,0 +1,37 @@
+# Shared by the sub-scenarios of certmonger, which import it at the top of their prepare.yml. It
+# replaces the shared vm-prepare.yml, so it imports that first and adds FreeIPA on top: one VM
+# becomes the FreeIPA server, the others join it.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../playbooks/vm-prepare.yml'
+
+
+# FreeIPA wants a two-level FQDN that resolves to the address of the host, and back. The clients
+# also have to find the server, and the server the clients. /etc/hosts entries for every VM on
+# every VM provide all of it, so the VMs need no DNS server.
+- name: 'Give the VMs an FQDN and make them known to each other'
+  hosts: 'systems_under_test'
+  gather_facts: false
+
+  tasks:
+
+    - name: 'hostnamectl set-hostname {{ inventory_hostname }}.lfops.test'
+      ansible.builtin.hostname:
+        name: '{{ inventory_hostname }}.lfops.test'
+
+    - name: 'Add every VM to /etc/hosts'
+      ansible.builtin.lineinfile:
+        path: '/etc/hosts'
+        line: '{{ hostvars[item]["ansible_facts"]["default_ipv4"]["address"] }} {{ item }}.lfops.test {{ item }}'
+        regexp: '\s{{ item }}\.lfops\.test\s'
+      loop: '{{ groups["systems_under_test"] }}'
+
+    - name: 'Gather facts'
+      ansible.builtin.setup:  # yamllint disable-line rule:empty-values
+
+
+- name: 'Install the FreeIPA server'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.freeipa_server'
+
+
+- name: 'Join the other VMs to FreeIPA'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.freeipa_client'

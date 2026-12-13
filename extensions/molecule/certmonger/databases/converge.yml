@@ -1,0 +1,11 @@
+# The certificates have to be on the host before the database roles run with their paths.
+- name: 'Converge certmonger playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.certmonger'
+
+
+- name: 'Converge postgresql_server playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.postgresql_server'
+
+
+- name: 'Converge mariadb_server playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.mariadb_server'
