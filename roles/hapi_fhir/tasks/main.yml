@@ -59,6 +59,28 @@
       mode: 0o640
     notify: 'hapi_fhir: systemctl restart hapi-fhir-container.service'
 
+  # A copy instead of a mount of the file itself: the container only reads files that carry its
+  # SELinux label, which /etc/hapi-fhir gets as a whole (Volume=...:Z), and relabelling a file
+  # other services read, such as /etc/ipa/ca.crt, would lock them out.
+  - name: 'cp {{ hapi_fhir__database_ca_file }} /etc/hapi-fhir/database-ca.crt'
+    ansible.builtin.copy:
+      src: '{{ hapi_fhir__database_ca_file }}'
+      dest: '/etc/hapi-fhir/database-ca.crt'
+      remote_src: true
+      owner: 'root'
+      group: '65532'
+      mode: 0o640
+    when:
+      - 'hapi_fhir__database_ca_file | length > 0'
+    notify: 'hapi_fhir: systemctl restart hapi-fhir-container.service'
+
+  - name: 'rm -f /etc/hapi-fhir/database-ca.crt'
+    ansible.builtin.file:
+      path: '/etc/hapi-fhir/database-ca.crt'
+      state: 'absent'
+    when:
+      - 'hapi_fhir__database_ca_file | length == 0'
+
   - name: 'Deploy /etc/hapi-fhir/mdm-rules.json'
     ansible.builtin.template:
       backup: true

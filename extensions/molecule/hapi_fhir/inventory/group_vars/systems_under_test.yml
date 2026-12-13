@@ -5,6 +5,8 @@
 # server happens to use the default of the image".
 hapi_fhir__cors_allowed_origins:
   - 'https://app.example.com'
+# the self-signed certificate of prepare.yml, which is its own certificate authority
+hapi_fhir__database_ca_file: '/etc/pki/tls/certs/molecule.crt'
 hapi_fhir__database_host: '127.0.0.1'
 hapi_fhir__database_login:
   username: 'hapi_fhir'
@@ -58,9 +60,22 @@ hapi_fhir__resources__group_var:
     state: 'absent'
 hapi_fhir__version: 'v9.0.0-1'
 
+postgresql_server__conf_ssl_cert_file: '/etc/pki/tls/certs/molecule.crt'
+postgresql_server__conf_ssl_key_file: '/etc/pki/tls/private/molecule.key'
 postgresql_server__databases__group_var:
   - name: 'hapi_fhir'
     owner: 'hapi_fhir'
+# TLS only for 127.0.0.1, so an unencrypted connection of the server would be refused
+postgresql_server__pg_hba_host_entries__group_var:
+  - type: 'host'
+    database: 'all'
+    user: 'all'
+    address: '127.0.0.1/32'
+    state: 'absent'
+  - type: 'hostssl'
+    database: 'all'
+    user: 'all'
+    address: '127.0.0.1/32'
 postgresql_server__users__group_var:
   - username: 'hapi_fhir'
     password: 'linuxfabrik'

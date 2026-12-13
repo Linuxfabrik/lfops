@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026121101
+# 2026121301
 
 # Spring Boot merges this file over the application.yaml inside the image, key by key.
 
@@ -39,7 +39,13 @@ spring:
     import: 'file:/app/secrets/hapi-fhir-database-login.yaml'
   datasource:
     driver-class-name: 'org.postgresql.Driver'
+{% if hapi_fhir__database_ca_file | length > 0 %}
+    # verify-full: encrypted, and only to a server whose certificate was issued by the CA in
+    # sslrootcert for the host name in this URL
+    url: {{ ('jdbc:postgresql://' ~ hapi_fhir__database_host ~ ':' ~ hapi_fhir__database_port ~ '/' ~ hapi_fhir__database_name ~ '?sslmode=verify-full&sslrootcert=/app/config/database-ca.crt') | to_json }}
+{% else %}
     url: {{ ('jdbc:postgresql://' ~ hapi_fhir__database_host ~ ':' ~ hapi_fhir__database_port ~ '/' ~ hapi_fhir__database_name) | to_json }}
+{% endif %}
   jpa:
     properties:
       hibernate:

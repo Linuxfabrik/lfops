@@ -1,6 +1,7 @@
 hapi_fhir__container_enabled: true
 hapi_fhir__container_state: 'started'
 hapi_fhir__cors_allowed_origins: []  # upstream default: ['*']
+hapi_fhir__database_ca_file: ''
 hapi_fhir__database_name: 'hapi_fhir'
 hapi_fhir__database_port: 5432
 hapi_fhir__implementation_guides__combined_var: '{{ (
