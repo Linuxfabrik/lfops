@@ -1,2 +1,65 @@
+# The first play covers a request the certificate authority turns down: FreeIPA does not know the
+# name late-<vm> yet, so the role has to fail, and the request stays behind in certmonger without
+# a certificate. The play then adds the name to FreeIPA, and the playbook under test has to get
+# the certificate on its own, which it only does if the role replaces the stuck request.
+# Once the certificate is there, the play does nothing, so the idempotence step stays quiet.
+- name: 'Let the role run into a request the certificate authority turns down'
+  hosts: 'systems_under_test'
+  gather_facts: true
+
+  tasks:
+
+    - name: 'stat /etc/pki/tls/certs/late-{{ inventory_hostname }}.lfops.test.crt'
+      ansible.builtin.stat:
+        path: '/etc/pki/tls/certs/late-{{ inventory_hostname }}.lfops.test.crt'
+      register: '__molecule__certmonger_late_result'
+
+    - name: 'Run the role and expect it to fail'
+      when: 'not __molecule__certmonger_late_result["stat"]["exists"]'
+      block:
+
+        - name: 'Run the certmonger role'
+          ansible.builtin.include_role:
+            name: 'linuxfabrik.lfops.certmonger'
+
+      rescue:
+
+        # ansible_failed_result only exists inside the rescue
+        - name: 'Remember how the role failed'
+          ansible.builtin.set_fact:
+            __molecule__certmonger_failure: '{{ ansible_failed_result | string }}'
+
+    - name: 'ipa-getcert list --id late-{{ inventory_hostname }}.lfops.test'
+      ansible.builtin.command: 'ipa-getcert list --id late-{{ inventory_hostname }}.lfops.test'
+      register: '__molecule__certmonger_stuck_result'
+      changed_when: false
+      when: 'not __molecule__certmonger_late_result["stat"]["exists"]'
+
+    - name: 'Assert the role failed and named the reason, and the request is stuck in certmonger'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__certmonger_failure is defined'
+          - '__molecule__certmonger_failure is search("late-" ~ inventory_hostname)'
+          - '__molecule__certmonger_failure is search("ca-error")'
+          - '__molecule__certmonger_stuck_result["stdout"] is not search("status: MONITORING")'
+        fail_msg: '{{ __molecule__certmonger_failure | d("the role did not fail") }}'
+      when: 'not __molecule__certmonger_late_result["stat"]["exists"]'
+
+    - name: 'ipa host-add ...; ipa host-add-managedby ...'
+      ansible.builtin.shell:
+        cmd: >-
+          set -o errexit -o pipefail;
+          echo "$IPA_ADMIN_PASSWORD" | kinit admin > /dev/null;
+          ipa host-add late-{{ inventory_hostname }}.lfops.test --force;
+          ipa host-add-managedby late-{{ inventory_hostname }}.lfops.test --hosts={{ inventory_hostname }}.lfops.test
+        executable: '/bin/bash'
+      environment:
+        IPA_ADMIN_PASSWORD: '{{ freeipa_server__ipa_admin_password }}'
+      delegate_to: '{{ __molecule__certmonger_server }}'
+      throttle: 1 # serialize: one Kerberos ticket cache of root on the server
+      changed_when: true # only runs once, see the condition
+      when: 'not __molecule__certmonger_late_result["stat"]["exists"]'
+
+
 - name: 'Converge certmonger playbook'
   ansible.builtin.import_playbook: 'linuxfabrik.lfops.certmonger'

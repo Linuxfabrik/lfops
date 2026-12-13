@@ -1,23 +1,49 @@
-# Replaces the shared vm-prepare.yml for this scenario (see molecule.yml). The prepare step of the
-# freeipa_server scenario imports it and gives each VM the FQDN the FreeIPA installer insists on.
-- name: 'Prepare VMs for FreeIPA'
-  ansible.builtin.import_playbook: '../freeipa_server/prepare.yml'
+# Replaces the shared vm-prepare.yml for this scenario (see molecule.yml), so it imports it first
+# and only adds the precondition on top.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../playbooks/vm-prepare.yml'
 
 
-# Every VM is its own FreeIPA server and requests the certificates from itself, which a server
-# does the same way as a client. That saves a second VM per operating system.
-- name: 'Install the FreeIPA server'
-  ansible.builtin.import_playbook: 'linuxfabrik.lfops.freeipa_server'
-
-
-# The role only requests certificates for names that have a host entry in FreeIPA which the
-# requesting host manages (see "Requirements" in the role README).
-- name: 'Add the host entries for the names that are not the name of the VM'
+# FreeIPA wants a two-level FQDN that resolves to the address of the host, and back. The clients
+# also have to find the server, and the server the clients. /etc/hosts entries for every VM on
+# every VM provide all of it, so the VMs need no DNS server.
+- name: 'Give the VMs an FQDN and make them known to each other'
   hosts: 'systems_under_test'
   gather_facts: false
 
   tasks:
 
+    - name: 'hostnamectl set-hostname {{ inventory_hostname }}.lfops.test'
+      ansible.builtin.hostname:
+        name: '{{ inventory_hostname }}.lfops.test'
+
+    - name: 'Add every VM to /etc/hosts'
+      ansible.builtin.lineinfile:
+        path: '/etc/hosts'
+        line: '{{ hostvars[item]["ansible_facts"]["default_ipv4"]["address"] }} {{ item }}.lfops.test {{ item }}'
+        regexp: '\s{{ item }}\.lfops\.test\s'
+      loop: '{{ groups["systems_under_test"] }}'
+
+    - name: 'Gather facts'
+      ansible.builtin.setup:  # yamllint disable-line rule:empty-values
+
+
+- name: 'Install the FreeIPA server'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.freeipa_server'
+
+
+- name: 'Join the other VMs to FreeIPA'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.freeipa_client'
+
+
+- name: 'Prepare what the role is expected to find'
+  hosts: 'systems_under_test'
+  gather_facts: false
+
+  tasks:
+
+    # The role only gets a certificate for a name that has a host entry in FreeIPA which the
+    # requesting host manages (see "Requirements" in the role README).
     - name: 'ipa host-add ...; ipa host-add-managedby ...'
       ansible.builtin.shell:
         cmd: >-
@@ -30,6 +56,8 @@
         executable: '/bin/bash'
       environment:
         IPA_ADMIN_PASSWORD: '{{ freeipa_server__ipa_admin_password }}'
+      delegate_to: '{{ __molecule__certmonger_server }}'
+      throttle: 1 # serialize: one Kerberos ticket cache of root on the server
       loop:
         - 'alt-{{ inventory_hostname }}.lfops.test'
         - 'app-{{ inventory_hostname }}.lfops.test'

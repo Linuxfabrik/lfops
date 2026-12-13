@@ -11,6 +11,8 @@
     __molecule__host_name: '{{ inventory_hostname }}.lfops.test'
     __molecule__app_name: 'app-{{ inventory_hostname }}.lfops.test'
     __molecule__alt_name: 'alt-{{ inventory_hostname }}.lfops.test'
+    # turned down at the first request, see converge.yml
+    __molecule__late_name: 'late-{{ inventory_hostname }}.lfops.test'
 
   tasks:
 
@@ -30,8 +32,9 @@
       loop:
         - '{{ __molecule__host_name }}'
         - '{{ __molecule__app_name }}'
+        - '{{ __molecule__late_name }}'
 
-    - name: 'Assert certmonger tracks both certificates without an error'
+    - name: 'Assert certmonger tracks the certificates without an error'
       ansible.builtin.assert:
         that:
           - 'item["stdout"] is search("status: MONITORING")'
@@ -62,6 +65,7 @@
       loop:
         - '{{ __molecule__host_name }}'
         - '{{ __molecule__app_name }}'
+        - '{{ __molecule__late_name }}'
         - '{{ __molecule__alt_name }}'
 
     - name: 'openssl x509 -noout -text ...'
@@ -85,6 +89,7 @@
       loop:
         - '{{ __molecule__host_name }}'
         - '{{ __molecule__app_name }}'
+        - '{{ __molecule__late_name }}'
 
     - name: 'stat the key and the certificate'
       ansible.builtin.stat:
