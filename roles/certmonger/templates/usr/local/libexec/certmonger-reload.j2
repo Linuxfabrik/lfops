@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# 2026121301
+#
+# Author:  Linuxfabrik GmbH, Zurich, Switzerland
+# Contact: info (at) linuxfabrik (dot) ch
+#          https://www.linuxfabrik.ch/
+# License: The Unlicense, see LICENSE file.
+
+# certmonger runs this script after it saved a certificate, with the name of the certificate as
+# its only argument. certmonger itself may not reload other services under SELinux; this script
+# has the type certmonger_unconfined_exec_t and therefore runs unconfined.
+
+set -o errexit -o nounset
+
+case "${1:-}" in
+{% for item in certmonger__certificates__combined_var if item['state'] | d('present') != 'absent' %}
+{%   set __reload_cmd = certmonger__reload_cmd | d(item['reload_cmd'] | d('')) %}
+{%   if __reload_cmd | length > 0 %}
+    {{ item['name'] | quote }})
+        {{ __reload_cmd }}
+        ;;
+{%   endif %}
+{% endfor %}
+    *)
+        # nothing to reload for this certificate
+        ;;
+esac

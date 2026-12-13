@@ -43,6 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:certmonger**: A service that does not run as root can still read its key after a renewal (`key_owner`, `key_mode`), and the `reload_cmd` also runs on hosts with SELinux.
 * **plugin:uptimerobot_monitor, role:uptimerobot**: `custom_http_headers` given as a dict is no longer rejected with `must be an object`, and monitors with `custom_http_headers` or `custom_http_statuses` no longer report `changed` on every run.
 * **role:postgresql_server**: `postgresql_server__privs__*_var` no longer aborts the run with `unhashable type: 'list'`.
 * **role:glances, role:aide**: On RHEL 10, running glances as root no longer leaves an AIDE finding.
