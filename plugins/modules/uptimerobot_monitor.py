@@ -151,6 +151,14 @@ options:
             - Extra HTTP headers to send with each check, as a dict or as a JSON object string.
         type: raw
         required: false
+    accepted_statuscodes:
+        description:
+            - HTTP status codes that count as up, as codes (C(401)) or inclusive ranges (C(200-299)), each given as a string. Every other code counts as down. Without it, UptimeRobot treats 2xx and 3xx codes as up.
+            - UptimeRobot only knows a fixed set of codes. An item that matches none of them fails the task.
+            - Mutually exclusive with I(custom_http_statuses).
+        type: list
+        elements: str
+        required: false
     custom_http_statuses:
         description:
             - Override of which HTTP status codes count as up/down, in UptimeRobot's wire format (e.g. C(200:0_201:0_500:1), where C(1) is up and C(0) is down). Forwarded as-is.
@@ -170,26 +178,23 @@ options:
         required: false
     alert_contacts:
         description:
-            - Alert contacts to attach to the monitor. Each item references an existing alert contact, plus the per-monitor I(threshold) and I(recurrence). The list is replaced on every run; pass an empty list to clear all attached contacts.
-            - When an item has I(id), it is used directly. Otherwise I(friendly_name) is resolved against C(getAlertContacts); an unknown name fails the play.
+            - Alert contacts to attach to the monitor. Each item references an existing alert contact, either by its friendly name as a string, or as a dict with the keys below. The list is replaced on every run.
+            - Dict key C(friendly_name) is the friendly name of an existing alert contact, required if C(id) is not given. It is resolved against C(getAlertContacts); an unknown name fails the play.
+            - Dict key C(id) is the numeric ID of an existing alert contact and takes precedence over C(friendly_name).
+            - Dict keys C(threshold) and C(recurrence) override I(alert_threshold) and I(alert_recurrence) for this contact.
         type: list
-        elements: dict
+        elements: raw
         required: false
-        suboptions:
-            friendly_name:
-                description: Friendly name of an existing alert contact. Required if I(id) is not given.
-                type: str
-            id:
-                description: Numeric ID of an existing alert contact. Takes precedence over I(friendly_name) when both are set.
-                type: int
-            threshold:
-                description: Alert delay in seconds. C(0) means alert immediately.
-                type: int
-                default: 0
-            recurrence:
-                description: Re-alert interval in minutes. C(0) disables re-alerting.
-                type: int
-                default: 0
+    alert_recurrence:
+        description:
+            - Re-alert interval in minutes for all I(alert_contacts) that do not set their own C(recurrence). C(0), the default, disables re-alerting.
+        type: int
+        required: false
+    alert_threshold:
+        description:
+            - Alert delay for all I(alert_contacts) that do not set their own C(threshold). C(0), the default, means alert immediately.
+        type: int
+        required: false
     mwindows:
         description:
             - Maintenance windows to attach to the monitor. Each item references an existing maintenance window. The list is replaced on every run; pass an empty list to detach all windows.
@@ -219,9 +224,8 @@ EXAMPLES = r"""
     interval: 120
     http_method: 'get'
     alert_contacts:
-      - friendly_name: 'monitoring@example.com'
-        threshold: 1
-        recurrence: 0
+      - 'monitoring@example.com'
+    alert_threshold: 1
     mwindows:
       - friendly_name: 'weekly mon 03:30-05:30'
     state: 'present'
@@ -242,7 +246,18 @@ EXAMPLES = r"""
         recurrence: 0
     state: 'present'
 
-# 3) Pause / resume a monitor. The API key is taken from the environment.
+# 3) Protected area: only the Basic Auth prompt (401) counts as up, a 200
+#    would mean the area is publicly readable.
+- name: 'Expect a Basic Auth prompt'
+  linuxfabrik.lfops.uptimerobot_monitor:
+    friendly_name: '001 protected.example.com'
+    url: 'https://protected.example.com'
+    type: 'http'
+    accepted_statuscodes:
+      - '401'
+    state: 'present'
+
+# 4) Pause / resume a monitor. The API key is taken from the environment.
 - name: 'Pause a monitor before a deployment'
   linuxfabrik.lfops.uptimerobot_monitor:
     friendly_name: '001 www.example.com/index.php/login'
@@ -257,7 +272,7 @@ EXAMPLES = r"""
     status: 'up'
     state: 'present'
 
-# 4) Bulk-pause every monitor of a given prefix (e.g. before a deployment
+# 5) Bulk-pause every monitor of a given prefix (e.g. before a deployment
 #    that would otherwise trigger spurious down-alerts):
 - name: 'Inventory monitors to pause'
   linuxfabrik.lfops.uptimerobot_monitor_info:
@@ -273,7 +288,7 @@ EXAMPLES = r"""
   loop_control:
     label: '{{ item.friendly_name }}'
 
-# 5) Delete a stale monitor.
+# 6) Delete a stale monitor.
 - name: 'Delete a monitor'
   linuxfabrik.lfops.uptimerobot_monitor:
     friendly_name: 'old-monitor'
@@ -359,11 +374,30 @@ def _apply_sub_type_port(desired):
 
 
 def _build_alert_contacts(module, api_key, items):
-    """Resolve the user-supplied list of {friendly_name|id, threshold, recurrence}
-    into the v2 wire string id_threshold_recurrence-...
+    """Resolve the user-supplied list of alert contacts into the v2 wire string
+    id_threshold_recurrence-...
+
+    An item is a friendly name or a dict {friendly_name|id, threshold, recurrence}.
+    Items without own `threshold` / `recurrence` take `alert_threshold` /
+    `alert_recurrence` of the monitor.
     """
     if not items:
         return None
+    default_threshold = module.params.get('alert_threshold') or 0
+    default_recurrence = module.params.get('alert_recurrence') or 0
+    normalized = []
+    for item in items:
+        if isinstance(item, str):
+            item = {'friendly_name': item}
+        if not isinstance(item, dict) or not (
+            item.get('friendly_name') or item.get('id')
+        ):
+            module.fail_json(
+                msg='Each item of `alert_contacts` must be a friendly name, or a '
+                f'dict with `friendly_name` or `id`. Got: {item!r}'
+            )
+        normalized.append(item)
+    items = normalized
     needs_resolution = [i.get('friendly_name') for i in items if not i.get('id')]
     by_name = {}
     if needs_resolution:
@@ -383,8 +417,8 @@ def _build_alert_contacts(module, api_key, items):
         resolved.append(
             {
                 'id': contact_id,
-                'threshold': int(item.get('threshold', 0)),
-                'recurrence': int(item.get('recurrence', 0)),
+                'threshold': int(item.get('threshold', default_threshold)),
+                'recurrence': int(item.get('recurrence', default_recurrence)),
             }
         )
     return ur.alert_contacts_wire(resolved)
@@ -454,6 +488,39 @@ def _normalize_desired_alert_contacts(wire):
         )
     parts.sort(key=lambda x: x['id'])
     return ur.alert_contacts_wire(parts)
+
+
+def _accepted_statuscodes_wire(accepted):
+    """Translate a list of accepted HTTP status codes into the wire format of
+    `custom_http_statuses`, e.g. ['200-204', '401'] -> '200:1_201:1_..._401:1'.
+
+    An item is a code ('401') or an inclusive range ('200-299'). The codes sent
+    with `:1` are the complete list of codes that count as up, every other code
+    counts as down, so nothing has to be sent with `:0`. UptimeRobot only knows
+    the codes in `HTTP_STATUS_CODES` and drops any other without an error; if no
+    known code is left, the monitor falls back to the default (2xx and 3xx up).
+    Verified against the UptimeRobot v2 API on 2026-12-13.
+
+    Raises ValueError for an item that is malformed or matches no known code.
+    """
+    codes = set()
+    for item in accepted:
+        bounds = str(item).strip().split('-')
+        if len(bounds) > 2 or not all(b.strip().isdigit() for b in bounds):
+            raise ValueError(f'{item!r} is neither a status code nor a range')
+        low, high = int(bounds[0]), int(bounds[-1])
+        matches = [c for c in ur.HTTP_STATUS_CODES if low <= c <= high]
+        if not matches:
+            raise ValueError(f'UptimeRobot knows no status code matching {item!r}')
+        codes.update(matches)
+    if not codes:
+        raise ValueError('the list is empty')
+    return _up_codes_wire(codes)
+
+
+def _up_codes_wire(codes):
+    """Wire string that marks exactly `codes` as up, sorted."""
+    return '_'.join(f'{code}:1' for code in sorted(int(c) for c in codes))
 
 
 def _normalize_custom_http_headers(value):
@@ -553,18 +620,22 @@ def main():
         post_content_type=dict(
             type='str', choices=['application/json', 'content/json', 'text/html']
         ),
+        accepted_statuscodes=dict(type='list', elements='str'),
+        alert_recurrence=dict(type='int'),
+        alert_threshold=dict(type='int'),
         custom_http_headers=dict(type='raw'),
         custom_http_statuses=dict(type='str'),
         ignore_ssl_errors=dict(type='bool'),
         disable_domain_expire_notifications=dict(
             type='str', choices=['disable', 'enable']
         ),
-        alert_contacts=dict(type='list', elements='dict'),
+        alert_contacts=dict(type='list', elements='raw'),
         mwindows=dict(type='list', elements='dict'),
     )
 
     module = AnsibleModule(
         argument_spec=argument_spec,
+        mutually_exclusive=[('accepted_statuscodes', 'custom_http_statuses')],
         supports_check_mode=True,
     )
 
@@ -623,6 +694,13 @@ def main():
             module.fail_json(
                 msg=f'`custom_http_headers` must be a dict or a JSON object: {exc}'
             )
+    if module.params.get('accepted_statuscodes') is not None:
+        try:
+            desired['custom_http_statuses'] = _accepted_statuscodes_wire(
+                module.params['accepted_statuscodes']
+            )
+        except ValueError as exc:
+            module.fail_json(msg=f'Invalid `accepted_statuscodes`: {exc}')
     if module.params.get('alert_contacts'):
         desired['alert_contacts'] = _build_alert_contacts(
             module, api_key, module.params['alert_contacts']
@@ -766,7 +844,14 @@ def main():
         desired_compare['mwindows'] = _normalize_desired_mwindows(
             desired_compare['mwindows']
         )
-    if 'custom_http_statuses' in desired_compare:
+    if module.params.get('accepted_statuscodes') is not None:
+        # The desired string holds the complete list of up codes, so the current
+        # list compares as a whole.
+        table = current.get('custom_http_statuses')
+        current_compare['custom_http_statuses'] = _up_codes_wire(
+            (table.get('up') or []) if isinstance(table, dict) else []
+        )
+    elif 'custom_http_statuses' in desired_compare:
         (
             current_compare['custom_http_statuses'],
             desired_compare['custom_http_statuses'],

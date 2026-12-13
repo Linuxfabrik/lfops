@@ -35,8 +35,9 @@ UptimeRobot's API has a few sharp edges that are useful to know up front. The mo
     * On HTTP 429 the response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` and `Retry-After`. The wrapper sleeps for `Retry-After` (capped at 60s) and retries once; a second 429 fails the task with the rate-limit headers in the message. For inventories with hundreds of monitors, run the role serially (no `serial:` / no `forks` against `localhost`) and consider a Pro key.
 * **Pagination**: `getMonitors` and friends return at most 50 items per page. The wrapper pages through automatically.
 * **`custom_http_headers`** is sent as a JSON object. Pass it as a dict in the inventory or as a JSON object string; anything else fails the task. An empty dict removes the headers from the monitor.
+* **`accepted_statuscodes`** lists the HTTP status codes that count as up, as codes or inclusive ranges, e.g. `['200-299', '401']`. Every other code counts as down. UptimeRobot only knows a fixed set of codes (for example 200 to 208 and 226, but not 209 to 225); an item that matches none of them fails the task. Prefer it over `custom_http_statuses`.
 * **`custom_http_statuses`** uses an UptimeRobot-specific wire format: `'<code>:<flag>_<code>:<flag>'`, e.g. `'404:0_200:1'`. Underscore-separated pairs, colon between status and flag (1 = treat as up, 0 = treat as down). Only the listed codes are compared against the monitor: UptimeRobot reports the complete status table, including codes it derives on its own, so removing a pair from the list does not trigger an update.
-* **`alert_contacts`** is *not* exposed as a JSON list to the wire; it is a string of the form `id_threshold_recurrence-id_threshold_recurrence`. The role builds that string from the `friendly_name` / `id`, `threshold`, `recurrence` items in your inventory, so you never write the wire form by hand.
+* **`alert_contacts`** is *not* exposed as a JSON list to the wire; it is a string of the form `id_threshold_recurrence-id_threshold_recurrence`. The role builds that string from the contacts in your inventory and from `alert_threshold` / `alert_recurrence` of the monitor, so you never write the wire form by hand.
 * **`mwindows`** is a dash-separated string of IDs (`12345-67890`); same story — the role builds it from `friendly_name` / `id`.
 * **PSP `monitors`** is comma-separated (`12345,67890`); ditto.
 * **Alert contacts** can only be created and edited through the UptimeRobot web UI. The API exposes delete only.
@@ -188,9 +189,14 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
         * Optional. Extra HTTP headers. Pass a dict or a JSON object string.
         * Type: Dict / String.
 
+    * `accepted_statuscodes`:
+
+        * Optional. HTTP status codes that count as up, as codes (`'401'`) or inclusive ranges (`'200-299'`). Every other code counts as down. Without it, UptimeRobot treats 2xx and 3xx codes as up. Cannot be combined with `custom_http_statuses`.
+        * Type: List of strings.
+
     * `custom_http_statuses`:
 
-        * Optional. Override which HTTP status codes count as up vs. down. UptimeRobot wire format applies (see UptimeRobot's documentation).
+        * Optional. Override which HTTP status codes count as up vs. down. UptimeRobot wire format applies (see UptimeRobot's documentation). Cannot be combined with `accepted_statuscodes`.
         * Type: String.
 
     * `ignore_ssl_errors`:
@@ -205,8 +211,20 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
     * `alert_contacts`:
 
-        * Optional. List of `{friendly_name | id, threshold, recurrence}` dicts referencing existing alert contacts. `threshold` is the alert delay in seconds (0 = immediately), `recurrence` is the re-alert interval in minutes (0 = no recurrence).
-        * Type: List of dictionaries.
+        * Optional. Existing alert contacts to notify, each given as its friendly name. An item may also be a `{friendly_name | id, threshold, recurrence}` dict, whose `threshold` and `recurrence` then override `alert_threshold` and `alert_recurrence` for that contact.
+        * Type: List of strings or dictionaries.
+
+    * `alert_recurrence`:
+
+        * Optional. Re-alert interval in minutes for the `alert_contacts` (0 = no recurrence).
+        * Type: Number.
+        * Default: `0`
+
+    * `alert_threshold`:
+
+        * Optional. Alert delay for the `alert_contacts` (0 = immediately).
+        * Type: Number.
+        * Default: `0`
 
     * `mwindows`:
 
@@ -351,11 +369,19 @@ uptimerobot__monitors:
     interval: 120
     http_method: 'get'
     alert_contacts:
-      - friendly_name: 'monitoring@example.com'
-        threshold: 1
-        recurrence: 0
+      - 'monitoring@example.com'
+    alert_threshold: 1
     mwindows:
       - friendly_name: 'weekly mon 03:30-05:30'
+    state: 'present'
+
+  # only the Basic Auth prompt counts as up, a 200 would mean the area is public
+  - prefix: '001'
+    url: 'https://protected.example.com'
+    accepted_statuscodes:
+      - '401'
+    alert_contacts:
+      - 'monitoring@example.com'
     state: 'present'
 
   - prefix: '001'
