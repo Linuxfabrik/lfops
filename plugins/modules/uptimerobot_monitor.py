@@ -153,7 +153,8 @@ options:
         required: false
     custom_http_statuses:
         description:
-            - Override of which HTTP status codes count as up/down, in UptimeRobot's wire format (e.g. C(200:0_201:0_500:1)). Only forwarded as-is.
+            - Override of which HTTP status codes count as up/down, in UptimeRobot's wire format (e.g. C(200:0_201:0_500:1), where C(1) is up and C(0) is down). Forwarded as-is.
+            - Only the listed codes are compared against the monitor, because UptimeRobot stores and reports the complete status table, including codes it derives on its own. Removing a code from the list therefore does not trigger an update.
         type: str
         required: false
     ignore_ssl_errors:
@@ -453,6 +454,41 @@ def _normalize_desired_alert_contacts(wire):
     return ur.alert_contacts_wire(parts)
 
 
+def _normalize_custom_http_statuses(current_field, desired_wire):
+    """Reduce both sides to the codes listed in `desired_wire`, as `code:flag`
+    pairs in its order (flag 1 = up, 0 = down).
+
+    getMonitors returns `custom_http_statuses` as the complete table
+    `{'up': [...], 'down': [...]}`, not in the wire format. It also holds codes
+    nobody sent: `200:0_401:1` stores every 2xx and 3xx code as down, and keyword
+    monitors count all codes as up by default. Comparing the whole table would
+    therefore never settle, so only the codes the user asked for are compared.
+    A code missing from the table compares as `?`. Verified against the
+    UptimeRobot v2 API on 2026-12-11.
+
+    Returns `(current, desired)` as strings.
+    """
+    pairs = []
+    for token in (desired_wire or '').split('_'):
+        if ':' not in token:
+            continue
+        code, flag = token.split(':', 1)
+        pairs.append((code.strip(), flag.strip()))
+    table = current_field if isinstance(current_field, dict) else {}
+    up = {str(c) for c in table.get('up') or []}
+    down = {str(c) for c in table.get('down') or []}
+    current = []
+    for code, _flag in pairs:
+        if code in up:
+            current.append(f'{code}:1')
+        elif code in down:
+            current.append(f'{code}:0')
+        else:
+            current.append(f'{code}:?')
+    desired = [f'{code}:{flag}' for code, flag in pairs]
+    return '_'.join(current), '_'.join(desired)
+
+
 def _normalize_desired_mwindows(wire):
     if not wire:
         return ''
@@ -692,6 +728,14 @@ def main():
     if 'mwindows' in desired_compare:
         desired_compare['mwindows'] = _normalize_desired_mwindows(
             desired_compare['mwindows']
+        )
+    if 'custom_http_statuses' in desired_compare:
+        (
+            current_compare['custom_http_statuses'],
+            desired_compare['custom_http_statuses'],
+        ) = _normalize_custom_http_statuses(
+            current.get('custom_http_statuses'),
+            desired_compare['custom_http_statuses'],
         )
 
     # `http_password` and `http_auth_type` can't be diffed reliably because
