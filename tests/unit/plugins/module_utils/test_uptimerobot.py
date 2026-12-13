@@ -527,6 +527,7 @@ class TestMonitorFromV3(unittest.TestCase):
         'heartbeatUrl': None,
         'httpMethodType': 'GET',
         'httpPassword': 'linuxfabrik',
+        'httpPasswordDigest': 'd1g35t',
         'httpUsername': 'user',
         'id': 805000001,
         'interval': 60,
@@ -564,7 +565,7 @@ class TestMonitorFromV3(unittest.TestCase):
                 'heartbeat_url': None,
                 'http_auth_type': 'basic',
                 'http_method': 'get',
-                'http_password_digest': ur.password_digest('linuxfabrik'),
+                'http_password_digest': 'd1g35t',
                 'http_username': 'user',
                 'id': 805000001,
                 'ignore_ssl_errors': False,
@@ -596,9 +597,15 @@ class TestMonitorFromV3(unittest.TestCase):
         self.assertIsNone(monitor['ignore_ssl_errors'])
 
     def test_no_password_has_no_digest(self):
-        self.assertEqual(ur.password_digest(''), '')
-        self.assertEqual(ur.password_digest(None), '')
-        self.assertEqual(len(ur.password_digest('linuxfabrik')), 64)
+        self.assertEqual(ur.password_digest('', 'k'), '')
+        self.assertEqual(ur.password_digest(None, 'k'), '')
+        self.assertEqual(len(ur.password_digest('linuxfabrik', 'k')), 64)
+
+    def test_digest_is_keyed_with_the_api_key(self):
+        self.assertNotEqual(
+            ur.password_digest('linuxfabrik', 'k'),
+            ur.password_digest('linuxfabrik', 'other'),
+        )
 
 
 class TestListMonitors(unittest.TestCase):
@@ -631,7 +638,9 @@ class TestListMonitors(unittest.TestCase):
         success, monitors = self.list()
         self.assertTrue(success)
         self.assertEqual([m['friendly_name'] for m in monitors], ['a'])
-        self.assertEqual(monitors[0]['http_password_digest'], ur.password_digest('x'))
+        self.assertEqual(
+            monitors[0]['http_password_digest'], ur.password_digest('x', 'k')
+        )
 
     def test_second_call_is_answered_from_disk(self):
         self.assertEqual(self.list(), self.list())

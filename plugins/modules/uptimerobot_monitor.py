@@ -561,14 +561,14 @@ def _desired(module, api_key):
     return desired
 
 
-def _changes(current, desired):
+def _changes(current, desired, api_key):
     """Return {field: (before, after)} for every desired field that differs
     from the monitor. Both values are fit for a diff: no password in them.
     """
     changes = {}
     for field, want in desired.items():
         if field == 'http_password':
-            if ur.password_digest(want) != current.get('http_password_digest'):
+            if ur.password_digest(want, api_key) != current.get('http_password_digest'):
                 changes[field] = (_HIDDEN, f'{_HIDDEN[:-1]}, changed)')
             continue
         have = current.get(field)
@@ -827,7 +827,7 @@ def main():
         )
 
     # --- present, update ----------------------------------------------------
-    changes = _changes(current, desired)
+    changes = _changes(current, desired, api_key)
     if not changes:
         module.log(f'uptimerobot_monitor: id={current["id"]} no diff -> changed=false')
         module.exit_json(

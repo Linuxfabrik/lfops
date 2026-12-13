@@ -900,11 +900,17 @@ def _invalidate_monitor_caches():
     _cache_invalidate(_MONITORS_V3_CACHE)
 
 
-def password_digest(password):
-    """What a HTTP password is compared by, so the clear text stays off the disk."""
+def password_digest(password, api_key):
+    """What a HTTP password is compared by, so the clear text stays off the disk.
+
+    The digest is keyed with the API key: without the key it cannot be
+    guessed at, and who has the key can read the password from the API anyway.
+    """
     if not password:
         return ''
-    return hashlib.sha256(password.encode('utf-8')).hexdigest()
+    return hashlib.pbkdf2_hmac(
+        'sha256', password.encode('utf-8'), api_key.encode('utf-8'), 100000
+    ).hex()
 
 
 def _reverse(mapping, value):
@@ -917,7 +923,8 @@ def _reverse(mapping, value):
 def monitor_from_v3(item):
     """Translate a v3 monitor into the names and values of the module options.
 
-    The HTTP password is replaced by its digest in `http_password_digest`.
+    `item` has been through `_strip_password()`: the digest of the HTTP password
+    is passed on as `http_password_digest`, a clear text password is ignored.
     """
     post_value = item.get('postValueData')
     if isinstance(post_value, (dict, list)):
@@ -948,8 +955,7 @@ def monitor_from_v3(item):
         'heartbeat_url': item.get('heartbeatUrl'),
         'http_auth_type': _reverse(HTTP_AUTH_TYPE_V3, item.get('authType')),
         'http_method': (item.get('httpMethodType') or '').lower() or None,
-        'http_password_digest': item.get('httpPasswordDigest')
-        or password_digest(item.get('httpPassword')),
+        'http_password_digest': item.get('httpPasswordDigest') or '',
         'http_username': item.get('httpUsername') or '',
         'id': item.get('id'),
         'ignore_ssl_errors': (
@@ -981,10 +987,10 @@ def monitor_from_v3(item):
     }
 
 
-def _strip_password(item):
+def _strip_password(item, api_key):
     """Replace the clear text HTTP password of a v3 monitor by its digest."""
     if isinstance(item, dict) and 'httpPassword' in item:
-        item['httpPasswordDigest'] = password_digest(item.pop('httpPassword'))
+        item['httpPasswordDigest'] = password_digest(item.pop('httpPassword'), api_key)
     return item
 
 
@@ -1001,7 +1007,7 @@ def list_monitors(module, api_key):
         if not success:
             return False, items
         for item in items:
-            _strip_password(item)
+            _strip_password(item, api_key)
         _cache_write(_MONITORS_V3_CACHE, api_key, {}, items)
     return True, [
         monitor_from_v3(item)
@@ -1017,7 +1023,7 @@ def _monitor_write(module, api_key, method, path, body):
         return False, result
     result = _unwrap_v3(result)
     if isinstance(result, dict) and 'id' in result:
-        return True, monitor_from_v3(_strip_password(result))
+        return True, monitor_from_v3(_strip_password(result, api_key))
     return True, result
 
 
