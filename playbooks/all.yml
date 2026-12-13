@@ -12,6 +12,7 @@
 - import_playbook: 'blocky.yml'
 - import_playbook: 'bootloader.yml'
 - import_playbook: 'borg_local.yml'
+- import_playbook: 'certmonger.yml'
 - import_playbook: 'chromium_headless.yml'
 - import_playbook: 'chrony.yml'
 - import_playbook: 'clamav.yml'

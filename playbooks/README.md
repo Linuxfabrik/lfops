@@ -126,6 +126,13 @@ Calls the following roles (in order):
 * [borg_local](https://github.com/Linuxfabrik/lfops/tree/main/roles/borg_local)
 
 
+## certmonger.yml
+
+Calls the following roles (in order):
+
+* [certmonger](https://github.com/Linuxfabrik/lfops/tree/main/roles/certmonger)
+
+
 ## chromium_headless.yml
 
 Calls the following roles (in order):

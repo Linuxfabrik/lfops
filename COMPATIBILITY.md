@@ -23,6 +23,7 @@ Which Ansible role is proven to run on which OS?
 | blocky                                |        |        |   x    |   x    |   (x)   |           |           |           |                                              |
 | bootloader                            |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora 44                                    |
 | borg_local                            |        |        |   x    |  (x)   |   (x)   |           |           |           |                                              |
+| certmonger                            |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | chromium_headless                     |   x    |  (x)   |   x    |   x    |    x    |           |           |           |                                              |
 | chrony                                |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | clamav                                |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
