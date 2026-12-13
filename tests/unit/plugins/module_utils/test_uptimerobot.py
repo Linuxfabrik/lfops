@@ -31,15 +31,6 @@ from ansible_collections.linuxfabrik.lfops.plugins.module_utils import uptimerob
 
 
 class TestWireBuilders(unittest.TestCase):
-    def test_alert_contacts_wire_with_defaults(self):
-        wire = ur.alert_contacts_wire(
-            [{'id': 1, 'threshold': 5, 'recurrence': 0}, {'id': 2}]
-        )
-        self.assertEqual(wire, '1_5_0-2_0_0')
-
-    def test_mwindows_wire(self):
-        self.assertEqual(ur.mwindows_wire([3, 4, 5]), '3-4-5')
-
     def test_monitors_wire(self):
         self.assertEqual(ur.monitors_wire([7, 8]), '7,8')
 
@@ -186,13 +177,6 @@ class TestResponseTranslators(unittest.TestCase):
         # auth_type is mirrored to http_auth_type (write-side name)
         self.assertEqual(item['http_auth_type'], 'basic')
 
-    def test_mwindow_response_translates_weekly_days(self):
-        item = {'type': 3, 'status': 1, 'value': '1-3-5'}
-        ur._translate_mwindow_response(item)
-        self.assertEqual(item['type'], 'weekly')
-        self.assertEqual(item['status'], 'active')
-        self.assertEqual(item['value'], 'mon-wed-fri')
-
     def test_psp_response_mirrors_custom_url(self):
         item = {'sort': 1, 'status': 1, 'custom_url': 'status.example.com'}
         ur._translate_psp_response(item)
@@ -254,129 +238,6 @@ class TestErrorFromInfo(unittest.TestCase):
         self.assertNotIn('Bad Request', msg)
 
 
-class TestNewMWindow(unittest.TestCase):
-    """Daily windows go to v3 (v2 rejects them), all other types stay on v2."""
-
-    def capture(self, params, response):
-        calls = []
-
-        def fake_fetch_url(
-            module, url, data=None, headers=None, method=None, **_kwargs
-        ):
-            calls.append(
-                {'url': url, 'data': data, 'headers': headers, 'method': method}
-            )
-            return _FakeResponse(response), {'status': 200}
-
-        with mock.patch.object(
-            ur, 'fetch_url', side_effect=fake_fetch_url
-        ), mock.patch.object(ur, '_cache_invalidate'):
-            result = ur.new_mwindow(_FakeModule(), 'k', params)
-        return result, calls
-
-    def test_daily_uses_v3_without_date(self):
-        # v3 response as returned by api.uptimerobot.com on 2026-11-04
-        response = {
-            'id': 387885,
-            'name': 'daily 03:30-05:30',
-            'interval': 'daily',
-            'date': None,
-            'time': '03:30:00',
-            'duration': 120,
-            'status': 'active',
-        }
-        (success, window), calls = self.capture(
-            {
-                'friendly_name': 'daily 03:30-05:30',
-                'type': 'daily',
-                'start_time': '03:30',
-                'duration': 120,
-            },
-            response,
-        )
-        self.assertTrue(success)
-        self.assertEqual(len(calls), 1)
-        call = calls[0]
-        self.assertEqual(
-            call['url'], 'https://api.uptimerobot.com/v3/maintenance-windows'
-        )
-        self.assertEqual(call['method'], 'POST')
-        self.assertEqual(call['headers']['Authorization'], 'Bearer k')
-        self.assertEqual(
-            json.loads(call['data'].decode('utf-8')),
-            {
-                'name': 'daily 03:30-05:30',
-                'interval': 'daily',
-                'time': '03:30:00',
-                'duration': 120,
-            },
-        )
-        self.assertEqual(
-            window,
-            {
-                'duration': 120,
-                'friendly_name': 'daily 03:30-05:30',
-                'id': 387885,
-                'start_time': '03:30:00',
-                'status': 'active',
-                'type': 'daily',
-            },
-        )
-
-    def test_weekly_uses_v3_with_weekday_numbers(self):
-        (success, window), calls = self.capture(
-            {
-                'friendly_name': 'weekly mon-wed-fri 03:30-05:30',
-                'type': 'weekly',
-                'value': 'mon-wed-fri',
-                'start_time': '03:30',
-                'duration': 120,
-            },
-            {
-                'id': 2,
-                'name': 'weekly mon-wed-fri 03:30-05:30',
-                'interval': 'weekly',
-                'time': '03:30:00',
-                'duration': 120,
-                'days': [1, 3, 5],
-                'status': 'active',
-            },
-        )
-        self.assertTrue(success)
-        self.assertEqual(
-            calls[0]['url'], 'https://api.uptimerobot.com/v3/maintenance-windows'
-        )
-        self.assertEqual(
-            json.loads(calls[0]['data'].decode('utf-8'))['days'], [1, 3, 5]
-        )
-        self.assertEqual(window['value'], 'mon-wed-fri')
-
-    def test_monthly_days_of_the_month(self):
-        self.assertEqual(ur._mwindow_days('monthly', '10-17-26'), [10, 17, 26])
-        self.assertEqual(ur._mwindow_days('monthly', '-1'), [-1])
-        self.assertEqual(ur._mwindow_days('weekly', 'sun'), [7])
-        self.assertEqual(ur._mwindow_days('daily', None), [])
-
-    def test_once_stays_on_v2(self):
-        # v2 still accepts a once window (api.uptimerobot.com, 2026-11-04)
-        (success, _), calls = self.capture(
-            {
-                'friendly_name': 'cert-renewal',
-                'type': 'once',
-                'start_time': '1825290000',
-                'duration': 60,
-            },
-            {'stat': 'ok', 'mwindow': {'id': 1, 'status': 1}},
-        )
-        self.assertTrue(success)
-        self.assertEqual(calls[0]['url'], 'https://api.uptimerobot.com/v2/newMWindow')
-        body = dict(
-            pair.split('=', 1) for pair in calls[0]['data'].decode('utf-8').split('&')
-        )
-        self.assertEqual(body['type'], '1')
-        self.assertNotIn('Authorization', calls[0]['headers'])
-
-
 class TestListV3(unittest.TestCase):
     """v3 lists are paged with a `nextLink`, which is a complete URL."""
 
@@ -413,35 +274,96 @@ class TestListV3(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
 
-class TestGetProviderMonitor(unittest.TestCase):
-    """The monitor list is cached for 60 seconds per set of query parameters."""
+class TestListV3Fresh(unittest.TestCase):
+    """GET /monitors and /maintenance-windows are answered from a cache that
+    is keyed by `limit`; a cached answer says so in `x-cache`."""
 
-    def lookup(self, now):
+    def run_list(self, answers, query=''):
+        """`answers` is a list of (x-cache value, payload) per request."""
+        urls = []
+
+        def fake_fetch_url(module, url, **_kwargs):
+            urls.append(url)
+            cache, payload = answers[len(urls) - 1]
+            info = {'status': 200}
+            if cache:
+                info['x-cache'] = cache
+            return _FakeResponse(payload), info
+
+        with mock.patch.object(ur, 'fetch_url', side_effect=fake_fetch_url):
+            result = ur._list_v3_fresh(_FakeModule(), 'k', 'monitors', query)
+        return result, urls
+
+    @staticmethod
+    def limit(url):
+        return int(url.split('limit=')[1].split('&')[0])
+
+    def test_fresh_answer_is_taken(self):
+        result, urls = self.run_list([('MISS', {'data': [{'id': 1}]})])
+        self.assertEqual(result, (True, [{'id': 1}]))
+        self.assertEqual(len(urls), 1)
+        self.assertTrue(101 <= self.limit(urls[0]) <= 200, urls[0])
+
+    def test_answer_without_the_header_counts_as_fresh(self):
+        result, urls = self.run_list([(None, {'data': [{'id': 1}]})])
+        self.assertEqual(result, (True, [{'id': 1}]))
+        self.assertEqual(len(urls), 1)
+
+    def test_cached_answer_is_asked_for_again_with_another_limit(self):
+        result, urls = self.run_list(
+            [
+                ('HIT', {'data': [{'id': 'stale'}]}),
+                ('hit', {'data': [{'id': 'stale'}]}),
+                ('MISS', {'data': [{'id': 'fresh'}]}),
+            ]
+        )
+        self.assertEqual(result, (True, [{'id': 'fresh'}]))
+        self.assertEqual(len({self.limit(url) for url in urls}), 3)
+
+    def test_gives_up_after_too_many_cached_answers(self):
+        answers = [('HIT', {'data': []})] * ur._FRESH_LIST_ATTEMPTS
+        result, urls = self.run_list(answers)
+        self.assertFalse(result[0])
+        self.assertIn('from its cache', result[1])
+        self.assertEqual(len(urls), ur._FRESH_LIST_ATTEMPTS)
+
+    def test_following_pages_and_the_query_are_kept(self):
+        second = ur.API_BASE_V3 + 'monitors?limit=150&cursor=2'
+        result, urls = self.run_list(
+            [
+                ('MISS', {'data': [{'id': 1}], 'nextLink': second}),
+                ('MISS', {'data': [{'id': 2}], 'nextLink': None}),
+            ],
+            query='&name=Let%27s%20Encrypt',
+        )
+        self.assertEqual(result, (True, [{'id': 1}, {'id': 2}]))
+        self.assertTrue(urls[0].endswith('&name=Let%27s%20Encrypt'), urls[0])
+        self.assertEqual(urls[1], second)
+
+    def test_error_is_passed_on(self):
+        def fake_fetch_url(module, url, **_kwargs):
+            return None, {'status': 500, 'msg': 'HTTP Error 500', 'body': b'{}'}
+
+        with mock.patch.object(ur, 'fetch_url', side_effect=fake_fetch_url):
+            success, msg = ur._list_v3_fresh(_FakeModule(), 'k', 'monitors')
+        self.assertFalse(success)
+        self.assertIn('HTTP 500', msg)
+
+
+class TestGetProviderMonitor(unittest.TestCase):
+    def test_name_is_quoted(self):
         urls = []
 
         def fake_fetch_url(module, url, **_kwargs):
             urls.append(url)
             return _FakeResponse({'data': [], 'nextLink': None}), {'status': 200}
 
-        with mock.patch.object(
-            ur, 'fetch_url', side_effect=fake_fetch_url
-        ), mock.patch.object(ur.time, 'time', return_value=now):
+        with mock.patch.object(ur, 'fetch_url', side_effect=fake_fetch_url):
             result = ur.get_provider_monitor(
                 _FakeModule(), 'k', {'id': 1617, 'name': "Let's Encrypt"}
             )
         self.assertEqual(result, (True, None))
-        return urls[0]
-
-    def test_every_lookup_within_the_cache_lifetime_has_its_own_url(self):
-        urls = {self.lookup(1797175000 + second) for second in range(100)}
-        self.assertEqual(len(urls), 100)
-
-    def test_limit_stays_valid_and_name_is_quoted(self):
-        for second in (0, 99):
-            url = self.lookup(1797175000 + second)
-            limit = int(url.split('limit=')[1].split('&')[0])
-            self.assertTrue(101 <= limit <= 200, url)
-            self.assertTrue(url.endswith('&name=Let%27s%20Encrypt'), url)
+        self.assertTrue(urls[0].endswith('&name=Let%27s%20Encrypt'), urls[0])
 
 
 class TestDeleteProviderMonitor(unittest.TestCase):
@@ -646,13 +568,109 @@ class TestListMonitors(unittest.TestCase):
         self.assertEqual(self.list(), self.list())
         self.assertEqual(len(self.urls), 1)
 
-    def test_limit_changes_every_second_and_stays_valid(self):
-        limits = set()
-        for second in range(100):
-            with mock.patch.object(ur.time, 'time', return_value=1797175000 + second):
-                limits.add(ur._fresh_limit())
-        self.assertEqual(len(limits), 100)
-        self.assertTrue(min(limits) >= 101 and max(limits) <= 200)
+
+class TestMwindowTranslation(unittest.TestCase):
+    def test_days_from_labels_and_numbers(self):
+        self.assertEqual(ur.mwindow_days('weekly', 'wed-mon-fri'), [1, 3, 5])
+        self.assertEqual(ur.mwindow_days('weekly', 'SUN'), [7])
+        self.assertEqual(ur.mwindow_days('weekly', '2-4'), [2, 4])
+        self.assertEqual(ur.mwindow_days('monthly', '10-17-26'), [10, 17, 26])
+        self.assertEqual(ur.mwindow_days('monthly', 15), [15])
+
+    def test_last_day_of_the_month(self):
+        self.assertEqual(ur.mwindow_days('monthly', '-1'), [-1])
+        self.assertEqual(ur.mwindow_days('monthly', '-1-15'), [-1, 15])
+        self.assertEqual(ur.mwindow_days('monthly', '1--1'), [-1, 1])
+
+    def test_types_without_days(self):
+        self.assertEqual(ur.mwindow_days('daily', 'mon'), [])
+        self.assertEqual(ur.mwindow_days('once', None), [])
+        self.assertEqual(ur.mwindow_days('weekly', ''), [])
+
+    def test_unknown_day_is_rejected(self):
+        for window_type, value in (('weekly', 'someday'), ('monthly', 'mon')):
+            with self.assertRaises(ValueError):
+                ur.mwindow_days(window_type, value)
+
+    def test_window_from_v3(self):
+        self.assertEqual(
+            ur.mwindow_from_v3(
+                {
+                    'date': None,
+                    'days': [5, 1],
+                    'duration': 120,
+                    'id': 254626,
+                    'interval': 'weekly',
+                    'monitorIds': [9, 4],
+                    'name': 'weekly mon-fri 03:30-05:30',
+                    'status': 'active',
+                    'time': '03:30:00',
+                }
+            ),
+            {
+                'days': [1, 5],
+                'duration': 120,
+                'friendly_name': 'weekly mon-fri 03:30-05:30',
+                'id': 254626,
+                'monitor_ids': [4, 9],
+                'start_time': '03:30',
+                'status': 'active',
+                'type': 'weekly',
+                'value': 'mon-fri',
+            },
+        )
+
+    def test_days_of_a_daily_window_are_dropped(self):
+        window = ur.mwindow_from_v3({'interval': 'daily', 'days': [0], 'time': 'x'})
+        self.assertEqual(window['days'], [])
+        self.assertNotIn('value', window)
+
+    def test_once_window_carries_its_date_and_odd_seconds_stay(self):
+        window = ur.mwindow_from_v3(
+            {'interval': 'once', 'date': '2027-06-01', 'time': '04:00:30'}
+        )
+        self.assertEqual(window['start_time'], '2027-06-01 04:00:30')
+
+
+class TestMwindowWrites(unittest.TestCase):
+    def call(self, function, status, payload, *args):
+        calls = []
+
+        def fake_fetch_url(module, url, data=None, method=None, **_kwargs):
+            calls.append((method, url.split('/v3/')[1], data))
+            if status >= 300:
+                return None, {'status': status, 'msg': 'HTTP Error', 'body': b'{}'}
+            return _FakeResponse(payload), {'status': status}
+
+        with mock.patch.object(
+            ur, 'fetch_url', side_effect=fake_fetch_url
+        ), mock.patch.object(ur, '_cache_invalidate') as invalidate:
+            result = function(_FakeModule(), 'k', *args)
+        return result, calls, [c[0][0] for c in invalidate.call_args_list]
+
+    def test_update_returns_the_translated_window_and_drops_the_caches(self):
+        result, calls, invalidated = self.call(
+            ur.update_mwindow,
+            200,
+            {'id': 7, 'name': 'a', 'interval': 'daily', 'time': '03:30:00'},
+            7,
+            {'duration': 60},
+        )
+        self.assertEqual(
+            calls, [('PATCH', 'maintenance-windows/7', b'{"duration": 60}')]
+        )
+        self.assertEqual(result[1]['friendly_name'], 'a')
+        # monitors list their windows, so their caches go as well
+        self.assertEqual(invalidated, ['v3mwindows', 'getMonitors', 'v3monitors'])
+
+    def test_deleting_a_window_that_is_gone_is_not_an_error(self):
+        result, _, _ = self.call(ur.delete_mwindow, 404, None, 7)
+        self.assertEqual(result, (True, None))
+
+    def test_other_errors_are_passed_on(self):
+        result, _, _ = self.call(ur.delete_mwindow, 500, None, 7)
+        self.assertFalse(result[0])
+        self.assertIn('HTTP 500', result[1])
 
 
 class TestMonitorWrites(unittest.TestCase):

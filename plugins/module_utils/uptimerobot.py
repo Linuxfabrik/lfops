@@ -26,6 +26,7 @@ import hashlib
 import html
 import json
 import os
+import random
 import time
 from urllib.parse import quote, urlencode
 
@@ -52,18 +53,14 @@ CACHE_DIR = os.path.join(os.path.expanduser('~/.cache'), 'ansible-uptimerobot')
 _CACHEABLE_GETS = frozenset(
     {
         'getAlertContacts',
-        'getMWindows',
         'getMonitors',
         'getPSPs',
     }
 )
 _WRITE_INVALIDATES = {
     'deleteAlertContact': 'getAlertContacts',
-    'deleteMWindow': 'getMWindows',
     'deletePSP': 'getPSPs',
-    'editMWindow': 'getMWindows',
     'editPSP': 'getPSPs',
-    'newMWindow': 'getMWindows',
     'newPSP': 'getPSPs',
 }
 
@@ -110,7 +107,6 @@ HTTP_METHOD = {
 }
 POST_TYPE = {'key-value': 1, 'raw data': 2}
 
-MWINDOW_TYPE = {'once': 1, 'daily': 2, 'weekly': 3, 'monthly': 4}
 MWINDOW_DAY = {
     'mon': 1,
     'tue': 2,
@@ -120,7 +116,6 @@ MWINDOW_DAY = {
     'sat': 6,
     'sun': 7,
 }
-MWINDOW_STATUS = {'paused': 0, 'active': 1}
 
 PSP_SORT = {'a-z': 1, 'z-a': 2, 'up-down-paused': 3, 'down-up-paused': 4}
 PSP_STATUS = {'paused': 0, 'active': 1}
@@ -199,30 +194,6 @@ def resolve_api_key(module, api_key, api_key_file):
 
 
 # --- Wire format helpers -----------------------------------------------------
-
-
-def alert_contacts_wire(items):
-    """Build the v2 wire string for alert_contacts.
-
-    Input: list of dicts with keys `id`, `threshold` (int seconds, 0 = immediately),
-    `recurrence` (int minutes, 0 = no recurrence).
-    Wire format: 'id_threshold_recurrence-id_threshold_recurrence-...'.
-    """
-    parts = []
-    for item in items:
-        parts.append(
-            f'{item["id"]}_{item.get("threshold", 0)}_{item.get("recurrence", 0)}'
-        )
-    return '-'.join(parts)
-
-
-def mwindows_wire(ids):
-    """Build the v2 wire string for mwindows.
-
-    Input: list of integer mwindow IDs.
-    Wire format: 'id-id-id' (dash-separated).
-    """
-    return '-'.join(str(i) for i in ids)
 
 
 def monitors_wire(ids):
@@ -468,11 +439,15 @@ def _error_from_info(info):
     return body.strip()[:500] or info.get('msg') or ''
 
 
+# What `fetch_url()` told about the last v3 call (status and response headers).
+_LAST_V3_INFO = {}
+
+
 def _request_v3(module, api_key, method, path, payload):
     """Send one JSON request to the v3 API and return (success, result).
 
-    Only used where v2 falls short (see `new_mwindow()`). v3 takes the same API
-    key as a bearer token. No pagination and no cache: this is for writes.
+    v3 takes the same API key as v2, as a bearer token. No pagination and no
+    cache here, see `_list_v3()` and the callers.
     Retries once on HTTP 429.
     """
     # a `nextLink` of a paginated v3 response is already a full URL
@@ -500,6 +475,8 @@ def _request_v3(module, api_key, method, path, payload):
             module, url, data=data, headers=headers, method=method, timeout=20
         )
         status = info.get('status', -1)
+    _LAST_V3_INFO.clear()
+    _LAST_V3_INFO.update(info)
     if status < 200 or status >= 300:
         module.log(f'uptimerobot: {method} v3/{path} -> HTTP {status}')
         return False, f'HTTP {status} from {url}: {_error_from_info(info)}'
@@ -601,160 +578,6 @@ def _translate_monitor_response(item):
             )
 
 
-# --- Per-resource API: maintenance windows ----------------------------------
-
-
-_MWINDOW_TRANSLATIONS = {
-    'type': MWINDOW_TYPE,
-    'value': MWINDOW_DAY,
-    'status': MWINDOW_STATUS,
-}
-
-
-def get_mwindows(module, api_key):
-    success, mwindows = _request(module, api_key, 'getMWindows', {}, 'mwindows')
-    if not success:
-        return success, mwindows
-    if not isinstance(mwindows, list):
-        return True, mwindows
-    for item in mwindows:
-        _translate_mwindow_response(item)
-    return True, mwindows
-
-
-def _translate_mwindow_response(item):
-    """API integer IDs -> labels for maintenance windows."""
-    if 'status' in item and item['status'] is not None:
-        read_status = {v: k for k, v in MWINDOW_STATUS.items()}
-        item['status'] = read_status.get(item['status'], item['status'])
-    if 'type' in item and item['type'] is not None:
-        read_type = {v: k for k, v in MWINDOW_TYPE.items()}
-        item['type'] = read_type.get(item['type'], item['type'])
-    # `value` is a dash-separated list of day-IDs for weekly windows
-    # (e.g. "1-3-5"), or a list of day-of-month integers for monthly.
-    # Translate weekday IDs back to labels; leave monthly numbers alone, as
-    # day 1 to 7 of the month would otherwise read as a weekday. `type` has
-    # already been translated to its label above.
-    if item.get('type') == 'weekly' and item.get('value') is not None:
-        read_day = {v: k for k, v in MWINDOW_DAY.items()}
-        if isinstance(item['value'], str) and '-' in item['value']:
-            parts = []
-            for token in item['value'].split('-'):
-                try:
-                    parts.append(read_day.get(int(token), token))
-                except (TypeError, ValueError):
-                    parts.append(token)
-            item['value'] = '-'.join(parts)
-        else:
-            try:
-                item['value'] = read_day.get(int(item['value']), item['value'])
-            except (TypeError, ValueError):
-                pass
-
-
-_MWINDOW_RECURRING = ('daily', 'monthly', 'weekly')
-
-
-def _mwindow_days(window_type, value):
-    """`value` as the `days` list of v3: weekday numbers (1 = Monday, as in v2)
-    for a weekly window, days of the month (-1 = last day) for a monthly one.
-    Accepts the labels and the dash-joined lists the module documents."""
-    if window_type not in ('monthly', 'weekly') or value in (None, ''):
-        return []
-    days = []
-    # a leading '-' is the "last day of the month" marker, not a separator
-    tokens = ['-1'] if str(value) == '-1' else str(value).split('-')
-    for token in tokens:
-        token = token.strip().lower()
-        if window_type == 'weekly' and token in MWINDOW_DAY:
-            days.append(MWINDOW_DAY[token])
-        else:
-            days.append(int(token))
-    return days
-
-
-def _translate_mwindow_v3(item):
-    """A v3 maintenance window in the shape `get_mwindows()` produces."""
-    window = {
-        'duration': item.get('duration'),
-        'friendly_name': item.get('name'),
-        'id': item.get('id'),
-        'start_time': item.get('time'),
-        'status': item.get('status'),
-        'type': item.get('interval'),
-    }
-    days = item.get('days') or []
-    if days:
-        if item.get('interval') == 'weekly':
-            read_day = {v: k for k, v in MWINDOW_DAY.items()}
-            window['value'] = '-'.join(read_day.get(day, str(day)) for day in days)
-        else:
-            window['value'] = '-'.join(str(day) for day in days)
-    return window
-
-
-def _new_recurring_mwindow(module, api_key, params):
-    """Create a daily, weekly or monthly maintenance window through the v3 API.
-
-    v2 `newMWindow` rejects these with "invalid_parameter: date field is not
-    allowed for "daily" interval" (or "weekly"), whatever `start_time` looks
-    like, although no date is sent. A `once` window is still accepted by v2. v3
-    `POST /v3/maintenance-windows` without a `date` creates them, and v2
-    `getMWindows` / `editMWindow` handle the result like any other window.
-    Verified against api.uptimerobot.com on 2026-11-04 for daily and weekly
-    windows.
-
-    Returns the window in the shape `get_mwindows()` produces.
-    """
-    start_time = str(params['start_time'])
-    if len(start_time) == 5:  # HH:MM, v3 wants HH:mm:ss
-        start_time += ':00'
-    payload = {
-        'duration': int(params['duration']),
-        'interval': params['type'],
-        'name': params['friendly_name'],
-        'time': start_time,
-    }
-    days = _mwindow_days(params['type'], params.get('value'))
-    if days:
-        payload['days'] = days
-    success, result = _request_v3(
-        module, api_key, 'POST', 'maintenance-windows', payload
-    )
-    if not success:
-        return success, result
-    _cache_invalidate('getMWindows')
-    return True, _translate_mwindow_v3(result)
-
-
-def new_mwindow(module, api_key, params):
-    if params.get('type') in _MWINDOW_RECURRING:
-        return _new_recurring_mwindow(module, api_key, params)
-    allowed = {'friendly_name', 'type', 'value', 'start_time', 'duration'}
-    body = _filter_keys(params, allowed)
-    body = _translate_keys(body, _MWINDOW_TRANSLATIONS)
-    return _request(module, api_key, 'newMWindow', body, 'mwindow')
-
-
-def edit_mwindow(module, api_key, params):
-    allowed = {
-        'id',
-        'friendly_name',
-        'type',
-        'value',
-        'start_time',
-        'duration',
-        'status',
-    }
-    body = _filter_keys(params, allowed)
-    body = _translate_keys(body, _MWINDOW_TRANSLATIONS)
-    return _request(module, api_key, 'editMWindow', body, 'mwindow')
-
-
-def delete_mwindow(module, api_key, mwindow_id):
-    return _request(module, api_key, 'deleteMWindow', {'id': mwindow_id}, 'mwindow')
-
-
 # --- Per-resource API: public status pages (PSPs) ---------------------------
 
 
@@ -850,7 +673,8 @@ def delete_psp(module, api_key, psp_id):
 #   so it misses a monitor created in the meantime and still shows a deleted
 #   one. The cache is keyed by the query parameters the API knows: another
 #   `limit` gets a fresh answer, an unknown parameter or `Cache-Control:
-#   no-cache` does not. GET /monitors/{id} is not cached.
+#   no-cache` does not. A cached answer carries the header `x-cache: HIT`, a
+#   fresh one `x-cache: MISS`. GET /monitors/{id} is not cached.
 
 # v3 knows more types: DNS, API, UDP and VISUAL_COMPARISON need a `config` block
 # of their own and are not offered. THIRD_PARTY_SERVICE is what
@@ -885,14 +709,45 @@ POST_TYPE_V3 = {'key-value': 'KEY_VALUE', 'raw data': 'RAW_JSON'}
 _MONITORS_V3_CACHE = 'v3monitors'
 
 
-def _fresh_limit():
-    """A page size for GET /monitors that gets around the cache of the API.
+_FRESH_LIST_ATTEMPTS = 10
 
-    It changes every second and only repeats after 100 seconds, while the
-    cache keeps an answer for 60. With up to 200 per page the size itself does
-    not matter much, `_list_v3()` follows the pages.
+
+def _list_v3_fresh(module, api_key, path, query=''):
+    """GET a v3 list that the API answers from its cache, and get around it.
+
+    The cache is keyed by `limit`, and a cached answer says so in its
+    `x-cache: HIT` header. So take a random page size and, if the answer still
+    comes from the cache (a task that ran a moment ago, or a colleague, used
+    the same one), take another. The first page tells: the following ones
+    carry the same `limit`.
     """
-    return 101 + int(time.time()) % 100
+    tried = set()
+    result = None
+    for _attempt in range(_FRESH_LIST_ATTEMPTS):
+        limit = random.choice([n for n in range(101, 201) if n not in tried])
+        tried.add(limit)
+        success, result = _request_v3(
+            module, api_key, 'GET', f'{path}?limit={limit}{query}', None
+        )
+        if not success:
+            return False, result
+        if not isinstance(result, dict):
+            return False, f'Unexpected answer from v3/{path}: {result!r}'
+        if str(_LAST_V3_INFO.get('x-cache', '')).upper() != 'HIT':
+            break
+        module.log(f'uptimerobot: v3/{path}?limit={limit} came from the API cache')
+    else:
+        return False, (
+            f'UptimeRobot answered v3/{path} from its cache '
+            f'{_FRESH_LIST_ATTEMPTS} times in a row.'
+        )
+    items = list(result.get('data') or [])
+    if result.get('nextLink'):
+        success, more = _list_v3(module, api_key, result['nextLink'])
+        if not success:
+            return False, more
+        items.extend(more)
+    return True, items
 
 
 def _invalidate_monitor_caches():
@@ -1003,7 +858,7 @@ def list_monitors(module, api_key):
     """
     items = _cache_read(_MONITORS_V3_CACHE, api_key, {})
     if items is None:
-        success, items = _list_v3(module, api_key, f'monitors?limit={_fresh_limit()}')
+        success, items = _list_v3_fresh(module, api_key, 'monitors')
         if not success:
             return False, items
         for item in items:
@@ -1055,6 +910,135 @@ def delete_monitor(module, api_key, monitor_id):
 def get_monitor_groups(module, api_key):
     """Return the monitor groups as a list of {'id', 'name', ...}."""
     return _list_v3(module, api_key, 'monitor-groups')
+
+
+# --- Maintenance windows (v3) -------------------------------------------------
+# Verified against the UptimeRobot API v3 on 2026-12-13:
+# * `time` is HH:mm:ss (HH:mm is rejected) in the time zone of the account,
+#   not in UTC.
+# * A `once` window needs a `date`, the recurring ones do not take one.
+# * `days` holds weekday numbers (1 = Monday) for a weekly window and days of
+#   the month (-1 = last day) for a monthly one, and comes back sorted. A daily
+#   window reports [] or, if it was created long ago, [0].
+# * `status` is ignored on create and has to follow as an update.
+# * PATCH changes any part of the schedule in place, including `interval`.
+# * Names are not unique: a second POST with the same name creates a second
+#   window.
+# * DELETE answers 204 without a body, and 404 for a window that is gone.
+# * GET /maintenance-windows is cached for 60 seconds like GET /monitors, see
+#   "Monitors (v3)".
+
+_MWINDOWS_V3_CACHE = 'v3mwindows'
+
+
+def mwindow_days(window_type, value):
+    """`value` as the `days` list of v3, sorted: weekday numbers (1 = Monday)
+    for a weekly window, days of the month (-1 = last day) for a monthly one.
+    Accepts the labels and the dash-joined lists the module documents.
+
+    Raises ValueError for a day that is neither a label nor a number.
+    """
+    if window_type not in ('monthly', 'weekly') or value in (None, ''):
+        return []
+    days = []
+    # '-1' is the last day of the month: keep its sign apart from the separator
+    text = str(value).strip().lower().replace('--1', '-last')
+    if text.startswith('-1'):
+        text = 'last' + text[2:]
+    for day in text.split('-'):
+        day = day.strip()
+        if day == 'last':
+            days.append(-1)
+        elif window_type == 'weekly' and day in MWINDOW_DAY:
+            days.append(MWINDOW_DAY[day])
+        else:
+            days.append(int(day))
+    return sorted(set(days))
+
+
+def mwindow_from_v3(item):
+    """Translate a v3 maintenance window into the names and values of the
+    module options. `start_time` is HH:MM for a recurring window and
+    YYYY-MM-DD HH:MM for a `once` window.
+    """
+    window_type = item.get('interval')
+    start_time = item.get('time') or ''
+    if start_time.endswith(':00') and len(start_time) == 8:
+        start_time = start_time[:5]
+    if window_type == 'once' and item.get('date'):
+        start_time = f'{item["date"]} {start_time}'
+    days = (
+        sorted(item.get('days') or []) if window_type in ('monthly', 'weekly') else []
+    )
+    window = {
+        'days': days,
+        'duration': item.get('duration'),
+        'friendly_name': item.get('name'),
+        'id': item.get('id'),
+        'monitor_ids': sorted(item.get('monitorIds') or []),
+        'start_time': start_time,
+        'status': item.get('status'),
+        'type': window_type,
+    }
+    if days:
+        read_day = {v: k for k, v in MWINDOW_DAY.items()}
+        if window_type == 'weekly':
+            window['value'] = '-'.join(read_day.get(day, str(day)) for day in days)
+        else:
+            window['value'] = '-'.join(str(day) for day in days)
+    return window
+
+
+def _invalidate_mwindow_caches():
+    # the monitors list their maintenance windows
+    _cache_invalidate(_MWINDOWS_V3_CACHE)
+    _invalidate_monitor_caches()
+
+
+def get_mwindows(module, api_key):
+    """Return all maintenance windows, see `mwindow_from_v3()`.
+
+    The raw list is kept on disk for CACHE_TTL_SECONDS and dropped by every
+    write to a maintenance window.
+    """
+    items = _cache_read(_MWINDOWS_V3_CACHE, api_key, {})
+    if items is None:
+        success, items = _list_v3_fresh(module, api_key, 'maintenance-windows')
+        if not success:
+            return False, items
+        _cache_write(_MWINDOWS_V3_CACHE, api_key, {}, items)
+    return True, [mwindow_from_v3(item) for item in items]
+
+
+def _mwindow_write(module, api_key, method, path, body):
+    success, result = _request_v3(module, api_key, method, path, body)
+    _invalidate_mwindow_caches()
+    if not success:
+        return False, result
+    result = _unwrap_v3(result)
+    if isinstance(result, dict) and 'id' in result:
+        return True, mwindow_from_v3(result)
+    return True, result
+
+
+def create_mwindow(module, api_key, body):
+    return _mwindow_write(module, api_key, 'POST', 'maintenance-windows', body)
+
+
+def update_mwindow(module, api_key, mwindow_id, body):
+    return _mwindow_write(
+        module, api_key, 'PATCH', f'maintenance-windows/{mwindow_id}', body
+    )
+
+
+def delete_mwindow(module, api_key, mwindow_id):
+    """Delete the window. A window that is already gone counts as deleted."""
+    success, result = _mwindow_write(
+        module, api_key, 'DELETE', f'maintenance-windows/{mwindow_id}', None
+    )
+    if not success and _is_not_found(result):
+        return True, None
+    return success, result
 
 
 # --- Third-party providers (v3 only) -----------------------------------------
@@ -1121,13 +1105,11 @@ def get_provider_monitor(module, api_key, provider):
     """Return the monitor that tracks `provider` (a catalog entry), or None.
 
     The list is cached on the server side, which would hide a monitor created
-    just before, hence `_fresh_limit()`. The monitor itself is then read by
+    just before, hence `_list_v3_fresh()`. The monitor itself is then read by
     ID, which is never cached.
     """
-    success, monitors = _list_v3(
-        module,
-        api_key,
-        f'monitors?limit={_fresh_limit()}&name={quote(provider["name"])}',
+    success, monitors = _list_v3_fresh(
+        module, api_key, 'monitors', f'&name={quote(provider["name"])}'
     )
     if not success:
         return False, monitors

@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **plugin:uptimerobot_mwindow, role:uptimerobot**: `start_time` of a maintenance window of the type `once` is given as `YYYY-MM-DD HH:MM` in the time zone of the UptimeRobot account, no longer as an RFC 3339 timestamp.
 * **plugin:uptimerobot_monitor, role:uptimerobot**: The monitor options `custom_http_statuses`, `disable_domain_expire_notifications` and `post_content_type` are gone, because API v3 of UptimeRobot, which the module now uses, has no counterpart. Use `accepted_statuscodes` and `domain_expiration_reminder` instead. An empty `alert_contacts` or `mwindows` list now detaches all contacts or windows instead of being ignored.
 * **role:apache_httpd**: The HSTS header no longer carries `includeSubDomains` and `preload` by default, so a visit to one host name no longer locks browsers out of other subdomains that lack a valid certificate. Domains on the HSTS preload list, or meant to get there, set `apache_httpd__mod_headers_strict_transport_security: 'max-age=63072000; includeSubDomains; preload'`, otherwise they may be dropped from the list.
 * **role:crypto_policy**: On RHEL 9, the default policy adds the `PQ` sub-policy, so TLS and SSH use the hybrid post-quantum key exchange with clients that support it, after the reboot the role requests. Hosts whose repositories stop before RHEL 9.7 fail with `Unknown policy 'PQ'`; set `crypto_policy__policy` to the previous value there.
@@ -35,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **plugin:uptimerobot_mwindow, plugin:uptimerobot_mwindow_info, role:uptimerobot**: Maintenance windows are managed through API v3 of UptimeRobot. The whole schedule (type, days, start time, duration) is compared and changed in place, `status: 'paused'` also works for a window that is created in the same run, and `uptimerobot_mwindow_info` also returns the monitors that reference a window.
 * **plugin:uptimerobot_monitor, role:uptimerobot**: Monitors are managed through API v3 of UptimeRobot. A changed `http_password` is detected and applied, and `status: 'paused'` also works for a monitor that is created in the same run.
 * **role:system_update**: The "AIDE reported changes" mail contains the AIDE report instead of only the path of the log file.
 * **role:mariadb_server**: The TLS key belongs to `root:mysql` with mode `0640` instead of `mysql:mysql` with `0400`, and the certificate keeps its owner, so a certificate renewed by certmonger or acme.sh stays readable for MariaDB.
@@ -49,6 +51,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **plugin:uptimerobot_mwindow, role:uptimerobot**: A maintenance window whose start time UptimeRobot stored two hours off is corrected, and a window created a moment ago is no longer created a second time by the next run.
+* **plugin:uptimerobot_monitor, plugin:uptimerobot_provider**: Tasks that follow each other within a second no longer work on an outdated list of monitors from the cache of the UptimeRobot API.
 * **role:certmonger**: A service that does not run as root can still read its key after a renewal (`key_owner`, `key_mode`), and the `reload_cmd` also runs on hosts with SELinux.
 * **plugin:uptimerobot_monitor, role:uptimerobot**: `custom_http_headers` given as a dict is no longer rejected with `must be an object`, and monitors with `custom_http_headers` or `post_type` no longer report `changed` on every run ([#729](https://github.com/Linuxfabrik/lfops/issues/729)).
 * **role:postgresql_server**: `postgresql_server__privs__*_var` no longer aborts the run with `unhashable type: 'list'`.

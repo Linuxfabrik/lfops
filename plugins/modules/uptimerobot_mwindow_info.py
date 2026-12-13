@@ -16,8 +16,8 @@ module: uptimerobot_mwindow_info
 short_description: List UptimeRobot maintenance windows
 version_added: '6.0.2'
 description:
-    - Calls C(getMWindows) on the UptimeRobot v2 API and returns every maintenance window on the account.
-    - Enum-coded fields are translated to human-readable labels - C(type) becomes C(once)/C(daily)/C(weekly)/C(monthly), C(status) becomes C(paused)/C(active), and for weekly windows C(value) is decoded from the dash-joined day-IDs (e.g. C(1-3-5)) back into labels (C(mon-wed-fri)). Monthly day-of-month numbers are passed through unchanged.
+    - Returns every maintenance window on the account, read from the UptimeRobot API v3.
+    - Each window comes with the names and values of the options of M(linuxfabrik.lfops.uptimerobot_mwindow), that is C(friendly_name), C(type), C(value) (weekdays as labels such as C(mon-wed-fri), days of the month as numbers), C(start_time) in the time zone of the account, C(duration) in minutes and C(status). C(days) holds the numbers behind C(value), C(monitor_ids) the monitors that reference the window.
     - Read-only; the module always reports C(changed=false) and is safe to run in check mode.
 author:
     - Linuxfabrik GmbH, Zurich, Switzerland (info (at) linuxfabrik (dot) ch)
