@@ -1,0 +1,11 @@
+# Molecule scenario marker for the 'databases' sub-scenario, run with
+# `molecule test --scenario-name certmonger/databases`.
+#
+# Covers what the certificates are requested for: PostgreSQL and MariaDB serve a certificate of
+# the FreeIPA certificate authority, clients verify it, and after a renewal the servers present
+# the new certificate without a restart.
+#
+# It overrides the prepare step (see prepare.yml), which installs FreeIPA.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'

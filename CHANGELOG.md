@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:mariadb_server**: `plugin_hash_string` for users, for example to let the operating system user `root` log in as an account with few privileges through `unix_socket`.
 * **plugin:uptimerobot_monitor, role:uptimerobot**: Monitors take `accepted_statuscodes`, the list of HTTP status codes that count as up, and `alert_contacts` as a plain list of names, with `alert_threshold` and `alert_recurrence` set once per monitor.
 * **role:certmonger, playbook:certmonger**: Requests certificates from the FreeIPA certificate authority and has certmonger renew them. They are stored under the same paths as the certificates of the `acme_sh` role.
 * **role:postgresql_server**: Serves TLS with the certificate and key given in `postgresql_server__conf_ssl_cert_file` and `postgresql_server__conf_ssl_key_file`, for example one issued by the `acme_sh` role.
@@ -32,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:mariadb_server**: The TLS key belongs to `root:mysql` with mode `0640` instead of `mysql:mysql` with `0400`, and the certificate keeps its owner, so a certificate renewed by certmonger or acme.sh stays readable for MariaDB.
 * vHosts answer `HEAD` requests instead of 405, as link checkers, crawlers and `curl --head` expect (**role:apache_httpd**, **role:grav**, **role:icingaweb2**, **role:librenms**, **role:mastodon**, **role:wordpress**).
 * **role:apache_tomcat**: On Tomcat 10.1, the access log no longer contains the thread name and the request duration, and stuck threads are no longer logged, as the RHEL 10 package ships it.
 * **plugin:compact, plugin:dashboard**: The report at the end of a run lists the most severe section last, so failures are on screen when the run ends.
@@ -43,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:certmonger**: A service that does not run as root can still read its key after a renewal (`key_owner`, `key_mode`), and the `reload_cmd` also runs on hosts with SELinux.
 * **plugin:uptimerobot_monitor, role:uptimerobot**: `custom_http_headers` given as a dict is no longer rejected with `must be an object`, and monitors with `custom_http_headers` or `custom_http_statuses` no longer report `changed` on every run.
 * **role:postgresql_server**: `postgresql_server__privs__*_var` no longer aborts the run with `unhashable type: 'list'`.
 * **role:glances, role:aide**: On RHEL 10, running glances as root no longer leaves an AIDE finding.
