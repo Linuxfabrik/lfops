@@ -24,6 +24,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:uptimerobot**: At the end of a run the role reports the monitors of the UptimeRobot account that are missing in the inventory, and the maintenance windows no monitor uses. It only reports; switch it off with `uptimerobot__report_drift: false`.
+* **role:uptimerobot**: `uptimerobot__monitor_defaults` holds what most monitors have in common (prefix, interval, alert contacts, maintenance windows, ...), so a monitor in `uptimerobot__monitors` often needs no more than its `url`.
+* **plugin:uptimerobot_monitor, role:uptimerobot**: The `mwindows` of a monitor can be given as a plain list of names.
 * **plugin:uptimerobot_alert_contact, role:uptimerobot**: E-mail alert contacts and webhooks can be created, changed and paused with `uptimerobot__alert_contacts`, so the contacts a monitor notifies no longer have to be clicked together in the web UI.
 * **plugin:uptimerobot_psp, role:uptimerobot**: Status pages take `all_monitors`, monitors as a plain list of names, an empty `monitors` list to remove all monitors, and an empty `password` or `custom_domain` to remove it.
 * **plugin:uptimerobot_provider, role:uptimerobot**: Tracks the status pages of third-party providers such as Cloudflare, GitHub or Hetzner with `uptimerobot__providers`, optionally limited to the components in use, and alerts when a provider reports an outage.

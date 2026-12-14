@@ -2,7 +2,9 @@ uptimerobot__alert_contacts: []
 uptimerobot__api_key: ''
 uptimerobot__api_key_file: ''
 
+uptimerobot__monitor_defaults: {}
 uptimerobot__monitors: []
 uptimerobot__mwindows: []
 uptimerobot__providers: []
 uptimerobot__psps: []
+uptimerobot__report_drift: true
