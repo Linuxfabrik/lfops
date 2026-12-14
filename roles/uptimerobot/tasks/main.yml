@@ -59,12 +59,13 @@
       state: '{{ item.state | d("present") }}'
     loop: '{{ uptimerobot__mwindows }}'
     loop_control:
+      # an inline if, as d() would evaluate the schedule of an entry that only has a name
       label: >-
-        {{ item.friendly_name
-           | d(item.type
-             ~ (" " ~ item.value if item.value is defined else "")
-             ~ " " ~ item.start_time
-             ~ "-" ~ item.end_time
+        {{ item["friendly_name"] if item["friendly_name"] is defined else (
+             item["type"]
+             ~ (" " ~ item["value"] if item["value"] is defined else "")
+             ~ " " ~ item["start_time"]
+             ~ "-" ~ item["end_time"]
            ) }}
 
   tags:

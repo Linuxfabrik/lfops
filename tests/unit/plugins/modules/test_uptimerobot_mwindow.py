@@ -452,6 +452,23 @@ class TestDelete(_Base):
         )
         self.assertEqual(result['diff']['after'], {})
 
+    def test_window_is_found_by_its_synthesised_name(self):
+        self._have()
+        result = self._run(
+            type='weekly',
+            value='mon',
+            start_time='03:30',
+            end_time='05:30',
+            state='absent',
+        )
+        self.assertTrue(result['changed'])
+        self.assertEqual(result['debug']['operation'], 'delete')
+
+    def test_nothing_to_identify_the_window_fails(self):
+        msg = self._fail(state='absent')['msg']
+        self.assertIn('Either pass `friendly_name`', msg)
+        self.assertEqual(self.api.writes(), [])
+
     def test_missing_window_is_a_noop(self):
         result = self._run(friendly_name=NAME, state='absent')
         self.assertFalse(result['changed'])
