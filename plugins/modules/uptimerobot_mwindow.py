@@ -17,7 +17,7 @@ short_description: Create, update or delete an UptimeRobot maintenance window
 version_added: '6.0.2'
 description:
     - Manages a single UptimeRobot maintenance window (create, update, pause/resume, delete) against the API v3.
-    - Identification is by I(friendly_name). When omitted on I(state=present), the module synthesises one as C("<type> [<value>] <start_time>-<end_time>") (e.g. C(weekly mon 03:30-05:30), C(daily 02:00-02:30)) so re-runs stay idempotent without having to invent a name.
+    - Identification is by I(friendly_name). When omitted, the module synthesises one as C("<type> [<value>] <start_time>-<end_time>") (e.g. C(weekly mon 03:30-05:30), C(daily 02:00-02:30)) so re-runs stay idempotent without having to invent a name.
     - Every given option is compared against the window, and only what differs is sent. With a synthesised name, a changed schedule also changes the name, which creates a new window next to the old one. Pass I(friendly_name) to change the schedule of a window in place.
     - Provide either I(end_time) or I(duration), not both. When I(end_time) is given, the duration in minutes is computed automatically (wrapping over midnight when C(end_time < start_time)).
     - All times are in the time zone of the UptimeRobot account.
@@ -34,7 +34,7 @@ options:
         default: '~/.uptimerobot'
     friendly_name:
         description:
-            - Display name of the window. When omitted on I(state=present), the module synthesises one from I(type), I(value), I(start_time) and I(end_time); in that case all four must be given. Required on I(state=absent).
+            - Display name of the window. When omitted, the module synthesises one from I(type), I(value), I(start_time) and I(end_time), also to find the window to delete on I(state=absent).
         type: str
     state:
         description: C(present) creates or updates, C(absent) deletes. When the window does not exist on I(state=absent), the module exits with C(changed=false).
@@ -291,9 +291,11 @@ def main():
     )
     state = module.params['state']
 
-    # Synthesise friendly_name on create when the user didn't pass one.
+    # Synthesise friendly_name when the user didn't pass one. This also holds
+    # for `state: absent`: without a name there is no window to look for, and
+    # the entry would be skipped without a word.
     friendly_name = module.params.get('friendly_name')
-    if not friendly_name and state == 'present':
+    if not friendly_name:
         if not (
             module.params.get('type')
             and module.params.get('start_time')

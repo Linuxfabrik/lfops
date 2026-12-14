@@ -60,6 +60,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **plugin:uptimerobot_mwindow, role:uptimerobot**: A maintenance window with `state: 'absent'` and no `friendly_name` is deleted instead of silently skipped, and an entry of `uptimerobot__mwindows` that only has `friendly_name` and `state` no longer aborts the role.
 * **role:monitoring_plugins_grafana_dashboards**: The dashboard import no longer aborts when Grafana answers a request too slowly on a small or busy host; the request is repeated.
 * **plugin:uptimerobot_mwindow, role:uptimerobot**: A maintenance window whose start time UptimeRobot stored two hours off is corrected, and a window created a moment ago is no longer created a second time by the next run.
 * **plugin:uptimerobot_monitor, plugin:uptimerobot_provider**: Tasks that follow each other within a second no longer work on an outdated list of monitors from the cache of the UptimeRobot API.
