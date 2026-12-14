@@ -30,28 +30,7 @@ from unittest import mock
 from ansible_collections.linuxfabrik.lfops.plugins.module_utils import uptimerobot as ur
 
 
-class TestWireBuilders(unittest.TestCase):
-    def test_monitors_wire(self):
-        self.assertEqual(ur.monitors_wire([7, 8]), '7,8')
-
-
-class TestTranslateHelpers(unittest.TestCase):
-    def test_translate_known_and_unknown(self):
-        self.assertEqual(ur._translate('http', ur.MONITOR_TYPE), 1)
-        self.assertEqual(ur._translate('nope', ur.MONITOR_TYPE), 'nope')
-        # non-string passes through untouched
-        self.assertEqual(ur._translate(5, ur.MONITOR_TYPE), 5)
-
-    def test_filter_keys_drops_unknown_and_empty(self):
-        out = ur._filter_keys({'a': 1, 'b': None, 'c': '', 'd': 'x'}, {'a', 'b', 'c'})
-        self.assertEqual(out, {'a': 1})
-
-    def test_translate_keys_only_strings(self):
-        params = {'type': 'http', 'interval': 300}
-        ur._translate_keys(params, {'type': ur.MONITOR_TYPE})
-        self.assertEqual(params['type'], 1)
-        self.assertEqual(params['interval'], 300)
-
+class TestSharedValues(unittest.TestCase):
     def test_presets_stand_for_their_well_known_ports(self):
         self.assertEqual(
             ur.MONITOR_SUB_TYPE_PORT,
@@ -75,64 +54,17 @@ class _FakeResponse:
         return json.dumps(self.payload).encode('utf-8')
 
 
-class TestPagination(unittest.TestCase):
-    """_request_uncached() against a fake API that slices like UptimeRobot v2."""
-
-    def run_pages(self, total, nested, result_key='alert_contacts'):
-        offsets = []
-
-        def fake_fetch_url(module, url, data=None, **_kwargs):
-            body = dict(pair.split('=', 1) for pair in data.decode('utf-8').split('&'))
-            offset = int(body['offset'])
-            offsets.append(offset)
-            page = [{'id': i} for i in range(offset, min(offset + 50, total))]
-            counters = {'offset': offset, 'limit': 50, 'total': total}
-            payload = {'stat': 'ok', result_key: page}
-            if nested:
-                payload['pagination'] = counters
-            else:
-                payload.update(counters)
-            return _FakeResponse(payload), {'status': 200}
-
-        with mock.patch.object(ur, 'fetch_url', side_effect=fake_fetch_url):
-            success, items = ur._request_uncached(
-                _FakeModule(), 'k', 'getAlertContacts', {}, result_key
-            )
-        return success, items, offsets
-
-    def test_total_at_the_top_level(self):
-        # getAlertContacts carries offset, limit and total next to the result
-        # (UptimeRobot v2 API, 2026-10-09); only the first 50 came back.
-        success, items, offsets = self.run_pages(120, nested=False)
-        self.assertTrue(success)
-        self.assertEqual(items, [{'id': i} for i in range(120)])
-        self.assertEqual(offsets, [0, 50, 100])
-
-    def test_total_in_pagination(self):
-        success, items, offsets = self.run_pages(
-            152, nested=True, result_key='monitors'
-        )
-        self.assertTrue(success)
-        self.assertEqual(len(items), 152)
-        self.assertEqual(offsets, [0, 50, 100, 150])
-
-    def test_total_on_a_page_boundary_needs_no_empty_request(self):
-        _, items, offsets = self.run_pages(100, nested=True, result_key='monitors')
-        self.assertEqual(len(items), 100)
-        self.assertEqual(offsets, [0, 50])
-
-
 class TestSafeKeysAndCache(unittest.TestCase):
     def test_safe_keys_redacts_secrets(self):
         self.assertEqual(
-            ur._safe_keys({'api_key': 'x', 'password': 'y', 'friendly_name': 'n'}),
-            ['api_key=<redacted>', 'friendly_name', 'password=<redacted>'],
+            ur._safe_keys({'httpPassword': 'x', 'password': 'y', 'friendlyName': 'n'}),
+            ['friendlyName', 'httpPassword=<redacted>', 'password=<redacted>'],
         )
 
     def test_cache_key_stable_and_param_sensitive(self):
-        a = ur._cache_key('getMonitors', 'k', {'x': 1})
-        b = ur._cache_key('getMonitors', 'k', {'x': 1})
-        c = ur._cache_key('getMonitors', 'k', {'x': 2})
+        a = ur._cache_key('v3monitors', 'k', {'x': 1})
+        b = ur._cache_key('v3monitors', 'k', {'x': 1})
+        c = ur._cache_key('v3monitors', 'k', {'x': 2})
         self.assertEqual(a, b)
         self.assertNotEqual(a, c)
 
@@ -143,70 +75,10 @@ class TestFriendlyNames(unittest.TestCase):
         self.assertEqual(ur.find_by_friendly_name(items, 'b'), {'friendly_name': 'b'})
         self.assertIsNone(ur.find_by_friendly_name(items, 'missing'))
 
-    def test_resolve_friendly_names_ok(self):
-        items = [{'friendly_name': 'a', 'id': 1}, {'friendly_name': 'b', 'id': 2}]
-        self.assertEqual(
-            ur.resolve_friendly_names(items, ['b', 'a'], 'monitor'), [2, 1]
-        )
-
-    def test_resolve_friendly_names_unknown_raises(self):
-        with self.assertRaises(ValueError):
-            ur.resolve_friendly_names(
-                [{'friendly_name': 'a', 'id': 1}], ['zzz'], 'monitor'
-            )
-
-
-class TestDiffForUpdate(unittest.TestCase):
-    def test_diff_compares_stringified(self):
-        # int 1 vs string '1' must be considered equal (no spurious change)
-        out = ur.diff_for_update({'x': 1, 'y': 2}, {'x': '1', 'y': '3'}, ['x', 'y'])
-        self.assertEqual(out, {'y': '3'})
-
-    def test_diff_skips_fields_not_in_desired(self):
-        out = ur.diff_for_update({'x': 1}, {}, ['x'])
-        self.assertEqual(out, {})
-
-
-class TestResponseTranslators(unittest.TestCase):
-    def test_monitor_response_maps_ids_to_labels(self):
-        item = {'type': 1, 'status': 2, 'http_method': 2, 'auth_type': 1}
-        ur._translate_monitor_response(item)
-        self.assertEqual(item['type'], 'http')
-        self.assertEqual(item['status'], 'up')
-        self.assertEqual(item['http_method'], 'get')
-        # auth_type is mirrored to http_auth_type (write-side name)
-        self.assertEqual(item['http_auth_type'], 'basic')
-
-    def test_psp_response_mirrors_custom_url(self):
-        item = {'sort': 1, 'status': 1, 'custom_url': 'status.example.com'}
-        ur._translate_psp_response(item)
-        self.assertEqual(item['sort'], 'a-z')
-        self.assertEqual(item['status'], 'active')
-        self.assertEqual(item['custom_domain'], 'status.example.com')
-
-    def test_alert_contact_response_maps_ids(self):
-        item = {'status': 2, 'type': 2}
-        ur._translate_alert_contact_response(item)
-        self.assertEqual(item['status'], 'active')
-        self.assertEqual(item['type'], 'email')
-
 
 class TestErrorFromInfo(unittest.TestCase):
     """The reason of a rejected request comes from the response body, not from
     the HTTP reason phrase that fetch_url() puts into `msg`."""
-
-    def test_v2_error_object(self):
-        # The body UptimeRobot v2 answered a daily newMWindow with on 2026-11-04.
-        info = {
-            'status': 400,
-            'msg': 'HTTP Error 400: Bad Request',
-            'body': b'{"stat":"fail","error":{"type":"invalid_parameter",'
-            b'"message":"date field is not allowed for \\"daily\\" interval"}}',
-        }
-        self.assertEqual(
-            ur._error_from_info(info),
-            'invalid_parameter: date field is not allowed for "daily" interval',
-        )
 
     def test_v3_message_list(self):
         info = {'status': 400, 'body': b'{"message":["time must match","x"]}'}
@@ -220,22 +92,6 @@ class TestErrorFromInfo(unittest.TestCase):
             ur._error_from_info({'msg': 'HTTP Error 502: Bad Gateway'}),
             'HTTP Error 502: Bad Gateway',
         )
-
-    def test_request_uncached_reports_the_body(self):
-        def fake_fetch_url(module, url, data=None, **_kwargs):
-            return None, {
-                'status': 400,
-                'msg': 'HTTP Error 400: Bad Request',
-                'body': b'{"stat":"fail","error":{"type":"invalid_parameter","message":"m"}}',
-            }
-
-        with mock.patch.object(ur, 'fetch_url', side_effect=fake_fetch_url):
-            success, msg = ur._request_uncached(
-                _FakeModule(), 'k', 'newMWindow', {}, 'mwindow'
-            )
-        self.assertFalse(success)
-        self.assertIn('invalid_parameter: m', msg)
-        self.assertNotIn('Bad Request', msg)
 
 
 class TestListV3(unittest.TestCase):
@@ -436,7 +292,7 @@ class TestMonitorFromV3(unittest.TestCase):
     ITEM = {  # noqa: RUF012
         'assignedAlertContacts': [
             {'alertContactId': '7848371', 'threshold': 1, 'recurrence': 0},
-            {'alertContactId': 7848370, 'threshold': 0, 'recurrence': 30},
+            {'alertContactId': 7068318, 'threshold': 0, 'recurrence': 30},
         ],
         'authType': 'HTTP_BASIC',
         'checkSSLErrors': True,
@@ -475,7 +331,7 @@ class TestMonitorFromV3(unittest.TestCase):
             {
                 'accepted_statuscodes': ['2xx', '401'],
                 'alert_contacts': [
-                    {'id': 7848370, 'threshold': 0, 'recurrence': 30},
+                    {'id': 7068318, 'threshold': 0, 'recurrence': 30},
                     {'id': 7848371, 'threshold': 1, 'recurrence': 0},
                 ],
                 'custom_http_headers': {},
@@ -661,7 +517,7 @@ class TestMwindowWrites(unittest.TestCase):
         )
         self.assertEqual(result[1]['friendly_name'], 'a')
         # monitors list their windows, so their caches go as well
-        self.assertEqual(invalidated, ['v3mwindows', 'getMonitors', 'v3monitors'])
+        self.assertEqual(invalidated, ['v3mwindows', 'v3monitors'])
 
     def test_deleting_a_window_that_is_gone_is_not_an_error(self):
         result, _, _ = self.call(ur.delete_mwindow, 404, None, 7)
@@ -689,7 +545,7 @@ class TestMonitorWrites(unittest.TestCase):
             result = function(_FakeModule(), 'k', *args)
         return result, calls, [c[0][0] for c in invalidate.call_args_list]
 
-    def test_update_returns_the_translated_monitor_and_drops_both_caches(self):
+    def test_update_returns_the_translated_monitor_and_drops_the_cache(self):
         result, calls, invalidated = self.call(
             ur.update_monitor,
             200,
@@ -701,7 +557,7 @@ class TestMonitorWrites(unittest.TestCase):
         self.assertTrue(result[0])
         self.assertEqual(result[1]['friendly_name'], 'a')
         self.assertNotIn('httpPassword', result[1])
-        self.assertEqual(invalidated, ['getMonitors', 'v3monitors'])
+        self.assertEqual(invalidated, ['v3monitors'])
 
     def test_pause_and_start(self):
         for paused, action in ((True, 'pause'), (False, 'start')):
@@ -711,7 +567,7 @@ class TestMonitorWrites(unittest.TestCase):
     def test_deleting_a_monitor_that_is_gone_is_not_an_error(self):
         result, _, invalidated = self.call(ur.delete_monitor, 404, None, 7)
         self.assertEqual(result, (True, None))
-        self.assertEqual(invalidated, ['getMonitors', 'v3monitors'])
+        self.assertEqual(invalidated, ['v3monitors'])
 
     def test_other_errors_are_passed_on(self):
         result, _, _ = self.call(ur.delete_monitor, 500, None, 7)
@@ -721,3 +577,145 @@ class TestMonitorWrites(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestContactFromV3(unittest.TestCase):
+    def test_personal_contact_without_a_name(self):
+        self.assertEqual(
+            ur.contact_from_v3(
+                {
+                    'enableNotificationsFor': 'Down',
+                    'friendlyName': None,
+                    'id': '7068317',
+                    'sslExpirationReminder': True,
+                    'status': 'Paused',
+                    'type': 'ProSms',
+                    'value': '+41000000000',
+                },
+                'personal',
+            ),
+            {
+                'friendly_name': '',
+                'id': 7068317,
+                'kind': 'personal',
+                'notify_on': 'down',
+                'ssl_expiration_reminder': True,
+                'status': 'paused',
+                'type': 'prosms',
+                'value': '+41000000000',
+            },
+        )
+
+    def test_webhook_without_settings(self):
+        contact = ur.contact_from_v3(
+            {'id': 1, 'type': 'Webhook', 'customValue': None, 'customHeaders': None},
+            'integration',
+        )
+        self.assertEqual(contact['custom_http_headers'], {})
+        self.assertEqual(contact['post_value'], '')
+        self.assertFalse(contact['send_as_json'])
+        self.assertFalse(contact['send_as_post_parameters'])
+        self.assertFalse(contact['send_as_query_string'])
+
+    def test_webhook_with_unreadable_settings(self):
+        for custom_value in ('not json', '[1]'):
+            contact = ur.contact_from_v3(
+                {'id': 1, 'type': 'Webhook', 'customValue': custom_value}, 'integration'
+            )
+            self.assertEqual(contact['post_value'], '')
+
+    def test_team_contact_takes_its_name_from_name(self):
+        contact = ur.contact_from_v3(
+            {'id': 7068318, 'name': 'team@example.com', 'type': 'Email'}, 'team'
+        )
+        self.assertEqual(contact['friendly_name'], 'team@example.com')
+        self.assertNotIn('notify_on', contact)
+
+
+class TestContactWrites(unittest.TestCase):
+    def call(self, function, status, payload, *args):
+        calls = []
+
+        def fake_fetch_url(module, url, data=None, method=None, **_kwargs):
+            calls.append((method, url.split('/v3/')[1]))
+            if status >= 300:
+                return None, {'status': status, 'msg': 'HTTP Error', 'body': b'{}'}
+            return _FakeResponse(payload), {'status': status}
+
+        with mock.patch.object(
+            ur, 'fetch_url', side_effect=fake_fetch_url
+        ), mock.patch.object(ur, '_cache_invalidate') as invalidate:
+            result = function(_FakeModule(), 'k', *args)
+        return result, calls, [c[0][0] for c in invalidate.call_args_list]
+
+    def test_each_kind_has_its_endpoint(self):
+        for kind, path in (
+            ('personal', 'alert-contacts'),
+            ('integration', 'integrations'),
+        ):
+            _, calls, _ = self.call(ur.create_alert_contact, 201, {'id': 7}, kind, {})
+            self.assertEqual(calls, [('POST', path)])
+            _, calls, _ = self.call(
+                ur.update_alert_contact, 200, {'id': 7}, kind, 7, {}
+            )
+            self.assertEqual(calls, [('PATCH', f'{path}/7')])
+            _, calls, _ = self.call(ur.delete_alert_contact, 200, None, kind, 7)
+            self.assertEqual(calls, [('DELETE', f'{path}/7')])
+
+    def test_write_returns_the_translated_contact_and_drops_the_cache(self):
+        result, _, invalidated = self.call(
+            ur.update_alert_contact,
+            200,
+            {'id': 7, 'type': 'Email', 'friendlyName': 'a'},
+            'personal',
+            7,
+            {},
+        )
+        self.assertEqual(result[1]['friendly_name'], 'a')
+        self.assertEqual(result[1]['kind'], 'personal')
+        self.assertEqual(invalidated, ['v3contacts'])
+
+    def test_deleting_a_contact_that_is_gone_is_not_an_error(self):
+        result, _, _ = self.call(ur.delete_alert_contact, 404, None, 'personal', 7)
+        self.assertEqual(result, (True, None))
+
+    def test_other_errors_are_passed_on(self):
+        result, _, _ = self.call(ur.delete_alert_contact, 500, None, 'personal', 7)
+        self.assertFalse(result[0])
+        self.assertIn('HTTP 500', result[1])
+
+
+class TestPspFromV3(unittest.TestCase):
+    def test_missing_values_get_their_empty_form(self):
+        self.assertEqual(
+            ur.psp_from_v3(
+                {
+                    'customDomain': None,
+                    'friendlyName': 'Status',
+                    'id': 4321,
+                    'monitorIds': ['805000102', 805000101],
+                    'status': 'ENABLED',
+                    'urlKey': 'linuxfabrik',
+                }
+            ),
+            {
+                'custom_domain': '',
+                'friendly_name': 'Status',
+                'hide_url_links': False,
+                'id': 4321,
+                'monitors': [805000101, 805000102],
+                'password_set': False,
+                'standard_url': 'https://stats.uptimerobot.com/linuxfabrik',
+                'status': 'active',
+            },
+        )
+
+
+class TestSnakeCase(unittest.TestCase):
+    def test_keys_at_every_level(self):
+        self.assertEqual(
+            ur._snake_case_keys(
+                {'monitorsCount': 1, 'activeSubscription': {'expirationDate': 'x'}}
+            ),
+            {'monitors_count': 1, 'active_subscription': {'expiration_date': 'x'}},
+        )

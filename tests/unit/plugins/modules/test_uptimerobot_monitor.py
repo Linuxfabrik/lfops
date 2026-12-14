@@ -15,8 +15,8 @@ request encoding, error handling and translation run for real. It serves
 the v3 monitor endpoints with the quirks seen on the real API (`interval`
 and `timeout` required on create, an unknown body field rejected, pausing
 as a call of its own, the HTTP password in clear text, a DELETE answered
-without a body) plus the v3 monitor groups and maintenance windows and v2
-`getAlertContacts`, and records every call. The on-disk read cache is pointed
+without a body) plus the v3 monitor groups, maintenance windows and alert
+contacts, and records every call. The on-disk read cache is pointed
 at a fresh temporary directory per test. The collection import is wired
 up by tests/conftest.py.
 """
@@ -45,9 +45,17 @@ API_KEY = 'linuxfabrik'
 NAME = '001 www.example.com'
 URL = 'https://www.example.com'
 
+# one personal contact, and one of the team that only the list of all users has
 _CONTACTS = [
-    {'id': '7068316', 'friendly_name': 'monitoring@example.com', 'type': 2},
-    {'id': '7068317', 'friendly_name': 'ops@example.com', 'type': 2},
+    {'id': 7068316, 'friendlyName': 'monitoring@example.com', 'type': 'Email'},
+]
+_TEAM_CONTACTS = [
+    {
+        'alertContacts': [
+            {'id': 7068316, 'name': 'monitoring@example.com', 'type': 'Email'},
+            {'id': 7068317, 'name': 'ops@example.com', 'type': 'Email'},
+        ],
+    },
 ]
 _MWINDOWS = [
     {'id': 254625, 'name': 'daily 03:00-05:00', 'interval': 'daily', 'days': []},
@@ -145,8 +153,6 @@ class _FakeUptimeRobot:
     # --- plumbing ----------------------------------------------------------
 
     def fetch_url(self, module, url, data=None, headers=None, method=None, **_kwargs):
-        if '/v2/' in url:
-            return self._v2(url)
         path = urlsplit(url).path.split('/v3/', 1)[1]
         body = json.loads(data.decode('utf-8')) if data else None
         self.calls.append((method, path, body))
@@ -166,30 +172,23 @@ class _FakeUptimeRobot:
             return io.BytesIO(raw), {'status': status, 'msg': 'OK'}
         return None, {'status': status, 'msg': f'HTTP Error {status}', 'body': raw}
 
-    def _v2(self, url):
-        endpoint = url.rsplit('/', 1)[-1]
-        assert endpoint == 'getAlertContacts', endpoint
-        key, items = 'alert_contacts', _CONTACTS
-        self.calls.append(('POST', 'v2/' + endpoint, None))
-        payload = {
-            'stat': 'ok',
-            'pagination': {'offset': 0, 'limit': 50, 'total': len(items)},
-            'offset': 0,
-            'limit': 50,
-            'total': len(items),
-            key: copy.deepcopy(items),
-        }
-        return io.BytesIO(json.dumps(payload).encode('utf-8')), {'status': 200}
-
     def v3_writes(self):
-        return [
-            c
-            for c in self.calls
-            if c[0] in ('DELETE', 'PATCH', 'POST') and not c[1].startswith('v2/')
-        ]
+        return [c for c in self.calls if c[0] in ('DELETE', 'PATCH', 'POST')]
 
     def lists(self):
         return [c for c in self.calls if c[0] == 'GET' and c[1] == 'monitors']
+
+    # --- alert contacts ---------------------------------------------------
+
+    def _get_alert_contacts(self, rest, body):
+        return 200, {'data': copy.deepcopy(_CONTACTS), 'nextLink': None}
+
+    def _get_integrations(self, rest, body):
+        return 200, {'data': [], 'nextLink': None}
+
+    def _get_user(self, rest, body):
+        assert rest == ['all-alert-contacts'], rest
+        return 200, copy.deepcopy(_TEAM_CONTACTS)
 
     # --- endpoints ---------------------------------------------------------
 

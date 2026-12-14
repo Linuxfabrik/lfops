@@ -16,11 +16,10 @@ module: uptimerobot_psp
 short_description: Create, update or delete an UptimeRobot Public Status Page
 version_added: '6.0.2'
 description:
-    - Manages a single UptimeRobot Public Status Page (PSP) end-to-end (create, update, pause/resume, delete) against the v2 API.
-    - Identification is by I(friendly_name); the value must be unique on the account. Re-running a task with the same I(friendly_name) updates the existing PSP in place and only reports C(changed=true) when one of the diffable fields actually differs.
-    - I(monitors) is replaced on every run. The list is diffed by sorted monitor IDs, so re-ordering items in the inventory does not produce a spurious change. Omitting I(monitors) (or passing an empty list) leaves the C(monitors) field off the create / edit payload, in which case UptimeRobot applies its own default behaviour for that page.
-    - I(password) cannot be diffed because UptimeRobot never returns it. When supplied, the module always sends it on edit and reports C(changed=true). To keep an existing password as is, simply omit I(password) from the task.
-    - I(status) is only honoured on edit; UptimeRobot rejects this field on create.
+    - Manages a single UptimeRobot Public Status Page (PSP) end-to-end (create, update, pause/resume, delete) through API v3.
+    - Identification is by I(friendly_name); the value must be unique on the account. Re-running a task with the same I(friendly_name) updates the existing PSP in place and reports C(changed=false) when nothing differs.
+    - Only the options that are given are compared and changed. I(monitors) replaces the monitors of the page; their order does not matter. A page created without I(monitors) and I(all_monitors) shows no monitor.
+    - UptimeRobot returns neither the password nor the sort order of a page. A non-empty I(password) is therefore sent on every run and reports C(changed=true); leave it out to keep the password a page has. I(sort) is applied when the page is created and whenever another option changes it.
 author:
     - Linuxfabrik GmbH, Zurich, Switzerland (info (at) linuxfabrik (dot) ch)
 options:
@@ -43,41 +42,35 @@ options:
         default: 'present'
     monitors:
         description:
-            - Monitors to display on the status page. Each item references an existing monitor.
-            - When an item has I(id), it is used directly. Otherwise I(friendly_name) is resolved against C(getMonitors); an unknown name fails the play.
+            - Monitors to display on the status page. Each item references an existing monitor, either by its friendly name as a string, or as a dict with the keys below.
+            - Dict key C(friendly_name) is the friendly name of an existing monitor, required if C(id) is not given. An unknown name fails the play.
+            - Dict key C(id) is the numeric ID of an existing monitor and takes precedence over C(friendly_name).
+            - An empty list removes all monitors from the page. Mutually exclusive with I(all_monitors).
         type: list
-        elements: dict
-        suboptions:
-            friendly_name:
-                description: Friendly name of an existing monitor. Required if I(id) is not given.
-                type: str
-            id:
-                description: Numeric monitor ID. Takes precedence over I(friendly_name) when both are set.
-                type: int
+        elements: raw
+    all_monitors:
+        description: When C(true), the page shows every monitor of the account, including those created later. Mutually exclusive with I(monitors).
+        type: bool
     custom_domain:
-        description: Custom domain to host the status page under (e.g. C(status.example.com)). Mutually exclusive with I(custom_url).
+        description: Custom domain to host the status page under (e.g. C(status.example.com)). An empty string removes it.
         type: str
-    custom_url:
-        description:
-            - Backward-compatible alias for I(custom_domain) - this is also the field name UptimeRobot uses on the read side. Mutually exclusive with I(custom_domain).
-        type: str
+        aliases: ['custom_url']
     password:
-        description: Password to protect the status page. UptimeRobot never returns the stored value, so re-running the task with I(password) set always reports C(changed=true). Omit to keep the previous password.
+        description: Password to protect the status page. An empty string removes the protection. See the notes on idempotency above.
         type: str
         no_log: true
     sort:
-        description: Sort order of the monitors on the page.
+        description: Sort order of the monitors on the page. See the notes on idempotency above.
         type: str
         choices: ['a-z', 'down-up-paused', 'up-down-paused', 'z-a']
     hide_url_links:
-        description: When C(true), the rendered page does not show the underlying monitor URLs.
+        description: When C(true), the page does not show the "Powered by UptimeRobot" link.
         type: bool
     status:
-        description: C(active) un-pauses the page, C(paused) pauses it. Only honoured on edit; UptimeRobot rejects this field on create.
+        description: C(active) publishes the page, C(paused) takes it offline. A page created with C(paused) is paused right after its creation.
         type: str
         choices: ['active', 'paused']
 """
-
 
 EXAMPLES = r"""
 # 1) Create-or-update a public status page. Monitors are referenced by their
@@ -85,21 +78,20 @@ EXAMPLES = r"""
 - name: 'Public status page for example.com'
   linuxfabrik.lfops.uptimerobot_psp:
     friendly_name: 'Status - example.com'
-    custom_url: 'status.example.com'
+    custom_domain: 'status.example.com'
     monitors:
-      - friendly_name: '001 www.example.com/index.php/login'
+      - '001 www.example.com/index.php/login'
       - friendly_name: '001 office.example.com/hosting/discovery'
     sort: 'a-z'
     status: 'active'
     state: 'present'
 
-# 2) Password-protected page (no `monitors` => the API publishes ALL monitors
-#    of the account).
+# 2) Password-protected page that shows every monitor of the account.
 - linuxfabrik.lfops.uptimerobot_psp:
     friendly_name: 'Internal status'
+    all_monitors: true
     password: '{{ vault_psp_password }}'
     sort: 'down-up-paused'
-    status: 'active'
     state: 'present'
 
 # 3) Pause a status page without changing its content.
@@ -114,13 +106,12 @@ EXAMPLES = r"""
     state: 'absent'
 """
 
-
 RETURN = r"""
 psp:
     description:
-        - On create or update, the PSP as returned by UptimeRobot's C(newPSP) / C(editPSP). On delete, the last known state of the PSP.
+        - The status page after the run, with the names and values of the module options plus C(id), C(password_set) and C(standard_url). C(monitors) is the sorted list of monitor IDs, C([0]) for a page that shows all monitors. On delete, the last known state of the PSP.
         - Empty dict when there was nothing to delete.
-        - In check mode, a synthetic preview reflecting what the run would have written.
+        - In check mode, a preview of what the run would have written.
     type: dict
     returned: always
 debug:
@@ -134,31 +125,87 @@ debug:
         diff_fields: ['monitors']
 """
 
-
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.linuxfabrik.lfops.plugins.module_utils import uptimerobot as ur
 
+# module option -> field of POST /psps and PATCH /psps/{id}
+_FIELDS = {
+    'custom_domain': 'customDomain',
+    'friendly_name': 'friendlyName',
+    'hide_url_links': 'hideUrlLinks',
+    'monitors': 'monitorIds',
+    # the name of the API field, not a password
+    'password': 'password',  # nosec B105
+    'sort': 'sort',
+    'status': 'status',
+}
+
 
 def _resolve_monitor_ids(module, api_key, items):
-    if not items:
-        return None
-    needs_resolution = [i.get('friendly_name') for i in items if not i.get('id')]
+    """Return the sorted IDs of the monitors given by name, dict or ID."""
+    normalized = []
+    for item in items:
+        if isinstance(item, str):
+            item = {'friendly_name': item}
+        if not isinstance(item, dict) or not (
+            item.get('friendly_name') or item.get('id')
+        ):
+            module.fail_json(
+                msg='Each item of `monitors` must be a friendly name, or a dict '
+                f'with `friendly_name` or `id`. Got: {item!r}'
+            )
+        normalized.append(item)
     by_name = {}
-    if needs_resolution:
-        success, monitors = ur.get_monitors(module, api_key)
+    if any(not item.get('id') for item in normalized):
+        success, monitors = ur.list_monitors(module, api_key)
         if not success:
             module.fail_json(msg=f'Could not list monitors: {monitors}')
         by_name = {m.get('friendly_name'): m for m in monitors}
-    ids = []
-    for item in items:
-        mid = item.get('id')
-        if mid is None:
+    ids = set()
+    for item in normalized:
+        monitor_id = item.get('id')
+        if not monitor_id:
             name = item['friendly_name']
             if name not in by_name:
                 module.fail_json(msg=f'Monitor {name!r} not found on UptimeRobot')
-            mid = int(by_name[name]['id'])
-        ids.append(int(mid))
-    return ur.monitors_wire(ids)
+            monitor_id = by_name[name]['id']
+        ids.add(int(monitor_id))
+    return sorted(ids)
+
+
+def _desired(module, api_key):
+    """The options the caller has set, ready to be compared."""
+    desired = {}
+    for option in ('custom_domain', 'hide_url_links', 'password', 'sort', 'status'):
+        value = module.params.get(option)
+        if value is not None:
+            desired[option] = value
+    if module.params.get('all_monitors'):
+        desired['monitors'] = list(ur.PSP_ALL_MONITORS)
+    elif module.params.get('monitors') is not None:
+        desired['monitors'] = _resolve_monitor_ids(
+            module, api_key, module.params['monitors']
+        )
+    return desired
+
+
+def _wire(option, value):
+    if option == 'sort':
+        return ur.PSP_SORT_V3[value]
+    if option == 'status':
+        return ur.PSP_STATUS_V3[value]
+    return value
+
+
+def _body(fields):
+    return {_FIELDS[option]: _wire(option, value) for option, value in fields.items()}
+
+
+def _masked(fields):
+    return {
+        option: '<masked>' if option == 'password' else value
+        for option, value in fields.items()
+    }
 
 
 def main():
@@ -167,9 +214,9 @@ def main():
         api_key_file=dict(type='str', default='~/.uptimerobot'),
         friendly_name=dict(type='str', required=True),
         state=dict(type='str', choices=['absent', 'present'], default='present'),
-        monitors=dict(type='list', elements='dict'),
-        custom_domain=dict(type='str'),
-        custom_url=dict(type='str'),
+        monitors=dict(type='list', elements='raw'),
+        all_monitors=dict(type='bool'),
+        custom_domain=dict(type='str', aliases=['custom_url']),
         password=dict(type='str', no_log=True),
         sort=dict(
             type='str', choices=['a-z', 'down-up-paused', 'up-down-paused', 'z-a']
@@ -177,196 +224,115 @@ def main():
         hide_url_links=dict(type='bool'),
         status=dict(type='str', choices=['active', 'paused']),
     )
-
-    module = AnsibleModule(
-        argument_spec=argument_spec,
-        supports_check_mode=True,
-        mutually_exclusive=[['custom_domain', 'custom_url']],
-    )
-
+    module = AnsibleModule(argument_spec=argument_spec, supports_check_mode=True)
+    if module.params.get('all_monitors') and module.params.get('monitors'):
+        module.fail_json(msg='`all_monitors` and `monitors` are mutually exclusive.')
     api_key = ur.resolve_api_key(
         module, module.params.get('api_key'), module.params.get('api_key_file')
     )
     friendly_name = module.params['friendly_name']
     state = module.params['state']
 
-    module.log(f'uptimerobot_psp: looking up friendly_name={friendly_name!r}')
     success, psps = ur.get_psps(module, api_key)
     if not success:
         module.fail_json(msg=f'Could not list PSPs: {psps}')
     current = ur.find_by_friendly_name(psps, friendly_name)
     module.log(
-        f'uptimerobot_psp: existing={bool(current)} (out of {len(psps)} PSPs on the account)'
+        f'uptimerobot_psp: friendly_name={friendly_name!r} existing={bool(current)} '
+        f'(out of {len(psps)} PSPs on the account)'
     )
+    debug = {'friendly_name': friendly_name}
+    if current:
+        debug['psp_id'] = current['id']
 
     if state == 'absent':
         if current is None:
-            module.exit_json(
-                changed=False,
-                psp={},
-                debug={
-                    'operation': 'noop',
-                    'reason': 'PSP not present',
-                    'friendly_name': friendly_name,
-                },
-            )
-        delete_before = {
-            'friendly_name': current.get('friendly_name'),
-            'id': current.get('id'),
-            'custom_domain': current.get('custom_domain'),
+            debug.update(operation='noop', reason='PSP not present')
+            module.exit_json(changed=False, psp={}, debug=debug)
+        delete_diff = {
+            'before': {
+                key: current.get(key)
+                for key in ('custom_domain', 'friendly_name', 'id')
+            },
+            'after': {},
         }
         if module.check_mode:
-            module.exit_json(
-                changed=True,
-                psp=current,
-                diff={'before': delete_before, 'after': {}},
-                debug={
-                    'operation': 'delete (check_mode)',
-                    'friendly_name': friendly_name,
-                    'psp_id': current['id'],
-                },
-            )
-        module.log(f'uptimerobot_psp: deleting id={current["id"]}')
+            debug['operation'] = 'delete (check_mode)'
+            module.exit_json(changed=True, psp=current, diff=delete_diff, debug=debug)
         success, result = ur.delete_psp(module, api_key, current['id'])
         if not success:
             module.fail_json(msg=f'Could not delete PSP {friendly_name!r}: {result}')
-        module.exit_json(
-            changed=True,
-            psp=current,
-            diff={'before': delete_before, 'after': {}},
-            debug={
-                'operation': 'delete',
-                'friendly_name': friendly_name,
-                'psp_id': current['id'],
-            },
-        )
+        debug['operation'] = 'delete'
+        module.exit_json(changed=True, psp=current, diff=delete_diff, debug=debug)
 
-    # Desired payload.
-    custom_domain = module.params.get('custom_domain') or module.params.get(
-        'custom_url'
-    )
-    monitors_wire = _resolve_monitor_ids(module, api_key, module.params.get('monitors'))
-
-    desired = {
-        'monitors': monitors_wire,
-        'custom_domain': custom_domain,
-        'password': module.params.get('password'),
-        'sort': module.params.get('sort'),
-        'hide_url_links': module.params.get('hide_url_links'),
-        'status': module.params.get('status'),
-    }
-    desired = {k: v for k, v in desired.items() if v is not None and v != ''}
+    desired = _desired(module, api_key)
 
     if current is None:
-        body = dict(desired)
-        body['friendly_name'] = friendly_name
-        body.pop('status', None)  # not allowed on create
-        create_diff = {'before': {}, 'after': dict(body)}
+        fields = {'friendly_name': friendly_name}
+        fields.update(desired)
+        # a new page has neither, so there is nothing to remove
+        for option in ('custom_domain', 'password'):
+            if fields.get(option) == '':
+                del fields[option]
+        # the API ignores `status` on create
+        status = fields.pop('status', None)
+        create_diff = {'before': {}, 'after': _masked(dict(fields, **desired))}
         if module.check_mode:
+            debug['operation'] = 'create (check_mode)'
             module.exit_json(
                 changed=True,
-                psp=body,
+                psp=_masked(dict(fields, **desired)),
                 diff=create_diff,
-                debug={
-                    'operation': 'create (check_mode)',
-                    'friendly_name': friendly_name,
-                    'sent_keys': sorted(body.keys()),
-                },
+                debug=debug,
             )
-        module.log(
-            f'uptimerobot_psp: creating friendly_name={friendly_name!r} sent_keys={sorted(body.keys())}'
-        )
-        success, result = ur.new_psp(module, api_key, body)
+        success, result = ur.create_psp(module, api_key, _body(fields))
         if not success:
             module.fail_json(msg=f'Could not create PSP {friendly_name!r}: {result}')
-        module.exit_json(
-            changed=True,
-            psp=result,
-            diff=create_diff,
-            debug={
-                'operation': 'create',
-                'friendly_name': friendly_name,
-                'sent_keys': sorted(body.keys()),
-            },
-        )
+        if status and result.get('status') != status:
+            success, result = ur.update_psp(
+                module, api_key, result['id'], _body({'status': status})
+            )
+            if not success:
+                module.fail_json(
+                    msg=f'PSP {friendly_name!r} was created, but its status could '
+                    f'not be set: {result}'
+                )
+        debug.update(operation='create', psp_id=result.get('id'))
+        module.exit_json(changed=True, psp=result, diff=create_diff, debug=debug)
 
-    # Update. `get_psps` already translated sort/status to labels. The API
-    # returns monitors as a list of IDs and password is never returned, so
-    # those need their own normalisation.
-    current_compare = {
-        'monitors': ur.monitors_wire(
-            sorted(int(m) for m in (current.get('monitors') or []))
-        ),
-        'custom_domain': current.get('custom_domain'),
-        'sort': current.get('sort'),
-        'hide_url_links': current.get('hide_url_links'),
-        'status': current.get('status'),
-    }
-    desired_compare = dict(desired)
-    if 'monitors' in desired_compare:
-        ids = sorted(int(x) for x in desired_compare['monitors'].split(',') if x)
-        desired_compare['monitors'] = ur.monitors_wire(ids)
+    changes = {}
+    for option, value in desired.items():
+        if option == 'password':
+            # only whether a password is set can be compared
+            if value != '' or current.get('password_set'):
+                changes[option] = value
+        elif option != 'sort' and current.get(option) != value:
+            changes[option] = value
+    if not changes:
+        debug.update(operation='noop', reason='no diff')
+        module.exit_json(changed=False, psp=current, debug=debug)
 
-    diff_fields = ['monitors', 'custom_domain', 'sort', 'hide_url_links', 'status']
-    field_diff = ur.diff_for_update(current_compare, desired_compare, diff_fields)
-    if not field_diff and 'password' not in desired:
-        module.log(f'uptimerobot_psp: id={current["id"]} no diff -> changed=false')
-        module.exit_json(
-            changed=False,
-            psp=current,
-            debug={
-                'operation': 'noop',
-                'reason': 'no diff',
-                'friendly_name': friendly_name,
-                'psp_id': current['id'],
-            },
-        )
-
-    module.log(
-        f'uptimerobot_psp: id={current["id"]} diff_fields={sorted(field_diff.keys())}'
-        f'{" (+password)" if "password" in desired else ""}'
-    )
-
+    debug['diff_fields'] = sorted(changes)
     update_diff = {
-        'before': {k: current_compare.get(k) for k in field_diff},
-        'after': dict(field_diff),
+        'before': {
+            option: current.get(option) for option in changes if option != 'password'
+        },
+        'after': _masked(changes),
     }
-    if 'password' in desired:
-        # Bandit B105 triggers on any string assigned to a `password` key;
-        # this is just the diff display token, never used as an auth secret.
-        update_diff['after']['password'] = '<masked>'  # nosec B105
-
     if module.check_mode:
         preview = dict(current)
-        preview.update(field_diff)
-        module.exit_json(
-            changed=True,
-            psp=preview,
-            diff=update_diff,
-            debug={
-                'operation': 'update (check_mode)',
-                'friendly_name': friendly_name,
-                'psp_id': current['id'],
-                'diff_fields': sorted(field_diff.keys()),
-            },
-        )
-
-    body = dict(desired)
-    body['id'] = current['id']
-    success, result = ur.edit_psp(module, api_key, body)
+        preview.update(_masked(changes))
+        debug['operation'] = 'update (check_mode)'
+        module.exit_json(changed=True, psp=preview, diff=update_diff, debug=debug)
+    fields = dict(changes)
+    if 'sort' in desired:
+        # not reported by the API, so it rides along with every update
+        fields['sort'] = desired['sort']
+    success, result = ur.update_psp(module, api_key, current['id'], _body(fields))
     if not success:
         module.fail_json(msg=f'Could not edit PSP {friendly_name!r}: {result}')
-    module.exit_json(
-        changed=True,
-        psp=result,
-        diff=update_diff,
-        debug={
-            'operation': 'update',
-            'friendly_name': friendly_name,
-            'psp_id': current['id'],
-            'diff_fields': sorted(field_diff.keys()),
-        },
-    )
+    debug['operation'] = 'update'
+    module.exit_json(changed=True, psp=result, diff=update_diff, debug=debug)
 
 
 if __name__ == '__main__':

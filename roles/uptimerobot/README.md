@@ -1,6 +1,6 @@
 # Ansible Role linuxfabrik.lfops.uptimerobot
 
-This role applies a declarative UptimeRobot configuration (monitors, maintenance windows, third-party providers, public status pages, and alert-contact cleanup) against an [UptimeRobot](https://uptimerobot.com/) account.
+This role applies a declarative UptimeRobot configuration (alert contacts, maintenance windows, monitors, third-party providers and public status pages) against an [UptimeRobot](https://uptimerobot.com/) account.
 
 UptimeRobot is a hosted uptime-monitoring service. You configure *monitors* (HTTP / keyword / port / ping / heartbeat checks), wire them up to *alert contacts* (email, SMS, webhook, Slack, ...), schedule *maintenance windows* during which alerts are suppressed, and optionally publish a *public status page* (PSP) that aggregates a set of monitors. Everything lives in UptimeRobot's cloud; there is no agent on your hosts.
 
@@ -18,12 +18,12 @@ The role works with six concepts that map 1:1 to UptimeRobot's data model and to
 * **Maintenance window** (`linuxfabrik.lfops.uptimerobot_mwindow`) — a recurring or one-off time slot in which monitors that reference it stop alerting. `daily`, `weekly`, `monthly`, or `once`.
 * **Provider** (`linuxfabrik.lfops.uptimerobot_provider`) — a third-party provider such as Cloudflare, GitHub or Hetzner, whose status page UptimeRobot tracks. Alerts when the provider reports an outage, optionally only for the components in use. How many providers an account may track depends on the plan.
 * **Public Status Page / PSP** (`linuxfabrik.lfops.uptimerobot_psp`) — a public web page that shows the current state of a hand-picked subset of monitors. Optional custom domain, optional password.
-* **Alert contact** (`linuxfabrik.lfops.uptimerobot_alert_contact`) — a notification target (email address, SMS number, webhook, ...). UptimeRobot's API does not allow creating or editing contacts; the module is therefore *delete-only* and used to clean up stale contacts. Add new contacts in the UptimeRobot web UI.
-* **Account** (`linuxfabrik.lfops.uptimerobot_account_info`) — read-only. Returns account-level facts (email, monitor quota, current monitor counters, SMS credits, ...).
+* **Alert contact** (`linuxfabrik.lfops.uptimerobot_alert_contact`) — a notification target (email address, SMS number, webhook, ...). E-mail contacts and webhooks can be created and changed, every other contact of the user the API key belongs to can be deleted. The contacts of the team are managed in the UptimeRobot web UI.
+* **Account** (`linuxfabrik.lfops.uptimerobot_account_info`) — read-only. Returns account-level facts (email, number and limit of monitors and third-party providers, SMS credits, subscription).
 
-The role chains the five CRUD modules in the right order: maintenance windows first, then monitors (which can reference windows by name), then providers, then PSPs (which reference monitors by name), finally the alert-contact cleanup.
+The role chains the five CRUD modules in the right order: alert contacts and maintenance windows first, then monitors (which reference both by name), then providers, finally PSPs (which reference monitors by name).
 
-The modules for monitors, maintenance windows and providers use UptimeRobot API v3 (JSON, API key as bearer token). The modules for public status pages, alert contacts and the account use API v2 (POST + form-urlencoded), whose reference — endpoint paths, parameters, return shapes, enumerations — lives at <https://uptimerobot.com/api/legacy/>. Which API a module uses stays local to `plugins/module_utils/uptimerobot.py` and does not show in the role's variables or task layout.
+All modules use UptimeRobot API v3 (JSON, API key as bearer token), which is described at <https://uptimerobot.com/api/v3/>. What the API expects stays local to `plugins/module_utils/uptimerobot.py` and does not show in the role's variables or task layout.
 
 
 ### API Limits and Wire-Format Quirks
@@ -34,7 +34,7 @@ UptimeRobot's API has a few sharp edges that are useful to know up front. The mo
     * Free plan: 10 requests/minute.
     * Pro plan: `monitor_limit × 2` requests/minute, capped at 5000/min.
     * On HTTP 429 the response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` and `Retry-After`. The wrapper sleeps for `Retry-After` (capped at 60s) and retries once; a second 429 fails the task with the rate-limit headers in the message. For inventories with hundreds of monitors, run the role serially (no `serial:` / no `forks` against `localhost`) and consider a Pro key.
-* **Pagination**: `getMonitors` and friends return at most 50 items per page. The wrapper pages through automatically.
+* **Pagination**: lists come in pages. The wrapper pages through automatically.
 * **`custom_http_headers`** is sent as a JSON object. Pass it as a dict in the inventory or as a JSON object string; anything else fails the task. An empty dict removes the headers from the monitor.
 * **`accepted_statuscodes`** lists the HTTP status codes that count as up, as codes, inclusive ranges or classes, e.g. `['200-299', '401']` or `['2xx', '401']`. Every other code counts as down. UptimeRobot only knows a fixed set of codes (for example 200 to 208 and 226, but not 209 to 225) and whole classes. A range is therefore sent as the known codes it covers, or as the class if it covers all of them; an item that matches no known code fails the task.
 * **`http_password`** is compared against the monitor like any other option. It is never returned by a module or shown in a diff, and the on-disk cache holds a digest instead of the password.
@@ -42,18 +42,19 @@ UptimeRobot's API has a few sharp edges that are useful to know up front. The mo
 * **Empty lists** in `alert_contacts`, `mwindows` and `tags` detach everything, an empty `custom_http_headers` dict removes all headers. Leaving the key out keeps what the monitor has.
 * **Old monitors** can report a `=` in their name or URL as `&#061;`. The module decodes it, so such a monitor is found and does not show up as changed.
 * **Maintenance window times** are in the time zone of the UptimeRobot account, not in UTC. The role compares the whole schedule of a window (type, days, start time, duration), so a window whose start time was stored wrongly is corrected.
-* **PSP `monitors`** is comma-separated (`12345,67890`); ditto.
-* **Alert contacts** can only be created and edited through the UptimeRobot web UI. The API exposes delete only.
+* **PSP `password` and `sort`** are not reported by UptimeRobot. A non-empty `password` is therefore sent on every run and shows up as changed; leave it out to keep the password a page has. `sort` is applied when the page is created and whenever another option changes it.
+* **PSP `monitors`**: a page created without `monitors` shows no monitor. `all_monitors: true` shows every monitor of the account.
+* **Alert contacts**: the address of an e-mail contact and the type of a contact cannot be changed afterwards, and a webhook cannot be paused. UptimeRobot allows neither two e-mail contacts with the same address nor two webhooks with the same URL.
 * **Monitor `type` is immutable** — UptimeRobot will not change a monitor's type after creation. Recreate the monitor (`state: 'absent'` then `state: 'present'`) if you need to switch.
 
 
 ### Performance / Caching
 
-To keep the per-item API cost down when the role loops a CRUD module over a long list, `module_utils.uptimerobot` writes the lists of monitors and maintenance windows of API v3 and the three heavy `getX` responses of API v2 (`getMonitors`, `getAlertContacts`, `getPSPs`) to a short-lived on-disk cache under `~/.cache/ansible-uptimerobot/` with a 60-second TTL. Cache files are mode `0600` because they hold the full resource list returned by the API.
+To keep the per-item API cost down when the role loops a CRUD module over a long list, `module_utils.uptimerobot` writes the lists of monitors, maintenance windows, alert contacts and public status pages to a short-lived on-disk cache under `~/.cache/ansible-uptimerobot/` with a 60-second TTL. Cache files are mode `0600` because they hold the full resource list returned by the API.
 
-* **Read calls** check the cache first; a hit replaces the (paginated) HTTP request entirely. Logged as `cache HIT <endpoint> (...)` in syslog.
-* **Mutating calls** (`newX` / `editX` / `deleteX`) succeed against the API and then invalidate the matching `getX` cache so the next read sees the post-write state.
-* **UptimeRobot itself** answers the lists of monitors and maintenance windows of API v3 from a cache of its own for 60 seconds. The modules notice a cached answer and ask again, so a monitor or window created or changed a moment ago is seen right away.
+* **Read calls** check the cache first; a hit replaces the (paginated) HTTP request entirely.
+* **Mutating calls** drop the cached lists they touch, so the next read sees the post-write state.
+* **UptimeRobot itself** answers its lists from a cache of its own for 60 seconds. The modules notice a cached answer and ask again, so a monitor, window, contact or page created or changed a moment ago is seen right away.
 * Cache files are per-engineer (the path is in your `$HOME`), so different engineers running against the same UptimeRobot account don't share state.
 * If you need to force a fresh read, delete the directory:
 
@@ -75,7 +76,7 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
 
 `uptimerobot`
 
-* Runs everything: maintenance windows, then monitors, then providers, then public status pages, then alert-contact cleanup.
+* Runs everything: alert contacts, then maintenance windows, then monitors, then providers, then public status pages.
 * Triggers: none.
 
 `uptimerobot:mwindow`
@@ -84,7 +85,7 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
 
 `uptimerobot:monitor`
 
-* Apply monitors only. Maintenance windows referenced by name must already exist.
+* Apply monitors only. Alert contacts and maintenance windows referenced by name must already exist.
 
 `uptimerobot:provider`
 
@@ -96,16 +97,74 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
 
 `uptimerobot:alert_contact`
 
-* Delete the listed alert contacts only.
+* Apply alert contacts only.
 
 
 ## Optional Role Variables
 
 `uptimerobot__alert_contacts`
 
-* Stale alert contacts to delete. UptimeRobot API v2 does not allow creating or editing alert contacts (web-UI only), so this list is delete-only. Each entry needs `state: 'absent'` plus either `id` or `friendly_name`.
+* List of alert contacts to manage. E-mail contacts and webhooks can be created and changed, every other contact of the user the API key belongs to can only be deleted. The contacts of the team are managed in the UptimeRobot web UI.
 * Type: List of dictionaries.
 * Default: `[]`
+
+* Subkeys:
+
+    * `friendly_name`:
+
+        * Mandatory unless `id` is given. Display name of the contact, which identifies it.
+        * Type: String.
+
+    * `id`:
+
+        * Optional. Numeric ID of the contact. Takes precedence over `friendly_name`, which then renames the contact.
+        * Type: Number.
+
+    * `type`:
+
+        * Mandatory on create. `'email'` or `'webhook'`.
+        * Type: String.
+
+    * `value`:
+
+        * Mandatory on create. The e-mail address or the URL to notify.
+        * Type: String.
+
+    * `notify_on`:
+
+        * Optional. The events the contact is notified about: `'up_and_down'`, `'down'`, `'up'` or `'none'`.
+        * Type: String.
+
+    * `ssl_expiration_reminder`:
+
+        * Optional. Whether the contact is reminded of expiring TLS certificates and domains.
+        * Type: Bool.
+
+    * `status`:
+
+        * Optional. `'active'` or `'paused'`. E-mail contacts only.
+        * Type: String.
+
+    * `post_value`:
+
+        * Optional. What a webhook sends, as a JSON object.
+        * Type: Dictionary or string.
+
+    * `send_as_json`, `send_as_post_parameters`, `send_as_query_string`:
+
+        * Optional. How a webhook sends its data.
+        * Type: Bool.
+
+    * `custom_http_headers`:
+
+        * Optional. HTTP headers a webhook sends along.
+        * Type: Dictionary.
+
+    * `state`:
+
+        * Optional. `'present'` or `'absent'`.
+        * Type: String.
+        * Default: `'present'`
 
 `uptimerobot__api_key`
 
@@ -390,17 +449,22 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
 
     * `monitors`:
 
-        * Optional. List of `{friendly_name | id}` dicts referencing existing monitors. An empty / missing list publishes all monitors of the account.
-        * Type: List of dictionaries.
+        * Optional. Existing monitors to show, each given as its friendly name or as a `{friendly_name | id}` dict. An empty list removes all monitors from the page.
+        * Type: List.
+
+    * `all_monitors`:
+
+        * Optional. If `true`, the page shows every monitor of the account, including those created later. Not together with `monitors`.
+        * Type: Bool.
 
     * `custom_domain` / `custom_url`:
 
-        * Optional. Custom domain to host the status page (e.g. `'status.example.com'`). `custom_url` is an alias for compatibility with older inventories. Mutually exclusive.
+        * Optional. Custom domain to host the status page (e.g. `'status.example.com'`). `custom_url` is an alias for compatibility with older inventories. An empty string removes the domain.
         * Type: String.
 
     * `password`:
 
-        * Optional. Password-protect the page.
+        * Optional. Password-protect the page. An empty string removes the protection.
         * Type: String.
 
     * `sort`:
@@ -410,12 +474,12 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
 
     * `hide_url_links`:
 
-        * Optional. If `true`, the page does not show the underlying URLs.
+        * Optional. If `true`, the page does not show the "Powered by UptimeRobot" link.
         * Type: Bool.
 
     * `status`:
 
-        * Optional. `'active'` or `'paused'`. Only honoured on update.
+        * Optional. `'active'` or `'paused'`. A page created with `'paused'` is paused right after its creation.
         * Type: String.
 
     * `state`:
@@ -496,14 +560,17 @@ uptimerobot__providers:
 
 uptimerobot__psps:
   - friendly_name: 'Status - example.com'
-    custom_url: 'status.example.com'
+    custom_domain: 'status.example.com'
     monitors:
-      - friendly_name: '001 www.example.com/index.php/login'
+      - '001 www.example.com/index.php/login'
     sort: 'a-z'
     status: 'active'
     state: 'present'
 
 uptimerobot__alert_contacts:
+  - friendly_name: 'monitoring@example.com'
+    type: 'email'
+    value: 'monitoring@example.com'
   - id: 7068316
     state: 'absent'
 ```
@@ -609,7 +676,7 @@ To bulk-pause / -resume monitors or status pages, loop the matching CRUD module 
 
 The CRUD modules emit verbose output through three channels — useful when iterating against a live API:
 
-* **`module.log()`** lines go to syslog under the tag `ansible-linuxfabrik.lfops.uptimerobot_<resource>` (the full collection FQDN; that's the identifier Ansible uses when calling modules through a collection). They cover: API-key resolution source, lookup result (existing monitor / window / PSP found or not), every HTTP POST (endpoint plus sanitised key list — API key and passwords are masked), pagination page count, response status, diff field list.
+* **`module.log()`** lines go to syslog under the tag `ansible-linuxfabrik.lfops.uptimerobot_<resource>` (the full collection FQDN; that's the identifier Ansible uses when calling modules through a collection). They cover: API-key resolution source, lookup result (existing monitor / window / PSP found or not), every HTTP request (method and path plus the names of the fields sent, never their values), response status, diff field list.
 * **`module.warn()`** is used on rate-limit retries (HTTP 429) so the playbook output shows how often the modules had to back off.
 * The **`debug`** key in every module's return value carries a structured summary (`operation`, `friendly_name`, resource id, `diff_fields` or `sent_keys`).
 

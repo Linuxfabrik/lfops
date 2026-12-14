@@ -16,7 +16,8 @@ module: uptimerobot_account_info
 short_description: Read UptimeRobot account details
 version_added: '6.0.2'
 description:
-    - Calls C(getAccountDetails) on the UptimeRobot v2 API and returns the resulting account record (email, monitor limit, current up/down/paused counters, subscription expiry date, ...).
+    - Returns the account the API key belongs to, read through UptimeRobot API v3 (C(GET /user/me)), with its keys in snake case. These are the e-mail address, the name, the number of monitors and third-party providers in use together with their limits, the SMS credits and the subscription.
+    - UptimeRobot counts monitors and third-party providers apart, each with a limit of its own. For the number of monitors that are up, down or paused, use M(linuxfabrik.lfops.uptimerobot_monitor_info).
     - Read-only; the module always reports C(changed=false) and is safe to run in check mode.
 author:
     - Linuxfabrik GmbH, Zurich, Switzerland (info (at) linuxfabrik (dot) ch)
@@ -42,9 +43,9 @@ EXAMPLES = r"""
 
 - ansible.builtin.debug:
     msg: >-
-      {{ ur_account.account.up_monitors }}/{{ ur_account.account.monitor_limit }}
+      {{ ur_account.account.monitors_count }}/{{ ur_account.account.monitor_limit }}
       monitors used; subscription expires
-      {{ ur_account.account.subscription_expiry_date }}
+      {{ ur_account.account.active_subscription.expiration_date }}
 
 # 2) Same call but with an explicit key file (any reachable path is fine).
 - linuxfabrik.lfops.uptimerobot_account_info:
@@ -56,30 +57,36 @@ EXAMPLES = r"""
   register: 'ur_account'
 
 - ansible.builtin.assert:
-    that: 'ur_account.account.up_monitors / ur_account.account.monitor_limit < 0.9'
+    that: 'ur_account.account.monitors_count / ur_account.account.monitor_limit < 0.9'
     fail_msg: 'UptimeRobot quota is nearly exhausted; bump the plan or delete stale monitors.'
 """
 
 
 RETURN = r"""
 account:
-    description: Account details as returned by C(getAccountDetails).
+    description: Account details as returned by C(GET /user/me), keys in snake case.
     type: dict
     returned: always
     sample:
+        active_subscription:
+            expiration_date: '2027-01-12T15:57:06Z'
+            monitor_limit: 50
+            plan: 'Solo'
+            status: 'active'
+        dependency_monitor_limit: 10
+        dependency_monitors_count: 2
         email: 'user@example.com'
+        full_name: 'Example User'
         monitor_limit: 50
-        monitor_interval: 60
-        up_monitors: 10
-        down_monitors: 0
-        paused_monitors: 0
+        monitors_count: 10
+        sms_credits: 0
 debug:
     description: Diagnostic information about the API call. Stable enough to assert against, not stable enough to be load-bearing.
     type: dict
     returned: always
     sample:
         operation: 'read'
-        fields: ['down_monitors', 'email', 'monitor_interval', 'monitor_limit', 'paused_monitors', 'up_monitors']
+        fields: ['active_subscription', 'dependency_monitor_limit', 'dependency_monitors_count', 'email', 'full_name', 'monitor_limit', 'monitors_count', 'sms_credits']
 """
 
 
@@ -106,16 +113,15 @@ def main():
     if not success:
         module.fail_json(msg=f'Could not fetch UptimeRobot account details: {account}')
     module.log(
-        f'uptimerobot_account_info: monitor_limit={account.get("monitor_limit")} '
-        f'up={account.get("up_monitors")} down={account.get("down_monitors")} '
-        f'paused={account.get("paused_monitors")}'
+        f'uptimerobot_account_info: monitors={account.get("monitors_count")} '
+        f'of {account.get("monitor_limit")}'
     )
     module.exit_json(
         changed=False,
         account=account,
         debug={
             'operation': 'read',
-            'fields': sorted(account.keys()) if isinstance(account, dict) else None,
+            'fields': sorted(account.keys()),
         },
     )
 

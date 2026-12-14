@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **plugin:uptimerobot_account_info, plugin:uptimerobot_alert_contact_info, plugin:uptimerobot_monitor_info, plugin:uptimerobot_psp_info**: The info modules read from API v3 of UptimeRobot and return other fields. Monitors, alert contacts and status pages come with the names and values of the options of their modules; the account no longer has the counters of monitors that are up, down or paused, and `search` of `uptimerobot_monitor_info` is a plain substring filter.
+* **plugin:uptimerobot_alert_contact, role:uptimerobot**: An entry of `uptimerobot__alert_contacts` without `state` now stands for a contact that should exist, no longer for one to delete. Set `state: 'absent'` on contacts to remove. The role applies alert contacts before the monitors instead of after them.
+* **plugin:uptimerobot_psp, role:uptimerobot**: A status page created without `monitors` shows no monitor instead of all of them. Set `all_monitors: true` to show every monitor.
 * **plugin:uptimerobot_mwindow, role:uptimerobot**: `start_time` of a maintenance window of the type `once` is given as `YYYY-MM-DD HH:MM` in the time zone of the UptimeRobot account, no longer as an RFC 3339 timestamp.
 * **plugin:uptimerobot_monitor, role:uptimerobot**: The monitor options `custom_http_statuses`, `disable_domain_expire_notifications` and `post_content_type` are gone, because API v3 of UptimeRobot, which the module now uses, has no counterpart. Use `accepted_statuscodes` and `domain_expiration_reminder` instead. An empty `alert_contacts` or `mwindows` list now detaches all contacts or windows instead of being ignored.
 * **role:apache_httpd**: The HSTS header no longer carries `includeSubDomains` and `preload` by default, so a visit to one host name no longer locks browsers out of other subdomains that lack a valid certificate. Domains on the HSTS preload list, or meant to get there, set `apache_httpd__mod_headers_strict_transport_security: 'max-age=63072000; includeSubDomains; preload'`, otherwise they may be dropped from the list.
@@ -21,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **plugin:uptimerobot_alert_contact, role:uptimerobot**: E-mail alert contacts and webhooks can be created, changed and paused with `uptimerobot__alert_contacts`, so the contacts a monitor notifies no longer have to be clicked together in the web UI.
+* **plugin:uptimerobot_psp, role:uptimerobot**: Status pages take `all_monitors`, monitors as a plain list of names, an empty `monitors` list to remove all monitors, and an empty `password` or `custom_domain` to remove it.
 * **plugin:uptimerobot_provider, role:uptimerobot**: Tracks the status pages of third-party providers such as Cloudflare, GitHub or Hetzner with `uptimerobot__providers`, optionally limited to the components in use, and alerts when a provider reports an outage.
 * **role:mariadb_server**: `plugin_hash_string` for users, for example to let the operating system user `root` log in as an account with few privileges through `unix_socket`.
 * **plugin:uptimerobot_monitor, role:uptimerobot**: Monitors take `accepted_statuscodes`, the list of HTTP status codes that count as up, and `alert_contacts` as a plain list of names, with `alert_threshold` and `alert_recurrence` set once per monitor. They also take `tags`, `group`, `follow_redirects`, `ssl_expiration_reminder`, `domain_expiration_reminder`, `grace_period` for heartbeat monitors, and `bearer` and `none` as `http_auth_type`.
@@ -36,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **plugin:uptimerobot_alert_contact, plugin:uptimerobot_psp, role:uptimerobot**: Alert contacts and public status pages are managed through API v3 of UptimeRobot. With that, the role no longer uses the legacy API v2 at all. `status: 'paused'` also works for a status page that is created in the same run.
 * **plugin:uptimerobot_mwindow, plugin:uptimerobot_mwindow_info, role:uptimerobot**: Maintenance windows are managed through API v3 of UptimeRobot. The whole schedule (type, days, start time, duration) is compared and changed in place, `status: 'paused'` also works for a window that is created in the same run, and `uptimerobot_mwindow_info` also returns the monitors that reference a window.
 * **plugin:uptimerobot_monitor, role:uptimerobot**: Monitors are managed through API v3 of UptimeRobot. A changed `http_password` is detected and applied, and `status: 'paused'` also works for a monitor that is created in the same run.
 * **role:system_update**: The "AIDE reported changes" mail contains the AIDE report instead of only the path of the log file.

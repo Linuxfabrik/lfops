@@ -8,10 +8,10 @@ argument_specs:
         required: false
         default: []
         description: >-
-          List of alert contacts to clean up. UptimeRobot API v2 only allows
-          deleting alert contacts (creating / editing must be done via the
-          web UI), so each entry should carry `state: 'absent'` plus either
-          `id` or `friendly_name`.
+          List of alert contacts to manage. Identified by `id` or
+          `friendly_name`. Anything accepted by the
+          `linuxfabrik.lfops.uptimerobot_alert_contact` module (`type`,
+          `value`, `notify_on`, `state`, ...) can be set per item.
 
       uptimerobot__api_key:
         type: 'str'
