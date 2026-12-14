@@ -1,0 +1,5 @@
+# the monitors with uptimerobot__monitor_defaults applied and their friendly_name set
+__uptimerobot__monitors: '{{
+    uptimerobot__monitors
+    | linuxfabrik.lfops.uptimerobot_monitors(uptimerobot__monitor_defaults)
+  }}'

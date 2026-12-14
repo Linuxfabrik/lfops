@@ -30,6 +30,15 @@ argument_specs:
           Path to a file containing the API key (default `~/.uptimerobot`,
           compatible with the `utr` CLI).
 
+      uptimerobot__monitor_defaults:
+        type: 'dict'
+        required: false
+        default: {}
+        description: >-
+          Options that apply to every monitor in `uptimerobot__monitors`
+          that does not set them itself. Takes every option of a monitor
+          except `friendly_name`.
+
       uptimerobot__monitors:
         type: 'list'
         elements: 'dict'
@@ -71,3 +80,12 @@ argument_specs:
         default: []
         description: >-
           List of public status pages to manage. Identified by `friendly_name`.
+
+      uptimerobot__report_drift:
+        type: 'bool'
+        required: false
+        default: true
+        description: >-
+          Whether the role reports the monitors of the account that are
+          missing in `uptimerobot__monitors` and the maintenance windows no
+          monitor uses.

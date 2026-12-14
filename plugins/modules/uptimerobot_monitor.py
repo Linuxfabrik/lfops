@@ -216,17 +216,10 @@ options:
     mwindows:
         description:
             - Maintenance windows to attach to the monitor. Each item references an existing maintenance window. The list is replaced on every run; pass an empty list to detach all windows.
-            - When an item has I(id), it is used directly. Otherwise I(friendly_name) is resolved against the maintenance windows of the account; an unknown name fails the play.
+            - An item is either the friendly name of a maintenance window, or a dict with I(id) or I(friendly_name). A name is resolved against the maintenance windows of the account; an unknown name fails the play. I(id) takes precedence over I(friendly_name) when both are set.
         type: list
-        elements: dict
+        elements: raw
         required: false
-        suboptions:
-            friendly_name:
-                description: Friendly name of an existing maintenance window. Required if I(id) is not given.
-                type: str
-            id:
-                description: Numeric ID of an existing maintenance window. Takes precedence over I(friendly_name) when both are set.
-                type: int
 """
 
 
@@ -245,7 +238,7 @@ EXAMPLES = r"""
       - 'monitoring@example.com'
     alert_threshold: 1
     mwindows:
-      - friendly_name: 'weekly mon 03:30-05:30'
+      - 'weekly mon 03:30-05:30'
     state: 'present'
 
 # 2) Keyword monitor: alert if the page does NOT contain "OK" (case-insensitive).
@@ -383,19 +376,23 @@ def _apply_sub_type_port(desired, sub_type):
 
 def _resolve_mwindows(module, api_key, items):
     """Resolve the user-supplied list of maintenance windows to sorted IDs."""
-    needs_resolution = [i.get('friendly_name') for i in items if not i.get('id')]
+    wanted = []
+    for item in items:
+        if isinstance(item, dict):
+            wanted.append((item.get('id'), item.get('friendly_name')))
+        else:
+            wanted.append((None, str(item)))
+
     by_name = {}
-    if needs_resolution:
+    if any(wid is None for wid, _name in wanted):
         success, mwindows = ur.get_mwindows(module, api_key)
         if not success:
             module.fail_json(msg=f'Could not list maintenance windows: {mwindows}')
         by_name = {m.get('friendly_name'): m for m in mwindows}
 
     ids = []
-    for item in items:
-        wid = item.get('id')
+    for wid, name in wanted:
         if wid is None:
-            name = item.get('friendly_name')
             if name not in by_name:
                 module.fail_json(
                     msg=f'Maintenance window {name!r} not found on UptimeRobot'
@@ -716,7 +713,7 @@ def main():
         tags=dict(type='list', elements='str'),
         group=dict(type='str'),
         alert_contacts=dict(type='list', elements='raw'),
-        mwindows=dict(type='list', elements='dict'),
+        mwindows=dict(type='list', elements='raw'),
     )
 
     module = AnsibleModule(argument_spec=argument_spec, supports_check_mode=True)

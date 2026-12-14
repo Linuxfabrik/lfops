@@ -405,6 +405,18 @@ class TestCreate(_Base):
         self.assertIn('`keyword_value` is required', msg)
         self.assertEqual(self.api.v3_writes(), [])
 
+    def test_maintenance_windows_as_plain_names(self):
+        self._run(
+            url=URL,
+            type='http',
+            mwindows=['weekly mon 03:30-05:30', 'daily 03:00-05:00'],
+        )
+        self.assertEqual(
+            self.api.v3_writes()[0][2]['maintenanceWindowsIds'], [254625, 254626]
+        )
+        msg = self._fail(url=URL, type='http', mwindows=['nope'])['msg']
+        self.assertIn("Maintenance window 'nope' not found", msg)
+
     def test_port_preset_stands_for_its_port(self):
         self._run(url='www.example.com', type='port', sub_type='https')
         self.assertEqual(self.api.v3_writes()[0][2]['port'], 443)

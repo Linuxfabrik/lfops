@@ -23,6 +23,11 @@ The role works with six concepts that map 1:1 to UptimeRobot's data model and to
 
 The role chains the five CRUD modules in the right order: alert contacts and maintenance windows first, then monitors (which reference both by name), then providers, finally PSPs (which reference monitors by name).
 
+At the end of a run the role reports what it finds in the account but not in the inventory. It only reports and never changes or deletes anything on its own:
+
+* Monitors that exist at UptimeRobot but are missing in `uptimerobot__monitors`. If several inventories share one UptimeRobot account, give each a `prefix` in `uptimerobot__monitor_defaults`: the report then only covers the monitors whose name starts with that prefix. To get rid of a reported monitor, add it to the inventory, with `state: 'absent'` if it is to be deleted.
+* Maintenance windows that no monitor uses. This is only reported by an inventory that manages maintenance windows, that is, one with a non-empty `uptimerobot__mwindows`.
+
 All modules use UptimeRobot API v3 (JSON, API key as bearer token), which is described at <https://uptimerobot.com/api/v3/>. What the API expects stays local to `plugins/module_utils/uptimerobot.py` and does not show in the role's variables or task layout.
 
 
@@ -98,6 +103,10 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
 `uptimerobot:alert_contact`
 
 * Apply alert contacts only.
+
+`uptimerobot:report`
+
+* Only report the monitors missing in the inventory and the maintenance windows no monitor uses.
 
 
 ## Optional Role Variables
@@ -178,6 +187,12 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
 * Type: String.
 * Default: `''` (the modules then probe `~/.uptimerobot`).
 
+`uptimerobot__monitor_defaults`
+
+* Options that apply to every monitor in `uptimerobot__monitors` that does not set them itself, to keep the list of monitors short. Takes every subkey of `uptimerobot__monitors` except `friendly_name`. A value is replaced as a whole: a monitor with its own `mwindows` list gets only those windows, and `mwindows: []` gives it none.
+* Type: Dictionary.
+* Default: `{}`
+
 `uptimerobot__monitors`
 
 * List of monitors to manage. The role synthesises each monitor's `friendly_name` as `'<prefix> <url-without-protocol>'` (a Linuxfabrik convention to keep monitor names self-documenting and groupable). To use a literal name instead, pass `friendly_name` directly.
@@ -188,7 +203,7 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
 
     * `prefix`:
 
-        * Optional. Customer / project / inventory prefix that gets prepended to the synthesised `friendly_name`. To keep names readable, the prefix is collapsed when the URL host already starts with it (e.g. `prefix: '001'` plus URL `https://001-app.example.com/login` becomes friendly_name `001-app.example.com/login` instead of `001 001-app.example.com/login`).
+        * Optional. Customer / project / inventory prefix that gets prepended to the synthesised `friendly_name`. To keep names readable, the prefix is collapsed when the URL host already starts with it (e.g. `prefix: '001'` plus URL `https://001-app.example.com/login` becomes friendly_name `001-app.example.com/login` instead of `001 001-app.example.com/login`). Without a prefix, the name is the URL without the protocol. Usually set once in `uptimerobot__monitor_defaults`.
         * Type: String.
 
     * `url`:
@@ -315,8 +330,8 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
 
     * `mwindows`:
 
-        * Optional. List of `{friendly_name | id}` dicts referencing existing maintenance windows.
-        * Type: List of dictionaries.
+        * Optional. Existing maintenance windows during which the monitor does not alert, each given as its friendly name. An item may also be a `{friendly_name | id}` dict.
+        * Type: List of strings or dictionaries.
 
     * `state`:
 
@@ -487,6 +502,13 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
         * Optional. `'present'` (default) or `'absent'`.
         * Type: String.
 
+`uptimerobot__report_drift`
+
+* Whether the role reports the monitors missing in the inventory and the maintenance windows no monitor uses at the end of a run.
+* Type: Bool.
+* Default: `true`
+
+
 ## Example Inventory
 
 A complete `group_vars/lfops_uptimerobot.yml` covering all five lists:
@@ -516,29 +538,36 @@ uptimerobot__mwindows:
     status: 'active'
     state: 'present'
 
+# what most monitors have in common
+uptimerobot__monitor_defaults:
+  prefix: '001'
+  interval: 60
+  http_method: 'get'
+  alert_contacts:
+    - 'monitoring@example.com'
+  alert_threshold: 1
+  mwindows:
+    - 'weekly mon 03:30-05:30'
+
 uptimerobot__monitors:
-  - prefix: '001'
-    url: 'https://www.example.com/index.php/login'
-    interval: 120
-    http_method: 'get'
-    alert_contacts:
-      - 'monitoring@example.com'
-    alert_threshold: 1
+  - url: 'https://www.example.com/index.php/login'
+
+  - url: 'https://shop.example.com'
+    interval: 300
     mwindows:
-      - friendly_name: 'weekly mon 03:30-05:30'
-    state: 'present'
+      - 'daily 21:22-21:32'
+      - 'weekly mon 03:30-05:30'
 
   # only the Basic Auth prompt counts as up, a 200 would mean the area is public
-  - prefix: '001'
-    url: 'https://protected.example.com'
+  - url: 'https://protected.example.com'
     accepted_statuscodes:
       - '401'
-    alert_contacts:
-      - 'monitoring@example.com'
-    state: 'present'
 
-  - prefix: '001'
-    url: 'https://legacy.example.com'
+  # third-party service, alerts during our maintenance window as well
+  - url: 'https://status.example.org'
+    mwindows: []
+
+  - url: 'https://legacy.example.com'
     state: 'absent'
 
 uptimerobot__providers:
