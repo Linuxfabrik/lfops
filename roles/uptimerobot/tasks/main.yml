@@ -1,18 +1,46 @@
-# Order matters: maintenance windows and alert contacts must exist (or be
-# deleted) before the monitors that reference them. PSPs come last because
-# they reference monitors. Providers depend on alert contacts only.
+# Order matters: alert contacts and maintenance windows must exist before the
+# monitors and providers that reference them. PSPs come last because they
+# reference monitors.
 
 - name: 'Print UptimeRobot resource counts before applying'
   ansible.builtin.debug:
     msg: >-
       Will reconcile against UptimeRobot:
+      {{ uptimerobot__alert_contacts | length }} alert contact(s),
       {{ uptimerobot__mwindows | length }} maintenance window(s),
       {{ uptimerobot__monitors | length }} monitor(s),
       {{ uptimerobot__providers | length }} provider(s),
-      {{ uptimerobot__psps | length }} public status page(s),
-      {{ uptimerobot__alert_contacts | length }} alert contact cleanup entr(y|ies).
+      {{ uptimerobot__psps | length }} public status page(s).
   tags:
     - 'always'
+
+
+- block:
+
+  - name: 'Apply UptimeRobot alert contacts'
+    linuxfabrik.lfops.uptimerobot_alert_contact:
+      api_key: '{{ uptimerobot__api_key | d(omit, true) }}'
+      api_key_file: '{{ uptimerobot__api_key_file | d(omit, true) }}'
+      id: '{{ item.id | d(omit) }}'
+      friendly_name: '{{ item.friendly_name | d(omit) }}'
+      type: '{{ item.type | d(omit) }}'
+      value: '{{ item.value | d(omit) }}'
+      notify_on: '{{ item.notify_on | d(omit) }}'
+      ssl_expiration_reminder: '{{ item.ssl_expiration_reminder | d(omit) }}'
+      status: '{{ item.status | d(omit) }}'
+      post_value: '{{ item.post_value | d(omit) }}'
+      send_as_json: '{{ item.send_as_json | d(omit) }}'
+      send_as_post_parameters: '{{ item.send_as_post_parameters | d(omit) }}'
+      send_as_query_string: '{{ item.send_as_query_string | d(omit) }}'
+      custom_http_headers: '{{ item.custom_http_headers | d(omit) }}'
+      state: '{{ item.state | d("present") }}'
+    loop: '{{ uptimerobot__alert_contacts }}'
+    loop_control:
+      label: '{{ item.friendly_name | d(item.id) }}'
+
+  tags:
+    - 'uptimerobot'
+    - 'uptimerobot:alert_contact'
 
 
 - block:
@@ -128,8 +156,8 @@
       api_key_file: '{{ uptimerobot__api_key_file | d(omit, true) }}'
       friendly_name: '{{ item.friendly_name }}'
       monitors: '{{ item.monitors | d(omit) }}'
-      custom_domain: '{{ item.custom_domain | d(omit) }}'
-      custom_url: '{{ item.custom_url | d(omit) }}'
+      all_monitors: '{{ item.all_monitors | d(omit) }}'
+      custom_domain: '{{ item.custom_domain | d(item.custom_url) | d(omit) }}'
       password: '{{ item.password | d(omit) }}'
       sort: '{{ item.sort | d(omit) }}'
       hide_url_links: '{{ item.hide_url_links | d(omit) }}'
@@ -142,21 +170,3 @@
   tags:
     - 'uptimerobot'
     - 'uptimerobot:psp'
-
-
-- block:
-
-  - name: 'Clean up stale UptimeRobot alert contacts'
-    linuxfabrik.lfops.uptimerobot_alert_contact:
-      api_key: '{{ uptimerobot__api_key | d(omit, true) }}'
-      api_key_file: '{{ uptimerobot__api_key_file | d(omit, true) }}'
-      id: '{{ item.id | d(omit) }}'
-      friendly_name: '{{ item.friendly_name | d(omit) }}'
-      state: '{{ item.state | d("absent") }}'
-    loop: '{{ uptimerobot__alert_contacts }}'
-    loop_control:
-      label: '{{ item.friendly_name | d(item.id) }}'
-
-  tags:
-    - 'uptimerobot'
-    - 'uptimerobot:alert_contact'

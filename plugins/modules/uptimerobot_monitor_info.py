@@ -16,8 +16,8 @@ module: uptimerobot_monitor_info
 short_description: List UptimeRobot monitors
 version_added: '6.0.2'
 description:
-    - Calls C(getMonitors) on the UptimeRobot v2 API and returns every monitor on the account, paginated transparently.
-    - Enum-coded fields are translated to human-readable labels - C(type) becomes C(http)/C(keyw)/C(ping)/C(port)/C(beat), C(status) becomes C(paused)/C(wait)/C(up)/C(seems_down)/C(down), C(http_method)/C(keyword_type)/C(keyword_case_type)/C(http_auth_type) are unmangled, and the C(type) of each entry in nested C(alert_contacts[]) is mapped to its label (C(sms), C(email), C(slack), ...).
+    - Returns every monitor on the account, read through UptimeRobot API v3. The third-party providers that M(linuxfabrik.lfops.uptimerobot_provider) manages are not included.
+    - Each monitor comes with the names and values of the options of M(linuxfabrik.lfops.uptimerobot_monitor), plus C(id) and the current C(status) (C(paused), C(wait), C(up), C(seems_down) or C(down)). The HTTP password is not returned.
     - Read-only; the module always reports C(changed=false) and is safe to run in check mode.
 author:
     - Linuxfabrik GmbH, Zurich, Switzerland (info (at) linuxfabrik (dot) ch)
@@ -36,7 +36,7 @@ options:
         type: str
     search:
         description:
-            - Server-side, case-insensitive substring filter forwarded to UptimeRobot's C(search) parameter. Useful to keep the response small when the account has thousands of monitors. Combine with I(friendly_name) to narrow further.
+            - Case-insensitive substring filter on the friendly name. Combine with I(friendly_name) to narrow further.
         type: str
 """
 
@@ -60,7 +60,7 @@ EXAMPLES = r"""
 - ansible.builtin.debug:
     msg: 'Status: {{ ur_monitor.monitors[0].status }} ({{ ur_monitor.monitors[0].interval }}s interval)'
 
-# 3) Server-side substring filter — useful for prefixed inventories.
+# 3) Substring filter, useful for prefixed inventories.
 - linuxfabrik.lfops.uptimerobot_monitor_info:
     search: '001 '
   register: 'ur_001'
@@ -130,13 +130,17 @@ def main():
     api_key = ur.resolve_api_key(
         module, module.params.get('api_key'), module.params.get('api_key_file')
     )
-    search = module.params.get('search') or None
+    search = (module.params.get('search') or '').lower()
     friendly_name = module.params.get('friendly_name')
 
     module.log(f'uptimerobot_monitor_info: fetching monitors search={search!r}')
-    success, monitors = ur.get_monitors(module, api_key, search=search)
+    success, monitors = ur.list_monitors(module, api_key)
     if not success:
         module.fail_json(msg=f'Could not list monitors: {monitors}')
+    if search:
+        monitors = [
+            m for m in monitors if search in (m.get('friendly_name') or '').lower()
+        ]
 
     if friendly_name:
         match = ur.find_by_friendly_name(monitors, friendly_name)

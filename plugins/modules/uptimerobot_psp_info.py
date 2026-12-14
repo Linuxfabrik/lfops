@@ -16,8 +16,8 @@ module: uptimerobot_psp_info
 short_description: List UptimeRobot Public Status Pages
 version_added: '6.0.2'
 description:
-    - Calls C(getPSPs) on the UptimeRobot v2 API and returns every public status page on the account.
-    - Enum-coded fields are translated to human-readable labels - C(sort) becomes C(a-z)/C(z-a)/C(up-down-paused)/C(down-up-paused), C(status) becomes C(paused)/C(active). The API field C(custom_url) is also exposed under the write-side name C(custom_domain) so it can be diffed against I(custom_domain) on the write module.
+    - Returns every public status page on the account, read through UptimeRobot API v3.
+    - Each page comes with the names and values of the options of M(linuxfabrik.lfops.uptimerobot_psp), that is C(friendly_name), C(custom_domain), C(hide_url_links), C(status) and C(monitors) (the sorted monitor IDs, C([0]) for a page that shows all monitors), plus C(id), C(password_set) and C(standard_url). UptimeRobot does not report the sort order.
     - Read-only; the module always reports C(changed=false) and is safe to run in check mode.
 author:
     - Linuxfabrik GmbH, Zurich, Switzerland (info (at) linuxfabrik (dot) ch)
@@ -52,7 +52,7 @@ EXAMPLES = r"""
   register: 'ur_psp'
 
 - ansible.builtin.debug:
-    msg: '{{ ur_psp.psps[0].standard_url }} (sort: {{ ur_psp.psps[0].sort }})'
+    msg: '{{ ur_psp.psps[0].standard_url }} ({{ ur_psp.psps[0].monitors | length }} monitors)'
 
 # 3) Reporting: list every paused PSP plus its monitor count.
 - linuxfabrik.lfops.uptimerobot_psp_info:

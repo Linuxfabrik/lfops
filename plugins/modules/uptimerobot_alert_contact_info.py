@@ -16,8 +16,9 @@ module: uptimerobot_alert_contact_info
 short_description: List UptimeRobot alert contacts
 version_added: '6.0.2'
 description:
-    - Calls C(getAlertContacts) on the UptimeRobot v2 API and returns every alert contact on the account.
-    - Enum-coded fields are translated to human-readable labels - C(status) becomes C(not activated)/C(paused)/C(active), C(type) becomes C(sms)/C(email)/C(slack)/etc.
+    - Returns every alert contact a monitor of the account can notify, read through UptimeRobot API v3. These are the personal contacts of the user the API key belongs to (C(kind=personal), e-mail, SMS, voice, mobile app), the integrations (C(kind=integration), webhooks, Slack, ...) and the contacts of the team (C(kind=team)).
+    - Each contact comes with the names and values of the options of M(linuxfabrik.lfops.uptimerobot_alert_contact), that is C(friendly_name), C(type), C(value), C(status), and for all but team contacts C(notify_on) and C(ssl_expiration_reminder). A webhook also has C(post_value), C(send_as_json), C(send_as_post_parameters), C(send_as_query_string) and C(custom_http_headers).
+    - The URL and the POST value of a webhook are returned as they are and can carry a token.
     - Read-only; the module always reports C(changed=false) and is safe to run in check mode.
 author:
     - Linuxfabrik GmbH, Zurich, Switzerland (info (at) linuxfabrik (dot) ch)
@@ -54,21 +55,19 @@ EXAMPLES = r"""
 - ansible.builtin.debug:
     msg: 'Contact id={{ ur_contact.alert_contacts[0].id }} status={{ ur_contact.alert_contacts[0].status }}'
 
-# 3) Audit: list all contacts that never accepted the opt-in invitation
-#    (`status == "not activated"`) — typically safe to delete.
+# 3) Audit: list all paused contacts.
 - linuxfabrik.lfops.uptimerobot_alert_contact_info:
   register: 'ur_all'
 
 - ansible.builtin.debug:
     msg: >-
-      Stale contacts: {{
+      Paused contacts: {{
         ur_all.alert_contacts
-        | selectattr("status", "equalto", "not activated")
+        | selectattr("status", "equalto", "paused")
         | map(attribute="friendly_name")
         | list
       }}
 """
-
 
 RETURN = r"""
 alert_contacts:

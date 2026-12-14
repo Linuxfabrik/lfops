@@ -6,16 +6,12 @@
 #          https://www.linuxfabrik.ch/
 # License: The Unlicense, see LICENSE file.
 
-"""Shared client for the UptimeRobot API used by the linuxfabrik.lfops.uptimerobot_*
-modules.
+"""Shared client for the UptimeRobot API v3 used by the
+linuxfabrik.lfops.uptimerobot_* modules.
 
-Currently targets UptimeRobot API v2 (POST + form-urlencoded, API key in body),
-because v2 is fully specified and all five resources are covered by
-linuxfabrik-lib's `lib.uptimerobot`. The one exception is the creation of
-recurring maintenance windows, which v2 no longer accepts, see `new_mwindow()`;
-that goes to v3 (https://cdn.uptimerobot.com/api/openapi.yaml). Migration to v3 is local
-to this file: change the endpoint URLs / request shape in `_request()` and the
-per-resource methods, modules don't have to change.
+The API takes JSON and the API key as a bearer token, and is described at
+https://cdn.uptimerobot.com/api/openapi.yaml. All knowledge about it is local
+to this file: the modules work with the names and values of their options.
 """
 
 from __future__ import absolute_import, division, print_function
@@ -28,11 +24,10 @@ import json
 import os
 import random
 import time
-from urllib.parse import quote, urlencode
+from urllib.parse import quote
 
 from ansible.module_utils.urls import fetch_url
 
-API_BASE = 'https://api.uptimerobot.com/v2/'
 API_BASE_V3 = 'https://api.uptimerobot.com/v3/'
 ENV_API_KEY = 'UPTIMEROBOT_API_KEY'
 DEFAULT_API_KEY_FILE = '~/.uptimerobot'
@@ -42,34 +37,15 @@ DEFAULT_RATE_LIMIT_RETRY_SECONDS = 10
 
 # --- Read-side response cache ------------------------------------------------
 # A single Ansible play that loops uptimerobot_monitor over N items would
-# otherwise call getMonitors / getAlertContacts / getMWindows N times each.
-# We cache those responses on disk for a short window so the per-item work
-# becomes a (cache hit, diff, return) round-trip instead of three full API
-# calls. Mutating endpoints (newX / editX / deleteX) invalidate the matching
-# cached read; everything else falls back to a real API call after the TTL.
+# otherwise list the monitors, alert contacts and maintenance windows N times
+# each. Those lists are kept on disk for a short time, so the work per item is
+# a cache hit and a comparison. A write drops the lists it touches; everything
+# else is read from the API again after CACHE_TTL_SECONDS.
 CACHE_TTL_SECONDS = 60
 CACHE_DIR = os.path.join(os.path.expanduser('~/.cache'), 'ansible-uptimerobot')
 
-_CACHEABLE_GETS = frozenset(
-    {
-        'getAlertContacts',
-        'getMonitors',
-        'getPSPs',
-    }
-)
-_WRITE_INVALIDATES = {
-    'deleteAlertContact': 'getAlertContacts',
-    'deletePSP': 'getPSPs',
-    'editPSP': 'getPSPs',
-    'newPSP': 'getPSPs',
-}
+# --- Values shared by the modules ---------------------------------------------
 
-# --- Human-readable -> UptimeRobot wire values -------------------------------
-# These come 1:1 from linuxfabrik-lib's lib/uptimerobot.py replace_maps.
-# Keep them in sync if upstream changes.
-
-MONITOR_TYPE = {'http': 1, 'keyw': 2, 'ping': 3, 'port': 4, 'beat': 5}
-MONITOR_STATUS_READ = {0: 'paused', 1: 'wait', 2: 'up', 8: 'seems_down', 9: 'down'}
 # The port a `sub_type` preset of a port monitor stands for. UptimeRobot itself
 # only stores the port.
 MONITOR_SUB_TYPE_PORT = {
@@ -80,10 +56,9 @@ MONITOR_SUB_TYPE_PORT = {
     'pop3': 110,
     'imap': 143,
 }
-# The HTTP status codes UptimeRobot knows. v2 getMonitors reports exactly these
-# as `up` or `down`, and v3 takes none but these in `successHttpResponseCodes`
-# (besides whole classes such as `2xx`). Verified against the UptimeRobot API
-# v2 and v3 on 2026-12-13.
+# The HTTP status codes UptimeRobot knows. v3 takes none but these in
+# `successHttpResponseCodes` (besides whole classes such as `2xx`). Verified
+# against the UptimeRobot API v3 on 2026-12-13.
 HTTP_STATUS_CODES = (
     200, 201, 202, 203, 204, 205, 206, 207, 208, 226,
     300, 301, 302, 303, 304, 305, 306, 307, 308,
@@ -93,20 +68,6 @@ HTTP_STATUS_CODES = (
     500, 501, 502, 503, 504, 505, 508, 509, 510, 511, 520, 521, 522, 523, 524,
     525, 526, 527, 530, 598, 599,
 )  # fmt: skip
-KEYWORD_TYPE = {'exist': 1, 'notex': 2}
-KEYWORD_CASE_TYPE = {'cs': 0, 'ci': 1}
-HTTP_AUTH_TYPE = {'basic': 1, 'digest': 2}
-HTTP_METHOD = {
-    'head': 1,
-    'get': 2,
-    'post': 3,
-    'put': 4,
-    'patch': 5,
-    'delete': 6,
-    'options': 7,
-}
-POST_TYPE = {'key-value': 1, 'raw data': 2}
-
 MWINDOW_DAY = {
     'mon': 1,
     'tue': 2,
@@ -116,37 +77,6 @@ MWINDOW_DAY = {
     'sat': 6,
     'sun': 7,
 }
-
-PSP_SORT = {'a-z': 1, 'z-a': 2, 'up-down-paused': 3, 'down-up-paused': 4}
-PSP_STATUS = {'paused': 0, 'active': 1}
-
-ALERT_CONTACT_TYPE_READ = {
-    1: 'sms',
-    2: 'email',
-    3: 'twitter_dm',
-    5: 'web-hook',
-    6: 'pushbullet',
-    7: 'zapier',
-    8: 'pushover',
-    9: 'hipchat',
-    10: 'slack',
-    11: 'voice-call',
-    12: 'splunk',
-    13: 'pagerduty',
-    14: 'opsgenie',
-    15: 'ms_teams',
-    16: 'google_chat',
-    17: 'discord',
-    18: 'mattermost',
-}
-
-
-def _translate(value, mapping):
-    """Translate a single value via mapping; return original if unknown."""
-    if isinstance(value, str) and value in mapping:
-        return mapping[value]
-    return value
-
 
 # --- Auth --------------------------------------------------------------------
 
@@ -193,19 +123,11 @@ def resolve_api_key(module, api_key, api_key_file):
     )
 
 
-# --- Wire format helpers -----------------------------------------------------
-
-
-def monitors_wire(ids):
-    """Build the v2 wire string for the PSP `monitors` field (comma-separated)."""
-    return ','.join(str(i) for i in ids)
-
-
 # --- Core HTTP ---------------------------------------------------------------
 
 
 # Keys we never want to leak into module.log() output.
-_SENSITIVE_KEYS = frozenset(('api_key', 'http_password', 'password'))
+_SENSITIVE_KEYS = frozenset(('api_key', 'httpPassword', 'password'))
 
 
 def _safe_keys(params):
@@ -282,143 +204,13 @@ def _cache_invalidate(endpoint):
         pass
 
 
-def _request(module, api_key, endpoint, params, result_key):
-    """POST against the v2 API and return (success, result).
-
-    On success, `result` is a list of items (or a scalar dict for single-resource
-    endpoints, e.g. account). On failure, `result` is an error message string.
-
-    Handles offset-pagination automatically. Retries once on HTTP 429. Cacheable
-    read endpoints are served from a short-lived on-disk cache; mutating
-    endpoints invalidate the matching read cache after a successful call.
-    """
-    if endpoint in _CACHEABLE_GETS:
-        cached = _cache_read(endpoint, api_key, params)
-        if cached is not None:
-            n = len(cached) if isinstance(cached, list) else 1
-            module.log(
-                f'uptimerobot: cache HIT {endpoint} ({n} items, ttl={CACHE_TTL_SECONDS}s)'
-            )
-            return True, cached
-
-    success, result = _request_uncached(module, api_key, endpoint, params, result_key)
-
-    if success:
-        if endpoint in _CACHEABLE_GETS:
-            _cache_write(endpoint, api_key, params, result)
-        elif endpoint in _WRITE_INVALIDATES:
-            _cache_invalidate(_WRITE_INVALIDATES[endpoint])
-
-    return success, result
-
-
-def _request_uncached(module, api_key, endpoint, params, result_key):
-    url = API_BASE + endpoint
-    body = dict(params)
-    body['api_key'] = api_key
-    body['format'] = 'json'
-
-    module.log(f'uptimerobot: POST {endpoint} keys={_safe_keys(params)}')
-
-    aggregated = []
-    offset = 0
-    pages = 0
-
-    while True:
-        body['offset'] = offset
-        encoded = urlencode(body, doseq=True).encode('utf-8')
-        headers = {
-            'Cache-Control': 'no-cache',
-            'Content-Type': 'application/x-www-form-urlencoded',
-        }
-        resp, info = fetch_url(
-            module,
-            url,
-            data=encoded,
-            headers=headers,
-            method='POST',
-            timeout=20,
-        )
-        status = info.get('status', -1)
-        pages += 1
-
-        if status == 429:
-            retry_after = int(
-                info.get('retry-after') or DEFAULT_RATE_LIMIT_RETRY_SECONDS
-            )
-            sleep_for = min(retry_after, 60)
-            module.warn(
-                f'uptimerobot: rate limited on {endpoint} (HTTP 429); sleeping {sleep_for}s and retrying once',
-            )
-            time.sleep(sleep_for)
-            resp, info = fetch_url(
-                module,
-                url,
-                data=encoded,
-                headers=headers,
-                method='POST',
-                timeout=20,
-            )
-            status = info.get('status', -1)
-
-        if status < 200 or status >= 300:
-            module.log(f'uptimerobot: POST {endpoint} -> HTTP {status}')
-            return False, f'HTTP {status} from {url}: {_error_from_info(info)}'
-
-        try:
-            payload = json.loads(resp.read().decode('utf-8'))
-        except (ValueError, AttributeError) as exc:
-            return False, f'Could not parse JSON from {url}: {exc}'
-
-        if payload.get('stat') != 'ok':
-            err = payload.get('error') or {}
-            module.log(
-                f'uptimerobot: POST {endpoint} stat=fail type={err.get("type", "unknown")}'
-            )
-            return False, f'{err.get("type", "unknown")}: {err.get("message", payload)}'
-
-        if payload.get(result_key) is None:
-            # Some endpoints return only `stat: 'ok'` (e.g. delete, edit when no
-            # detail is included). Fall back to the message field if present.
-            module.log(
-                f'uptimerobot: POST {endpoint} stat=ok (no {result_key} in payload)'
-            )
-            return True, payload.get('message', payload)
-
-        item = payload[result_key]
-        if isinstance(item, list):
-            aggregated += item
-        else:
-            module.log(f'uptimerobot: POST {endpoint} stat=ok pages={pages}')
-            return True, item
-
-        # getMonitors, getMWindows and getPSPs nest `total` in `pagination`,
-        # getAlertContacts puts it at the top level, so its records past the first
-        # page were lost. Step by what the page held, which also stays right if a
-        # `limit` is ever sent. Verified against the UptimeRobot v2 API on 2026-10-09.
-        pagination = payload.get('pagination') or (
-            payload if 'total' in payload else {}
-        )
-        if not pagination or not item:
-            break
-        offset += len(item)
-        if offset >= int(pagination.get('total', 0)):
-            break
-
-    module.log(
-        f'uptimerobot: POST {endpoint} stat=ok pages={pages} items={len(aggregated)}'
-    )
-    return True, aggregated
-
-
 def _error_from_info(info):
     """The reason UptimeRobot gives for a rejected request.
 
     fetch_url() puts the HTTP reason phrase ("Bad Request") into `msg` and the
     response body into `body`. The body is what names the cause, as JSON:
-    `{"stat": "fail", "error": {"type": ..., "message": ...}}` on v2, and an
-    object with a `message` (a string or a list of strings) on v3. Fall back to
-    the raw body, then to the reason phrase.
+    an object with a `message` (a string or a list of strings). Fall back to the
+    raw body, then to the reason phrase.
     """
     body = info.get('body') or b''
     if isinstance(body, bytes):
@@ -428,9 +220,6 @@ def _error_from_info(info):
     except ValueError:
         payload = None
     if isinstance(payload, dict):
-        error = payload.get('error')
-        if isinstance(error, dict) and (error.get('type') or error.get('message')):
-            return f'{error.get("type", "unknown")}: {error.get("message", "")}'
         message = payload.get('message')
         if isinstance(message, list):
             return '; '.join(str(m) for m in message)
@@ -446,8 +235,8 @@ _LAST_V3_INFO = {}
 def _request_v3(module, api_key, method, path, payload):
     """Send one JSON request to the v3 API and return (success, result).
 
-    v3 takes the same API key as v2, as a bearer token. No pagination and no
-    cache here, see `_list_v3()` and the callers.
+    The API key goes along as a bearer token. No pagination and no cache
+    here, see `_list_v3()` and the callers.
     Retries once on HTTP 429.
     """
     # a `nextLink` of a paginated v3 response is already a full URL
@@ -487,167 +276,6 @@ def _request_v3(module, api_key, method, path, payload):
     except (ValueError, AttributeError) as exc:
         return False, f'Could not parse JSON from {url}: {exc}'
 
-
-def _filter_keys(params, allowed):
-    """Drop keys not in `allowed` and drop None / empty-string values."""
-    out = {}
-    for key, value in params.items():
-        if key not in allowed:
-            continue
-        if value is None or value == '':
-            continue
-        out[key] = value
-    return out
-
-
-def _translate_keys(params, mapping_per_key):
-    """For each key in `mapping_per_key`, translate the value via the mapping
-    (e.g. 'http' -> 1) when the value is a string and present in the map.
-    """
-    for key, mapping in mapping_per_key.items():
-        if key in params and isinstance(params[key], str):
-            params[key] = _translate(params[key], mapping)
-    return params
-
-
-# --- Per-resource API: monitors ---------------------------------------------
-
-
-def get_monitors(module, api_key, search=None):
-    """Return the full list of monitors with enum-style fields translated to
-    their human-readable labels (matching the user-facing parameter names).
-    Optional case-insensitive substring `search` against the friendly name
-    (handled by the API).
-    """
-    params = {}
-    if search:
-        params['search'] = search
-    # Ask the API to include the optional fields we want to diff against.
-    # Without `http_request_details=True` the API returns http_method, post_*,
-    # custom headers, etc. as null. The literal `True` here is intentional —
-    # the API rejects the int `1` on this particular flag.
-    params['alert_contacts'] = 1
-    params['custom_http_headers'] = 1
-    params['custom_http_statuses'] = 1
-    params['mwindows'] = 1
-    params['http_request_details'] = True
-    success, monitors = _request(module, api_key, 'getMonitors', params, 'monitors')
-    if not success:
-        return success, monitors
-    if not isinstance(monitors, list):
-        # an endpoint that returned only `stat: ok` yields the message fallback
-        return True, monitors
-    for item in monitors:
-        _translate_monitor_response(item)
-    return True, monitors
-
-
-# API-response field translations (integer IDs -> labels). Mirrors the
-# read-direction `replace_map` in linuxfabrik-lib's get_monitors(). Only
-# fields that the API actually returns as integers are listed.
-_MONITOR_RESPONSE_MAPS = (
-    ('keyword_type', KEYWORD_TYPE),
-    ('keyword_case_type', KEYWORD_CASE_TYPE),
-    ('http_method', HTTP_METHOD),
-    ('auth_type', HTTP_AUTH_TYPE),
-)
-
-
-def _translate_monitor_response(item):
-    """Translate a single monitor dict in-place: API integer IDs -> labels,
-    matching the user-facing parameter names.
-    """
-    for field, write_map in _MONITOR_RESPONSE_MAPS:
-        if field in item and item[field] is not None:
-            read_map = {v: k for k, v in write_map.items()}
-            item[field] = read_map.get(item[field], item[field])
-    # The API returns the HTTP-auth field as `auth_type`, but the modules use
-    # `http_auth_type` (matching the v2 write parameter). Mirror the value so
-    # the diff can read it under either name.
-    if 'auth_type' in item and 'http_auth_type' not in item:
-        item['http_auth_type'] = item['auth_type']
-    if 'type' in item and item['type'] is not None:
-        read_type = {v: k for k, v in MONITOR_TYPE.items()}
-        item['type'] = read_type.get(item['type'], item['type'])
-    if 'status' in item and item['status'] is not None:
-        item['status'] = MONITOR_STATUS_READ.get(item['status'], item['status'])
-    for contact in item.get('alert_contacts') or []:
-        if 'type' in contact and contact['type'] is not None:
-            contact['type'] = ALERT_CONTACT_TYPE_READ.get(
-                contact['type'], contact['type']
-            )
-
-
-# --- Per-resource API: public status pages (PSPs) ---------------------------
-
-
-_PSP_TRANSLATIONS = {
-    'sort': PSP_SORT,
-    'status': PSP_STATUS,
-}
-
-
-def get_psps(module, api_key):
-    success, psps = _request(module, api_key, 'getPSPs', {}, 'psps')
-    if not success:
-        return success, psps
-    if not isinstance(psps, list):
-        return True, psps
-    for item in psps:
-        _translate_psp_response(item)
-    return True, psps
-
-
-def _translate_psp_response(item):
-    """API integer IDs -> labels for PSPs."""
-    if 'sort' in item and item['sort'] is not None:
-        read_sort = {v: k for k, v in PSP_SORT.items()}
-        item['sort'] = read_sort.get(item['sort'], item['sort'])
-    if 'status' in item and item['status'] is not None:
-        read_status = {v: k for k, v in PSP_STATUS.items()}
-        item['status'] = read_status.get(item['status'], item['status'])
-    # The API returns the custom-domain field as `custom_url` but write requests
-    # use `custom_domain`. Mirror so the diff reads it under the write-side name.
-    if 'custom_url' in item and 'custom_domain' not in item:
-        item['custom_domain'] = item['custom_url']
-
-
-def new_psp(module, api_key, params):
-    # `status` is not allowed on create per upstream; only edit_psp accepts it.
-    allowed = {
-        'friendly_name',
-        'monitors',
-        'custom_domain',
-        'password',
-        'sort',
-        'hide_url_links',
-    }
-    body = _filter_keys(params, allowed)
-    body = _translate_keys(body, _PSP_TRANSLATIONS)
-    return _request(module, api_key, 'newPSP', body, 'psp')
-
-
-def edit_psp(module, api_key, params):
-    allowed = {
-        'id',
-        'friendly_name',
-        'monitors',
-        'custom_domain',
-        'password',
-        'sort',
-        'hide_url_links',
-        'status',
-    }
-    body = _filter_keys(params, allowed)
-    body = _translate_keys(body, _PSP_TRANSLATIONS)
-    return _request(module, api_key, 'editPSP', body, 'psp')
-
-
-def delete_psp(module, api_key, psp_id):
-    return _request(module, api_key, 'deletePSP', {'id': psp_id}, 'psp')
-
-
-# --- Per-resource API: alert contacts ---------------------------------------
 
 # --- Monitors (v3) -----------------------------------------------------------
 # Verified against the UptimeRobot API v3 on 2026-12-13:
@@ -751,7 +379,6 @@ def _list_v3_fresh(module, api_key, path, query=''):
 
 
 def _invalidate_monitor_caches():
-    _cache_invalidate('getMonitors')
     _cache_invalidate(_MONITORS_V3_CACHE)
 
 
@@ -1155,47 +782,247 @@ def delete_provider_monitor(module, api_key, monitor_id):
     return success, result
 
 
-# Status read map for alert contacts (write side has no equivalent because
-# v2 does not allow create/edit; this is read-only for inspection).
-ALERT_CONTACT_STATUS_READ = {
-    0: 'not activated',
-    1: 'paused',
-    2: 'active',
+# --- Alert contacts (v3) -------------------------------------------------------
+# v3 splits what v2 called alert contacts over three endpoints:
+# * /alert-contacts: the personal contacts of the user the API key belongs to
+#   (e-mail, SMS, voice, mobile app).
+# * /integrations: webhooks, Slack, ... (`{'type': ..., 'data': {...}}` on
+#   write).
+# * /user/all-alert-contacts: the contacts of every member of the team. This
+#   is the only place that lists the contacts of the team itself, which can
+#   only be managed in the web UI.
+#
+# Verified against the UptimeRobot API v3 on 2026-12-13:
+# * All three lists are answered from the cache described at "Monitors (v3)".
+# * POST /alert-contacts creates an e-mail contact that is active right away.
+#   Its address cannot be changed afterwards (PATCH ignores `value`), and a
+#   second contact with the same address is answered with HTTP 409.
+# * `enableNotificationsFor` takes and returns `UpAndDown`, `Down`, `Up` and
+#   `None`.
+# * A webhook reports its URL as `value`, the POST value and `sendAsJSON` as a
+#   JSON string in `customValue` (`{"postValue": "...", "sendJSON": "1"}`),
+#   `sendAsPostParameters` as `customValue3` and `sendAsQueryString` as
+#   `customValue4`. The POST value has to be JSON. A PATCH with `postValue`
+#   resets the flags that are not sent along. A second webhook with the same
+#   URL is answered with HTTP 409.
+# * PATCH /integrations/{id} needs the `type` next to `data`. An integration
+#   cannot be paused.
+# * DELETE answers 200 without a body, and 404 for a contact that is gone.
+
+_CONTACTS_V3_CACHE = 'v3contacts'
+
+NOTIFY_ON_V3 = {
+    'down': 'Down',
+    'none': 'None',
+    'up': 'Up',
+    'up_and_down': 'UpAndDown',
 }
+# Where a contact is written to: `kind` -> path. Team contacts are read-only.
+_CONTACT_PATHS = {'integration': 'integrations', 'personal': 'alert-contacts'}
+
+
+def contact_from_v3(item, kind):
+    """Translate a v3 alert contact or integration to the names and values of
+    the module options. `kind` is `personal`, `integration` or `team`.
+    """
+    contact = {
+        'friendly_name': item.get('friendlyName') or item.get('name') or '',
+        'id': int(item['id']),
+        'kind': kind,
+        'status': str(item.get('status') or '').lower(),
+        'type': str(item.get('type') or '').lower(),
+        'value': item.get('value'),
+    }
+    if kind == 'team':
+        return contact
+    contact['notify_on'] = _reverse(NOTIFY_ON_V3, item.get('enableNotificationsFor'))
+    contact['ssl_expiration_reminder'] = bool(item.get('sslExpirationReminder'))
+    if contact['type'] == 'webhook':
+        try:
+            custom = json.loads(item.get('customValue') or '{}')
+        except ValueError:
+            custom = {}
+        if not isinstance(custom, dict):
+            custom = {}
+        contact['custom_http_headers'] = item.get('customHeaders') or {}
+        contact['post_value'] = custom.get('postValue') or ''
+        contact['send_as_json'] = str(custom.get('sendJSON')) == '1'
+        contact['send_as_post_parameters'] = str(item.get('customValue3')) == '1'
+        contact['send_as_query_string'] = str(item.get('customValue4')) == '1'
+    return contact
 
 
 def get_alert_contacts(module, api_key):
-    success, contacts = _request(
-        module, api_key, 'getAlertContacts', {}, 'alert_contacts'
+    """Return every alert contact a monitor can notify, see `contact_from_v3()`.
+
+    The list is kept on disk for CACHE_TTL_SECONDS and dropped by every write
+    to an alert contact.
+    """
+    contacts = _cache_read(_CONTACTS_V3_CACHE, api_key, {})
+    if contacts is not None:
+        return True, contacts
+    contacts = []
+    for kind in ('personal', 'integration'):
+        success, items = _list_v3_fresh(module, api_key, _CONTACT_PATHS[kind])
+        if not success:
+            return False, items
+        contacts.extend(contact_from_v3(item, kind) for item in items)
+    success, groups = _request_v3(
+        module, api_key, 'GET', 'user/all-alert-contacts', None
     )
     if not success:
-        return success, contacts
-    if not isinstance(contacts, list):
-        return True, contacts
-    for item in contacts:
-        _translate_alert_contact_response(item)
+        return False, groups
+    if not isinstance(groups, list):
+        return False, f'Unexpected answer from v3/user/all-alert-contacts: {groups!r}'
+    known = {contact['id'] for contact in contacts}
+    for group in groups:
+        for item in group.get('alertContacts') or []:
+            # the personal contacts are listed here once more
+            if int(item['id']) not in known:
+                known.add(int(item['id']))
+                contacts.append(contact_from_v3(item, 'team'))
+    _cache_write(_CONTACTS_V3_CACHE, api_key, {}, contacts)
     return True, contacts
 
 
-def _translate_alert_contact_response(item):
-    """API integer IDs -> labels for alert contacts."""
-    if 'status' in item and item['status'] is not None:
-        item['status'] = ALERT_CONTACT_STATUS_READ.get(item['status'], item['status'])
-    if 'type' in item and item['type'] is not None:
-        item['type'] = ALERT_CONTACT_TYPE_READ.get(item['type'], item['type'])
+def _contact_write(module, api_key, method, kind, contact_id, body):
+    path = _CONTACT_PATHS[kind]
+    if contact_id is not None:
+        path = f'{path}/{contact_id}'
+    success, result = _request_v3(module, api_key, method, path, body)
+    _cache_invalidate(_CONTACTS_V3_CACHE)
+    if not success:
+        return False, result
+    result = _unwrap_v3(result)
+    if isinstance(result, dict) and 'id' in result:
+        return True, contact_from_v3(result, kind)
+    return True, result
 
 
-def delete_alert_contact(module, api_key, contact_id):
-    return _request(
-        module, api_key, 'deleteAlertContact', {'id': contact_id}, 'alert_contact'
-    )
+def create_alert_contact(module, api_key, kind, body):
+    return _contact_write(module, api_key, 'POST', kind, None, body)
 
 
-# --- Per-resource API: account ----------------------------------------------
+def update_alert_contact(module, api_key, kind, contact_id, body):
+    return _contact_write(module, api_key, 'PATCH', kind, contact_id, body)
+
+
+def delete_alert_contact(module, api_key, kind, contact_id):
+    """Delete the contact. A contact that is already gone counts as deleted."""
+    success, result = _contact_write(module, api_key, 'DELETE', kind, contact_id, None)
+    if not success and _is_not_found(result):
+        return True, None
+    return success, result
+
+
+# --- Public status pages (v3) --------------------------------------------------
+# Verified against the UptimeRobot API v3 on 2026-12-13:
+# * GET /psps is answered from the cache described at "Monitors (v3)".
+# * `status` is ignored on create, the page starts as ENABLED. A page created
+#   without `monitorIds` shows no monitor.
+# * `monitorIds: [0]` stands for every monitor of the account and is reported
+#   back as `[0]`. `[]` detaches all monitors.
+# * `sort` is accepted, but no answer reports it.
+# * The password is not returned, only `isPasswordSet`. An empty `password`
+#   removes the protection.
+# * An unknown body field is ignored, an unknown monitor ID is answered with
+#   HTTP 403.
+# * The page is served at https://stats.uptimerobot.com/<urlKey>.
+# * DELETE answers 200 without a body, and 404 for a page that is gone.
+
+_PSPS_V3_CACHE = 'v3psps'
+PSP_ALL_MONITORS = [0]
+PSP_SORT_V3 = {
+    'a-z': 'FriendlyNameAsc',
+    'down-up-paused': 'StatusDownUpPaused',
+    'up-down-paused': 'StatusUpDownPaused',
+    'z-a': 'FriendlyNameDesc',
+}
+PSP_STATUS_V3 = {'active': 'ENABLED', 'paused': 'PAUSED'}
+
+
+def psp_from_v3(item):
+    """Translate a v3 status page to the names and values of the module options."""
+    return {
+        'custom_domain': item.get('customDomain') or '',
+        'friendly_name': item.get('friendlyName'),
+        'hide_url_links': bool(item.get('hideUrlLinks')),
+        'id': item.get('id'),
+        'monitors': sorted(int(m) for m in item.get('monitorIds') or []),
+        'password_set': bool(item.get('isPasswordSet')),
+        'standard_url': f'https://stats.uptimerobot.com/{item.get("urlKey")}',
+        'status': _reverse(PSP_STATUS_V3, item.get('status')),
+    }
+
+
+def get_psps(module, api_key):
+    """Return all public status pages, see `psp_from_v3()`.
+
+    The raw list is kept on disk for CACHE_TTL_SECONDS and dropped by every
+    write to a status page.
+    """
+    items = _cache_read(_PSPS_V3_CACHE, api_key, {})
+    if items is None:
+        success, items = _list_v3_fresh(module, api_key, 'psps')
+        if not success:
+            return False, items
+        _cache_write(_PSPS_V3_CACHE, api_key, {}, items)
+    return True, [psp_from_v3(item) for item in items]
+
+
+def _psp_write(module, api_key, method, path, body):
+    success, result = _request_v3(module, api_key, method, path, body)
+    _cache_invalidate(_PSPS_V3_CACHE)
+    if not success:
+        return False, result
+    result = _unwrap_v3(result)
+    if isinstance(result, dict) and 'id' in result:
+        return True, psp_from_v3(result)
+    return True, result
+
+
+def create_psp(module, api_key, body):
+    return _psp_write(module, api_key, 'POST', 'psps', body)
+
+
+def update_psp(module, api_key, psp_id, body):
+    return _psp_write(module, api_key, 'PATCH', f'psps/{psp_id}', body)
+
+
+def delete_psp(module, api_key, psp_id):
+    """Delete the page. A page that is already gone counts as deleted."""
+    success, result = _psp_write(module, api_key, 'DELETE', f'psps/{psp_id}', None)
+    if not success and _is_not_found(result):
+        return True, None
+    return success, result
+
+
+# --- Account (v3) --------------------------------------------------------------
+
+
+def _snake_case(name):
+    return ''.join('_' + c.lower() if c.isupper() else c for c in name)
+
+
+def _snake_case_keys(value):
+    if isinstance(value, dict):
+        return {_snake_case(k): _snake_case_keys(v) for k, v in value.items()}
+    return value
 
 
 def get_account_details(module, api_key):
-    return _request(module, api_key, 'getAccountDetails', {}, 'account')
+    """Return GET /user/me with its keys in snake case.
+
+    v3 counts the monitors (`monitors_count`) apart from the third-party
+    providers (`dependency_monitors_count`), each with a limit of its own.
+    Verified against the UptimeRobot API v3 on 2026-12-13.
+    """
+    success, result = _request_v3(module, api_key, 'GET', 'user/me', None)
+    if not success:
+        return False, result
+    if not isinstance(result, dict):
+        return False, f'Unexpected answer from v3/user/me: {result!r}'
+    return True, _snake_case_keys(result)
 
 
 # --- Idempotency helpers ----------------------------------------------------
@@ -1209,27 +1036,6 @@ def find_by_friendly_name(items, friendly_name):
         if item.get('friendly_name') == friendly_name:
             return item
     return None
-
-
-def resolve_friendly_names(items, names, kind):
-    """Resolve a list of friendly_names to a list of integer IDs.
-
-    `items` is the full list returned by e.g. get_alert_contacts. `names` is
-    the list of friendly_names supplied by the user. `kind` is a label
-    (e.g. 'alert_contact') used in the error message.
-
-    Returns a list of IDs (ints) in the order of `names`. Raises ValueError
-    on the first unresolved name.
-    """
-    by_name = {item.get('friendly_name'): item for item in items}
-    out = []
-    for name in names:
-        if name not in by_name:
-            raise ValueError(
-                f'{kind} with friendly_name {name!r} not found on UptimeRobot',
-            )
-        out.append(int(by_name[name]['id']))
-    return out
 
 
 def resolve_alert_contacts(
@@ -1277,21 +1083,3 @@ def resolve_alert_contacts(
             }
         )
     return resolved
-
-
-def diff_for_update(current, desired, fields):
-    """Return the subset of `desired` that differs from `current` for the given
-    `fields`. Used to decide whether an edit call is needed and what to send.
-
-    Compares stringified values to side-step type mismatches (e.g. API returns
-    an int, user passes a string).
-    """
-    out = {}
-    for field in fields:
-        if field not in desired:
-            continue
-        cur = current.get(field)
-        des = desired.get(field)
-        if str(cur) != str(des):
-            out[field] = des
-    return out
