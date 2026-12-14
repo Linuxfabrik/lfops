@@ -60,6 +60,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:monitoring_plugins_grafana_dashboards**: The dashboard import no longer aborts when Grafana answers a request too slowly on a small or busy host; the request is repeated.
 * **plugin:uptimerobot_mwindow, role:uptimerobot**: A maintenance window whose start time UptimeRobot stored two hours off is corrected, and a window created a moment ago is no longer created a second time by the next run.
 * **plugin:uptimerobot_monitor, plugin:uptimerobot_provider**: Tasks that follow each other within a second no longer work on an outdated list of monitors from the cache of the UptimeRobot API.
 * **role:postgresql_server**: Turning on TLS together with `hostssl` records on a running server no longer aborts with "hostssl record cannot match because SSL is disabled".

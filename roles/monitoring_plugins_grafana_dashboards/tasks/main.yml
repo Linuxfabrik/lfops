@@ -64,6 +64,10 @@
       GRAFANA_TOKEN: '{{ monitoring_plugins_grafana_dashboard__grafana_service_account_login["password"] }}'
       GODEBUG: 'x509ignoreCN=0'
     register: '__monitoring_plugins_grafana_dashboards__grr_apply_result'
+    until: '__monitoring_plugins_grafana_dashboards__grr_apply_result is success'
+    # Grafana answers slowly during a mass import, above all on a small host
+    retries: 3
+    delay: 10
     changed_when: '"added" in __monitoring_plugins_grafana_dashboards__grr_apply_result["stdout"] or "updated" in __monitoring_plugins_grafana_dashboards__grr_apply_result["stdout"]'
     loop:
       # note that "folder" needs to be the first
@@ -89,6 +93,10 @@
     args:
       executable: '/bin/bash'
     register: '__monitoring_plugins_grafana_dashboards__grr_apply_result'
+    until: '__monitoring_plugins_grafana_dashboards__grr_apply_result is success'
+    # Grafana answers slowly during a mass import, above all on a small host
+    retries: 3
+    delay: 10
     changed_when: '"added" in __monitoring_plugins_grafana_dashboards__grr_apply_result["stdout"] or "updated" in __monitoring_plugins_grafana_dashboards__grr_apply_result["stdout"]'
 
   - name: 'Move the dashboards that grizzly filed in the root into their folder'
