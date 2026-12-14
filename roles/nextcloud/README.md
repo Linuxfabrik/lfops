@@ -274,6 +274,11 @@ sudo --user=apache php occ config:system:delete mail_domain
 * Manages the state of `nextcloud-jobs.timer`, `nextcloud-app-update.timer`, `nextcloud-scan-files.timer`, `nextcloud-ldap-show-remnants.timer`.
 * Triggers: none.
 
+`nextcloud:users`
+
+* Creates the users from `nextcloud__users` (existing users are left untouched) and applies their settings.
+* Triggers: none.
+
 
 ## Mandatory Role Variables
 
