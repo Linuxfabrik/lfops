@@ -6,7 +6,7 @@
 # License: The Unlicense, see LICENSE file.
 
 # {{ ansible_managed }}
-# 2026121101
+# 2026121501
 {# Based on bitwarden/self-host 1a8eeb8 bitwarden.sh and run.sh, see
    bitwarden-server-upstream-sync in tools/maintenance.yml #}
 
@@ -26,7 +26,7 @@ readonly MIN_FREE_MIB=5120
 
 # container name and the field of version.json that tags its image
 readonly SERVICES=(
-{% for item in __bitwarden_server__containers %}
+{% for item in __bitwarden_server__enabled_containers %}
     '{{ item["name"] }}:{{ item["version"] }}'
 {% endfor %}
 )

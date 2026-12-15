@@ -17,10 +17,14 @@ bitwarden_server__dump_on_calendar: '*-*-* 21:{{ 59 | random(seed=inventory_host
 bitwarden_server__enable_cloud_communication: false
 bitwarden_server__installation_check: true
 bitwarden_server__internal_network_subnet: '10.89.250.0/24'
+bitwarden_server__login_rate_limit: 10
+bitwarden_server__login_rate_limit_burst: 30
 bitwarden_server__mail_from: 'no-reply@{{ bitwarden_server__domain }}'
+bitwarden_server__new_device_verification: true  # upstream default: false
 bitwarden_server__port: 8080
 bitwarden_server__public_network_subnet: '10.89.251.0/24'
 bitwarden_server__push_relay_enabled: true
+bitwarden_server__scim_enabled: false
 bitwarden_server__smtp_login: {}
 bitwarden_server__smtp_port: 587
 bitwarden_server__smtp_ssl: false
@@ -79,7 +83,7 @@ bitwarden_server__apache_httpd__vhosts__dependent_var:
 
       # TLS ends on the reverse proxy in front
       RequestHeader set X-Forwarded-Proto "https"
-      # the admin portal redirects to http://, nginx to its port inside the container
+      # nginx redirects to its port inside the container
       # (Location: http://<domain>:8080/api/ for /api)
       Header edit Location "^http://{{ bitwarden_server__domain | regex_escape }}(:8080)?/" "https://{{ bitwarden_server__domain }}/"
 
@@ -393,6 +397,38 @@ bitwarden_server__podman_containers__containers__dependent_var:
     state: '{{ bitwarden_server__container_state }}'
     enabled: '{{ bitwarden_server__container_enabled | bool }}'
 
+  # upstream EnableScim
+  - name: 'bitwarden-scim'
+    raw_container: |-
+      ContainerName=bitwarden-scim
+      # restarts the container when its input changes, see tasks/main.yml
+      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}
+      {{ __bitwarden_server__environment_global }}
+      {{ __bitwarden_server__environment_override }}
+      {{ __bitwarden_server__quadlet_common }}
+      {{ __bitwarden_server__quadlet_secrets_wrapper }}
+      Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}21
+      Network=bitwarden-server-public.network:ip={{ __bitwarden_server__public_ip }}21
+      NetworkAlias=scim
+      Volume=%h/ca-certificates:/etc/bitwarden/ca-certificates:z
+      Volume=%h/logs/scim:/etc/bitwarden/logs:Z
+      Volume=%t/bitwarden-scim/bitwarden.env:/run/secrets/bitwarden.env:ro,Z
+    raw_service: |-
+      ExecStartPre=/usr/bin/systemd-creds decrypt --user --name=bitwarden-server.env %h/.config/credstore.encrypted/bitwarden-server.env %t/bitwarden-scim/bitwarden.env
+      Restart=always
+      RestartSec=10
+      # the first start pulls the image
+      TimeoutStartSec=900
+      RuntimeDirectory=bitwarden-scim
+      RuntimeDirectoryMode=0700
+      UMask=0077
+    raw_unit: |-
+      After=bitwarden-mssql-container.service
+      Wants=bitwarden-mssql-container.service
+    user: 'bitwarden-server'
+    state: '{{ (bitwarden_server__scim_enabled | bool) | ternary(bitwarden_server__container_state, "absent") }}'
+    enabled: '{{ bitwarden_server__container_enabled | bool }}'
+
   # nginx resolves its upstreams once at start, from /etc/hosts (AddHost=), so it starts after
   # them. Wants= instead of Requires=: one failing service must not take the whole web vault down.
   - name: 'bitwarden-nginx'
@@ -404,6 +440,7 @@ bitwarden_server__podman_containers__containers__dependent_var:
       AddHost=icons:{{ __bitwarden_server__internal_ip }}17
       AddHost=identity:{{ __bitwarden_server__internal_ip }}14
       AddHost=notifications:{{ __bitwarden_server__internal_ip }}18
+      AddHost=scim:{{ __bitwarden_server__internal_ip }}21
       AddHost=sso:{{ __bitwarden_server__internal_ip }}15
       AddHost=web:{{ __bitwarden_server__internal_ip }}11
       ContainerName=bitwarden-nginx
@@ -422,8 +459,8 @@ bitwarden_server__podman_containers__containers__dependent_var:
       # the first start pulls the image
       TimeoutStartSec=900
     raw_unit: |-
-      After=bitwarden-admin-container.service bitwarden-api-container.service bitwarden-attachments-container.service bitwarden-events-container.service bitwarden-icons-container.service bitwarden-identity-container.service bitwarden-notifications-container.service bitwarden-sso-container.service bitwarden-web-container.service
-      Wants=bitwarden-admin-container.service bitwarden-api-container.service bitwarden-attachments-container.service bitwarden-events-container.service bitwarden-icons-container.service bitwarden-identity-container.service bitwarden-notifications-container.service bitwarden-sso-container.service bitwarden-web-container.service
+      After=bitwarden-admin-container.service bitwarden-api-container.service bitwarden-attachments-container.service bitwarden-events-container.service bitwarden-icons-container.service bitwarden-identity-container.service bitwarden-notifications-container.service{{ (bitwarden_server__scim_enabled | bool) | ternary(" bitwarden-scim-container.service", "") }} bitwarden-sso-container.service bitwarden-web-container.service
+      Wants=bitwarden-admin-container.service bitwarden-api-container.service bitwarden-attachments-container.service bitwarden-events-container.service bitwarden-icons-container.service bitwarden-identity-container.service bitwarden-notifications-container.service{{ (bitwarden_server__scim_enabled | bool) | ternary(" bitwarden-scim-container.service", "") }} bitwarden-sso-container.service bitwarden-web-container.service
     user: 'bitwarden-server'
     state: '{{ bitwarden_server__container_state }}'
     enabled: '{{ bitwarden_server__container_enabled | bool }}'

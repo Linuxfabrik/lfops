@@ -16,8 +16,10 @@ bitwarden_server__installation:
 # the installation ID is made up, so the Bitwarden cloud does not know it
 bitwarden_server__installation_check: false
 bitwarden_server__internal_identity_key: 'molecule-internal-identity-key-marker'
+bitwarden_server__kdf_default_hash_key: 'molecule-kdf-hash-key-marker'
 bitwarden_server__mssql_sa_password: 'Molecule-sa-password-marker-1'
 bitwarden_server__oidc_identity_client_key: 'molecule-oidc-client-key-marker'
+bitwarden_server__scim_enabled: true
 # mails go to the Postfix on the host, see verify.yml
 bitwarden_server__smtp_host: 'host.containers.internal'
 bitwarden_server__smtp_port: 25

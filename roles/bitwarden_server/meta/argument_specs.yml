@@ -101,6 +101,24 @@ argument_specs:
         default: '10.89.250.0/24'
         description: 'The /24 subnet of the container network without outbound access.'
 
+      bitwarden_server__kdf_default_hash_key:
+        type: 'str'
+        required: true
+        no_log: true
+        description: 'The key that derives the KDF settings the server reports for unknown email addresses.'
+
+      bitwarden_server__login_rate_limit:
+        type: 'int'
+        required: false
+        default: 10
+        description: 'The logins and token refreshes per minute and client address.'
+
+      bitwarden_server__login_rate_limit_burst:
+        type: 'int'
+        required: false
+        default: 30
+        description: 'The logins and token refreshes a client address may send at once on top of the limit.'
+
       bitwarden_server__mail_from:
         type: 'str'
         required: false
@@ -111,6 +129,12 @@ argument_specs:
         required: true
         no_log: true
         description: 'The password of the SQL Server login `sa`.'
+
+      bitwarden_server__new_device_verification:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Whether a login from an unknown device without two-step login needs a code sent by mail.'
 
       bitwarden_server__oidc_identity_client_key:
         type: 'str'
@@ -135,6 +159,12 @@ argument_specs:
         required: false
         default: true
         description: 'Whether the server sends push notifications to the mobile apps through the Bitwarden push relay.'
+
+      bitwarden_server__scim_enabled:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Whether to run the SCIM service, through which an identity provider manages the members and groups of an Enterprise organization.'
 
       bitwarden_server__smtp_host:
         type: 'str'

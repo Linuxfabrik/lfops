@@ -9,6 +9,7 @@ bitwarden_server__installation:
 # the installation ID is made up, so the Bitwarden cloud does not know it
 bitwarden_server__installation_check: false
 bitwarden_server__internal_identity_key: 'linuxfabrik'
+bitwarden_server__kdf_default_hash_key: 'linuxfabrik'
 bitwarden_server__mssql_sa_password: 'Linuxfabrik-1'
 bitwarden_server__oidc_identity_client_key: 'linuxfabrik'
 bitwarden_server__smtp_host: 'mail.example.com'

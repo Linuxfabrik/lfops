@@ -28,6 +28,7 @@
       - 'mssql'
       - 'nginx'
       - 'notifications'
+      - 'scim'
       - 'sso'
       - 'web'
 
@@ -76,6 +77,11 @@
         - path: '/identity/.well-known/openid-configuration'
           status: 200
         - path: '/notifications/hub'
+          status: 401
+        - path: '/scim/alive'
+          status: 200
+        # without the API key of an organization
+        - path: '/scim/v2/6a2d5b0e-3f7c-4c1e-9d8a-0b1c2d3e4f50/users'
           status: 401
         - path: '/sso/alive'
           status: 200
@@ -214,6 +220,61 @@
       changed_when: false
       failed_when: 'not __molecule__real_ip_result["stdout_lines"][-1].startswith("198.51.100.7 ")'
 
+    # The services believe the forwarded headers only from their known proxies. The admin portal
+    # shows whether they do: it builds its redirect from X-Forwarded-Proto. Asked directly at
+    # nginx, since the vHost of Apache rewrites the redirects.
+    - name: 'curl --header "X-Forwarded-Proto: https" {{ __molecule__nginx }}/admin/'
+      ansible.builtin.command: >-
+        curl --silent --output /dev/null --write-out '%{redirect_url}'
+        --header 'Host: bitwarden.example.com'
+        --header 'X-Forwarded-Proto: https'
+        {{ __molecule__nginx }}/admin/
+      register: '__molecule__known_proxy_result'
+      changed_when: false
+      failed_when: 'not __molecule__known_proxy_result["stdout"].startswith("https://bitwarden.example.com/admin/login")'
+
+    # the limit lets 1 + 30 requests through at once. Spelled differently, since the routes of
+    # ASP.NET are case-insensitive. An address per run, since verify runs twice.
+    - name: 'curl --data grant_type=password http://bitwarden.example.com/identity/{connect/token,Connect/Token} (60 times)'
+      ansible.builtin.shell:
+        cmd: |
+          set -o errexit -o nounset -o pipefail
+          client="198.51.100.$((RANDOM % 200 + 20))"
+          for i in {1..30}; do
+            for path in connect/token Connect/Token; do
+              curl --silent --output /dev/null --write-out '%{http_code}\n' \
+                --resolve bitwarden.example.com:80:127.0.0.1 \
+                --header "X-Forwarded-For: $client" \
+                --data 'grant_type=client_credentials&client_id=molecule&client_secret=molecule&scope=api' \
+                "http://bitwarden.example.com/identity/$path"
+            done
+          done
+          curl --silent --resolve bitwarden.example.com:80:127.0.0.1 \
+            --header "X-Forwarded-For: $client" --data 'grant_type=password' \
+            http://bitwarden.example.com/identity/connect/token
+        executable: '/bin/bash'
+      register: '__molecule__rate_limit_result'
+      changed_when: false
+
+    - name: 'Assert nginx limits the logins of one client and answers with JSON'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__rate_limit_result["stdout_lines"] | select("equalto", "400") | list | length >= 31'
+          - '__molecule__rate_limit_result["stdout_lines"] | select("equalto", "429") | list | length >= 15'
+          - '(__molecule__rate_limit_result["stdout_lines"][-1] | from_json)["object"] == "error"'
+        fail_msg: '{{ __molecule__rate_limit_result["stdout_lines"] }}'
+
+    - name: 'Assert another client still gets through'
+      ansible.builtin.command: >-
+        curl --silent --output /dev/null --write-out '%{http_code}'
+        --resolve bitwarden.example.com:80:127.0.0.1
+        --header 'X-Forwarded-For: 198.51.100.8'
+        --data 'grant_type=client_credentials&client_id=molecule&client_secret=molecule&scope=api'
+        http://bitwarden.example.com/identity/connect/token
+      register: '__molecule__other_client_result'
+      changed_when: false
+      failed_when: '__molecule__other_client_result["stdout"] != "400"'
+
     - name: 'ps --no-headers --format user --pid $(pgrep --full /opt/mssql/bin/sqlservr)'
       ansible.builtin.shell:
         cmd: 'ps --no-headers --format user --pid "$(pgrep --full --delimiter , "^(/opt/mssql/bin/sqlservr|/app/Api|nginx: master)")"'
@@ -229,6 +290,7 @@
         grep --recursive --files-with-matches --fixed-strings
         --regexp molecule-installation-key-marker
         --regexp molecule-internal-identity-key-marker
+        --regexp molecule-kdf-hash-key-marker
         --regexp molecule-oidc-client-key-marker
         --regexp molecule-pfx-password-marker
         --regexp Molecule-sa-password-marker-1
@@ -246,6 +308,8 @@
       changed_when: false
       failed_when: >-
         "globalSettings__installation__key=molecule-installation-key-marker" not in __molecule__environ_result["stdout_lines"]
+        or "globalSettings__kdfDefaultHashKey=molecule-kdf-hash-key-marker" not in __molecule__environ_result["stdout_lines"]
+        or "globalSettings__enableNewDeviceVerification=true" not in __molecule__environ_result["stdout_lines"]
         or "adminSettings__admins=admin@example.com" not in __molecule__environ_result["stdout_lines"]
 
     # nginx resolved the address of the API at its start. A restarted API keeps its address, so
