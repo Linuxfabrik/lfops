@@ -53,6 +53,8 @@ bitwarden_server__apache_httpd__mods__dependent_var:
 #   /identity/connect/token that asks for the second factor.
 # * LimitRequestBody: attachments and Sends of up to 500 MB, as nginx (client_max_body_size 505m);
 #   the global limit of the apache_httpd role is 100 KB.
+# * ProxyTimeout 60: nginx waits at most 60 s for the services (proxy_read_timeout default), so
+#   a longer timeout here would never be reached.
 # * upgrade=websocket: live sync of the clients (SignalR below /notifications/).
 # * Header edit Location: absolute redirects of the backend point to http://, see below.
 bitwarden_server__apache_httpd__vhosts__dependent_var:
@@ -71,7 +73,7 @@ bitwarden_server__apache_httpd__vhosts__dependent_var:
       - 'PUT'
     conf_proxy_error_override: 'Off'
     conf_proxy_preserve_host: 'On'
-    conf_proxy_timeout: 300
+    conf_proxy_timeout: 60
     raw: |-
       LimitRequestBody 529530880
 

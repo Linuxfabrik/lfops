@@ -166,8 +166,20 @@ __bitwarden_server__nginx_real_ips:
   - '{{ __bitwarden_server__internal_ip }}20'
   - '{{ __bitwarden_server__public_ip }}20'
 
+# The System Administrator Portal cannot create or invite users (UsersController and
+# OrganizationsController of bitwarden/server), and with disableUserRegistration only an
+# invitation from an organization lets someone register (RegisterUserCommand). The first account
+# therefore needs registration open once. Verified against bitwarden/server cc3ec2b76.
 __bitwarden_server__end_of_play_message: >-
-  bitwarden_server: Bitwarden is installed. Create the first account: open
-  https://{{ bitwarden_server__domain }}/admin, log in with an address from
-  bitwarden_server__admins__*_var, and invite yourself; registration is disabled unless
-  bitwarden_server__disable_user_registration is false.
+  bitwarden_server: Bitwarden is installed.
+  {% if bitwarden_server__disable_user_registration | bool -%}
+  Registration is disabled, so nobody can create the first account yet: run the playbook with
+  --tags podman_containers --extra-vars 'bitwarden_server__disable_user_registration=false'
+  and register at
+  https://{{ bitwarden_server__domain }}/.
+  {%- else -%}
+  Register the first account at https://{{ bitwarden_server__domain }}/.
+  {%- endif %}
+  Upload the license file of the organization from the Bitwarden cloud with "New organization",
+  then run the playbook with --tags podman_containers but without the extra variable to close
+  the registration. See "Post-Installation Steps" in the README of the role.

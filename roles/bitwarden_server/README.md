@@ -16,7 +16,7 @@ This role runs a self-hosted [Bitwarden](https://bitwarden.com/) server, the Sta
 * `bitwarden-server-update.timer` updates the containers to the latest release of [bitwarden/self-host](https://github.com/bitwarden/self-host/releases), the release the upstream `bitwarden.sh update` installs, see `bitwarden_server__update_on_calendar`. It pulls the new images, dumps the database to `/backup/bitwarden-server/vault-pre-update.bak` (the newest one only, so that the next nightly dump does not replace it before the backup picks it up), restarts all containers with the new images and removes the old ones; the `admin` container migrates the database at start. The update takes the server down for about a minute. Run it by hand with `systemctl start bitwarden-server-update.service`. `bitwarden_server__version` only sets the release of the first installation; afterwards, the update service owns the image tags, and the role never changes them. It never moves to an older release, and it fails every night while a container does not run.
 * Both timers run system units as the user `bitwarden-server`, so a failed dump or update shows up in `systemctl --failed` and in the monitoring.
 * Logs: every container logs to the journal of the user (`journalctl --user-unit bitwarden-api-container.service` as `bitwarden-server`, or `journalctl _UID=<uid>` as root). The services also write their upstream log files to `logs/` below the home directory and delete them themselves after about a month.
-* New accounts can only be created by invitation from an organization, see `bitwarden_server__disable_user_registration`.
+* New accounts can only be created by invitation from an organization, see `bitwarden_server__disable_user_registration`. The first account therefore needs one run with registration open, see "Post-Installation Steps".
 * On the first installation, the role ends with a message on how to create the first account.
 * A change to the configuration or the secrets restarts the affected containers, through the [podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers) role: their Quadlets carry a checksum of what they read at start.
 
@@ -72,7 +72,7 @@ The Bitwarden vHost of `setup_bitwarden_server` serves plain HTTP on port 80 (`b
 ```apache
 ProxyErrorOverride  Off
 ProxyPreserveHost   On
-ProxyTimeout        300
+ProxyTimeout        60
 LimitRequestBody    529530880
 ProxyPass           /notifications/hub http://bitwarden-host.example.com/notifications/hub upgrade=websocket
 ProxyPassReverse    /notifications/hub http://bitwarden-host.example.com/notifications/hub
@@ -85,11 +85,21 @@ ProxyPassReverse    / http://bitwarden-host.example.com/
 The same with the `proxy` template of the [apache_httpd](https://github.com/Linuxfabrik/lfops/tree/main/roles/apache_httpd) role, including TLS; the template sets `ProxyErrorOverride`, `ProxyPreserveHost` and `ProxyTimeout` from `conf_proxy_error_override`, `conf_proxy_preserve_host` and `conf_proxy_timeout`, and turns `ProxyErrorOverride` on unless told otherwise:
 
 ```yaml
+acme_sh__certificates:
+  - name: 'vault.example.com'
+
+apache_httpd__mods__host_var:
+  - filename: 'proxy_http'
+    enabled: true
+    state: 'present'
+    template: 'proxy_http'
 apache_httpd__vhosts__host_var:
-  - template: 'proxy'
-    comment: 'Bitwarden'
-    conf_server_name: 'vault.example.com'
+  - conf_server_name: 'vault.example.com'
+    virtualhost_port: 80
+    template: 'redirect'
+  - conf_server_name: 'vault.example.com'
     virtualhost_port: 443
+    template: 'proxy'
     allowed_http_methods:
       - 'DELETE'
       - 'GET'
@@ -100,15 +110,15 @@ apache_httpd__vhosts__host_var:
       - 'PUT'
     conf_proxy_error_override: 'Off'
     conf_proxy_preserve_host: 'On'
-    conf_proxy_timeout: 300
+    conf_proxy_timeout: 60
     raw: |-
+      LimitRequestBody 529530880
+      # ssl_module
       SSLEngine on
       SSLCertificateFile      /etc/pki/tls/certs/vault.example.com.crt
       SSLCertificateKeyFile   /etc/pki/tls/private/vault.example.com.key
       SSLCertificateChainFile /etc/pki/tls/certs/vault.example.com-chain.crt
-
-      LimitRequestBody 529530880
-
+      # proxy_module and other
       ProxyPass /notifications/hub http://bitwarden-host.example.com/notifications/hub upgrade=websocket
       ProxyPassReverse /notifications/hub http://bitwarden-host.example.com/notifications/hub
       ProxyPass /notifications/anonymous-hub http://bitwarden-host.example.com/notifications/anonymous-hub upgrade=websocket
@@ -117,10 +127,13 @@ apache_httpd__vhosts__host_var:
       ProxyPassReverse / http://bitwarden-host.example.com/
 ```
 
+* `proxy_http` is disabled by default in the `apache_httpd` role; without it, Apache cannot forward to the Bitwarden host.
 * `ProxyErrorOverride Off` is mandatory: the clients read the JSON body of error responses, for example the answer to a login that asks for the second factor. With `On`, which the `proxy` template sets by default, Apache replaces it with its own error page, and logins with two-step login fail.
 * `LimitRequestBody` lets attachments and Sends of up to 500 MB through, the limit of the server; the default of the `apache_httpd` role is 100 KB. The Bitwarden vHost sets the same limit.
 * `ProxyPreserveHost On` passes the domain on, so that the Bitwarden host selects the Bitwarden vHost by its `ServerName`.
 * The clients use the `HEAD`, `PATCH`, `PUT` and `DELETE` methods, which the `proxy` template of `apache_httpd` only allows when listed in `allowed_http_methods`.
+* Set no `Content-Security-Policy` or other security headers on the reverse proxy: the nginx of Bitwarden sends its own, and a second CSP breaks the web vault.
+* `X-Forwarded-Proto` is not needed here: the Bitwarden vHost on the Bitwarden host sets it.
 
 If the reverse proxy or the Bitwarden host runs the `apache-404` jail of the `fail2ban` role, exclude the favicons: the web vault and the browser extension load one per entry, and `/icons/` answers with 404 for every website that has none. A user with a few such entries otherwise exceeds the jail's limit when opening the vault and is banned. fail2ban removes the timestamp from the line before it applies these expressions, so do not match it with `\[...\]`:
 
@@ -139,8 +152,10 @@ apache_httpd__mod_remoteip_internal_proxy:
 
 ## Post-Installation Steps
 
-* Create the first account in the web vault: with registration disabled, invite yourself from the System Administrator Portal at `https://<domain>/admin`, which sends a login link to the addresses in `bitwarden_server__admins__*_var`.
-* Families and Enterprise organizations need a license: the owner of the organization uploads the license file from the Bitwarden cloud in the web vault.
+* Create the first account. Without an invitation from an organization, Bitwarden only accepts a registration while registration is open, and the System Administrator Portal cannot create or invite users. Run the playbook with `--extra-vars 'bitwarden_server__disable_user_registration=false'` (after the first installation, `--tags podman_containers` is enough) and register at `https://<domain>/`.
+* Create the organization. Every organization on a self-hosted server comes from one in the Bitwarden cloud, in the region of `bitwarden_server__cloud_region`. There, the owner downloads its license file under Admin Console > Billing > Subscription and enters the installation ID of this server. On this server, the owner uploads the file with "New organization" in the web vault. One subscription allows one self-hosted organization.
+* Run the playbook again with `--tags podman_containers` but without the extra variable, which closes the registration. From then on, new users join by invitation from the organization.
+* A personal Premium license is downloaded under Settings > Subscription in the Bitwarden cloud and uploaded at the same place on this server. Both accounts need the same email address.
 
 
 ## Tags
@@ -195,7 +210,7 @@ apache_httpd__mod_remoteip_internal_proxy:
 
 `bitwarden_server__identity_certificate_password`
 
-* The password that protects the signing key of the identity server. Has to stay the same once the server is installed. A random string, like the 32 letters and digits the upstream installer generates.
+* The password that protects the signing key of the identity server. Has to stay the same once the server is installed. A random string, like the 32 letters and digits the upstream installer generates, for example from `tr --delete --complement 'A-Za-z0-9' < /dev/urandom | head --bytes=32`.
 * Type: String.
 
 `bitwarden_server__installation`
@@ -243,19 +258,29 @@ Example:
 ```yaml
 # mandatory
 bitwarden_server__domain: 'vault.example.com'
-bitwarden_server__identity_certificate_password: '{{ lookup("linuxfabrik.lfops.bitwarden_item",
+bitwarden_server__identity_certificate_password: "{{ lookup('linuxfabrik.lfops.bitwarden_item',
     {
-      "hostname": inventory_hostname,
-      "password_choice": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
-      "password_length": 32,
-      "purpose": "Bitwarden identity certificate",
-      "username": "identity.pfx",
+      'hostname': inventory_hostname,
+      'purpose': 'Bitwarden identity certificate',
+      'username': 'identity.pfx',
+      'password_length': 32,
+      'collection_id': lfops__bitwarden_collection_id,
+      'organization_id': lfops__bitwarden_organization_id,
     },
-  )["password"] }}'
+  )['password'] }}"
 bitwarden_server__installation:
   id: '6a2d5b0e-3f7c-4c1e-9d8a-0b1c2d3e4f50'
   key: 'linuxfabrik'
-bitwarden_server__internal_identity_key: 'linuxfabrik'
+bitwarden_server__internal_identity_key: "{{ lookup('linuxfabrik.lfops.bitwarden_item',
+    {
+      'hostname': inventory_hostname,
+      'purpose': 'Bitwarden internal identity key',
+      'username': 'internal-identity',
+      'password_length': 64,
+      'collection_id': lfops__bitwarden_collection_id,
+      'organization_id': lfops__bitwarden_organization_id,
+    },
+  )['password'] }}"
 bitwarden_server__mssql_sa_password: 'Linuxfabrik-1'
 bitwarden_server__oidc_identity_client_key: 'linuxfabrik'
 bitwarden_server__smtp_host: 'mail.example.com'
@@ -267,7 +292,7 @@ bitwarden_server__version: '2026.11.0'
 
 `bitwarden_server__admins__host_var` / `bitwarden_server__admins__group_var`
 
-* The users who may log into the System Administrator Portal at `https://<domain>/admin`, with a link the server mails to them.
+* The users who may log into the System Administrator Portal at `https://<domain>/admin`, with a link the server mails to them. The portal shows the version and the configuration, and lists and deletes users and organizations; it cannot create or invite users.
 * Type: List of dictionaries.
 * Default: `[]`
 * Subkeys:
@@ -304,7 +329,7 @@ bitwarden_server__version: '2026.11.0'
 
 `bitwarden_server__disable_user_registration`
 
-* Whether new users can only join by invitation from an organization or the System Administrator Portal.
+* Whether new users can only join by invitation from an organization. The first account needs one run with `false`, see "Post-Installation Steps".
 * Type: Bool.
 * Default: `true`
 * Deviates from the upstream default `false`: on a server reachable from the Internet, anyone could otherwise create an account.
@@ -317,7 +342,7 @@ bitwarden_server__version: '2026.11.0'
 
 `bitwarden_server__enable_cloud_communication`
 
-* Whether the server syncs the subscriptions of organizations with the Bitwarden cloud, instead of an uploaded license file.
+* Whether the server syncs the license of an organization with the Bitwarden cloud, for example after a change of the seats or a renewal. The first license file is still uploaded by hand, see "Post-Installation Steps".
 * Type: Bool.
 * Default: `false`
 
