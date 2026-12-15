@@ -1,9 +1,14 @@
 # {{ ansible_managed }}
-# 2026121001
+# 2026121501
 {# Based on bitwarden/server cc3ec2b76 util/Setup/Templates/NginxConfig.hbs, rendered with
-   Ssl=false (Apache terminates TLS), EnableKeyConnector=false and EnableScim=false, and the
-   default Content-Security-Policy of util/Setup/NginxConfigBuilder.cs.
+   Ssl=false (Apache terminates TLS), EnableKeyConnector=false and EnableScim from
+   bitwarden_server__scim_enabled, and the default Content-Security-Policy of util/Setup/NginxConfigBuilder.cs.
+   Added by this role: the rate limit of /identity/connect/token.
    See bitwarden-server-upstream-sync in tools/maintenance.yml. #}
+
+# Bitwarden switches its own rate limit off on self-hosted servers. This file is included in the
+# http context, and $binary_remote_addr is the client address set_real_ip_from yields below.
+limit_req_zone $binary_remote_addr zone=login:10m rate={{ bitwarden_server__login_rate_limit }}r/m;
 
 server {
   listen 8080 default_server;
@@ -103,11 +108,35 @@ server {
     add_header X-Frame-Options SAMEORIGIN;
   }
 
+  # Every login and every token refresh. Case-insensitive, since the routes of ASP.NET are, so
+  # /identity/Connect/Token would otherwise get around the limit.
+  location ~* ^/identity/connect/token {
+    limit_req zone=login burst={{ bitwarden_server__login_rate_limit_burst }} nodelay;
+    limit_req_status 429;
+    error_page 429 @login_rate_limit;
+    proxy_pass http://identity:5000;
+    include /etc/nginx/security-headers.conf;
+    add_header X-Frame-Options SAMEORIGIN;
+  }
+
+  # the clients expect JSON, as the rate limit of the Bitwarden cloud answers
+  location @login_rate_limit {
+    default_type application/json;
+    add_header Retry-After 60 always;
+    return 429 '{"message":"Slow down! Too many requests. Try again in 1m.","object":"error"}';
+  }
+
   location /admin {
     proxy_pass http://admin:5000;
     include /etc/nginx/security-headers.conf;
     add_header X-Frame-Options SAMEORIGIN;
   }
 
+{% if bitwarden_server__scim_enabled | bool %}
+  location /scim/ {
+    proxy_pass http://scim:5000/;
+  }
+
+{% endif %}
   include /etc/bitwarden/nginx/extra-locations/*.conf;
 }

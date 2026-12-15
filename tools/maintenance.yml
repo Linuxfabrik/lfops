@@ -65,7 +65,8 @@
     commits in this entry moved to the new upstream heads).
   check: >
     In a clone of https://github.com/bitwarden/server run
-    `git diff cc3ec2b76..origin/main -- util/Setup/ util/MsSql/ util/Nginx/ src/*/entrypoint.sh`,
+    `git diff cc3ec2b76..origin/main -- util/Setup/ util/MsSql/ util/Nginx/ src/*/entrypoint.sh
+    bitwarden_license/src/*/entrypoint.sh`,
     in a clone of https://github.com/bitwarden/self-host run
     `git diff 1a8eeb8..origin/main -- bitwarden.sh run.sh`. Look for new or renamed
     containers, environment variables, volumes, template changes and changed entrypoints.

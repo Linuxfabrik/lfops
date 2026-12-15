@@ -8,7 +8,7 @@ This role runs a self-hosted [Bitwarden](https://bitwarden.com/) server, the Sta
 
 ## How the Role Behaves
 
-* One container per upstream service (`mssql`, `web`, `attachments`, `api`, `identity`, `sso`, `admin`, `icons`, `notifications`, `events`, `nginx`), named `bitwarden-<service>`, runs as the user `bitwarden-server`. The data lives below its home directory (`bitwarden_server__user_home_directory`, `/opt/bitwarden-server` by default), laid out like the upstream `bwdata` directory, and belongs to that user. The nginx container listens on `127.0.0.1` only (port `8080` by default, `bitwarden_server__port`). An Apache vHost publishes it with plain HTTP on port 80, for a reverse proxy in front that terminates TLS, see "Reverse Proxy in Front of Bitwarden" below. The reverse proxy talks to Apache, not to nginx: Podman's port forwarding hides the address of the sender from nginx, so only Apache, which sees it, can tell the reverse proxy from other clients and pass on the client address it forwards.
+* One container per upstream service (`mssql`, `web`, `attachments`, `api`, `identity`, `sso`, `admin`, `icons`, `notifications`, `events`, `nginx`, and `scim` if `bitwarden_server__scim_enabled` is set), named `bitwarden-<service>`, runs as the user `bitwarden-server`. The data lives below its home directory (`bitwarden_server__user_home_directory`, `/opt/bitwarden-server` by default), laid out like the upstream `bwdata` directory, and belongs to that user. The nginx container listens on `127.0.0.1` only (port `8080` by default, `bitwarden_server__port`). An Apache vHost publishes it with plain HTTP on port 80, for a reverse proxy in front that terminates TLS, see "Reverse Proxy in Front of Bitwarden" below. The reverse proxy talks to Apache, not to nginx: Podman's port forwarding hides the address of the sender from nginx, so only Apache, which sees it, can tell the reverse proxy from other clients and pass on the client address it forwards.
 * `mssql`, `web` and `attachments` are only attached to an internal network without outbound access, as upstream does. Every container has fixed addresses on its networks, so a restarted service is reachable again without restarting nginx.
 * The secrets (SQL Server password, installation key, identity keys, SMTP password) are stored as user-scoped systemd credentials in `.config/credstore.encrypted/` below the home directory, encrypted with the host key in `/var/lib/systemd/`. When a container starts, systemd decrypts them into `/run/user/<uid>/bitwarden-<service>/` (tmpfs, removed when the container stops), and the services read them from there. The secrets are therefore never in plain text on disk, not even in Podman's container storage, and not in a backup. The role passes the identity certificate password to `openssl` on stdin, so it does not show up on a command line either. With a TPM2 chip, the credentials are bound to the Secure Boot state: after a firmware or Secure Boot change, the containers do not start until the role runs again. A service refuses to start without its secrets.
 * The role creates the signing certificate of the identity server (`identity/identity.pfx`, valid for 100 years) once, with the same `openssl` calls as the upstream installer, and never replaces it.
@@ -16,6 +16,7 @@ This role runs a self-hosted [Bitwarden](https://bitwarden.com/) server, the Sta
 * `bitwarden-server-update.timer` updates the containers to the latest release of [bitwarden/self-host](https://github.com/bitwarden/self-host/releases), the release the upstream `bitwarden.sh update` installs, see `bitwarden_server__update_on_calendar`. It pulls the new images, dumps the database to `/backup/bitwarden-server/vault-pre-update.bak` (the newest one only, so that the next nightly dump does not replace it before the backup picks it up), restarts all containers with the new images and removes the old ones; the `admin` container migrates the database at start. The update takes the server down for about a minute. Run it by hand with `systemctl start bitwarden-server-update.service`. `bitwarden_server__version` only sets the release of the first installation; afterwards, the update service owns the image tags, and the role never changes them. It never moves to an older release, and it fails every night while a container does not run.
 * Both timers run system units as the user `bitwarden-server`, so a failed dump or update shows up in `systemctl --failed` and in the monitoring.
 * Logs: every container logs to the journal of the user (`journalctl --user-unit bitwarden-api-container.service` as `bitwarden-server`, or `journalctl _UID=<uid>` as root). The services also write their upstream log files to `logs/` below the home directory and delete them themselves after about a month.
+* Bitwarden switches its own rate limit off on self-hosted servers, so nginx limits the logins and token refreshes per client address, see `bitwarden_server__login_rate_limit`. A client above the limit gets the status 429.
 * New accounts can only be created by invitation from an organization, see `bitwarden_server__disable_user_registration`. The first account therefore needs one run with registration open, see "Post-Installation Steps".
 * On the first installation, the role ends with a message on how to create the first account.
 * A change to the configuration or the secrets restarts the affected containers, through the [podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers) role: their Quadlets carry a checksum of what they read at start.
@@ -24,7 +25,7 @@ This role runs a self-hosted [Bitwarden](https://bitwarden.com/) server, the Sta
 ## Known Limitations
 
 * Needs systemd 256 or newer (RHEL 10+, Debian 13+, Ubuntu 26.04+) for the user-scoped credentials. The role aborts on older systems before it changes anything.
-* Key Connector and SCIM, which only Enterprise organizations use, are not deployed.
+* Key Connector, which only Enterprise organizations use, is not deployed.
 * SQL Server takes the SA password from the first start only. Changing `bitwarden_server__mssql_sa_password` later locks the services out of the database; change it in SQL Server first (`ALTER LOGIN sa WITH PASSWORD = ...`). Likewise, `bitwarden_server__identity_certificate_password` has to stay the one `identity.pfx` was created with.
 * The subnets of the container networks only take effect on the first installation: Podman keeps an existing network. To change them, stop the containers and remove the networks with `podman network rm` as `bitwarden-server` before running the role.
 * `--check` on a host where the user `bitwarden-server` does not exist yet previews nothing of this role.
@@ -150,7 +151,7 @@ fail2ban__filter_apache_404_ignoreregex:
   - '^[^"]*"GET /icons/[^/ ]+/icon\.png '
 ```
 
-On the Bitwarden host, trust the reverse proxy with `apache_httpd__mod_remoteip_internal_proxy`, so that Bitwarden logs and rate-limits the address of the client instead of the one of the proxy:
+On the Bitwarden host, trust the reverse proxy with `apache_httpd__mod_remoteip_internal_proxy`, so that nginx rate-limits and Bitwarden logs the address of the client instead of the one of the proxy. Without it, all users share a single login rate limit:
 
 ```yaml
 apache_httpd__mod_remoteip_internal_proxy:
@@ -163,6 +164,7 @@ apache_httpd__mod_remoteip_internal_proxy:
 * Create the first account. Without an invitation from an organization, Bitwarden only accepts a registration while registration is open, and the System Administrator Portal cannot create or invite users. Run the playbook with `--extra-vars 'bitwarden_server__disable_user_registration=false'` (after the first installation, `--tags podman_containers` is enough) and register at `https://<domain>/`.
 * Create the organization. Every organization on a self-hosted server comes from one in the Bitwarden cloud, in the region of `bitwarden_server__cloud_region`. There, the owner downloads its license file under Admin Console > Billing > Subscription and enters the installation ID of this server. On this server, the owner uploads the file with "New organization" in the web vault. One subscription allows one self-hosted organization.
 * Run the playbook again with `--tags podman_containers` but without the extra variable, which closes the registration. From then on, new users join by invitation from the organization.
+* Enterprise organizations: turn on the policy "Require two-step login" under Admin Console > Settings > Policies before you invite the users. The role cannot set it, since it is stored in the database. Members without two-step login lose access to the organization the moment it is turned on. Owners and admins are exempt, so check their accounts yourself.
 * A personal Premium license is downloaded under Settings > Subscription in the Bitwarden cloud and uploaded at the same place on this server. Both accounts need the same email address.
 
 
@@ -175,6 +177,7 @@ apache_httpd__mod_remoteip_internal_proxy:
 * Creates the directories below the home, the identity certificate, the nginx configuration and `app-id.json`.
 * Stores the secrets as user-scoped systemd credentials.
 * Creates the version drop-ins of the Quadlets on the first run.
+* Stops the SCIM container if `bitwarden_server__scim_enabled` has been turned off; the `podman_containers` role then removes it.
 * Deploys `/usr/local/libexec/bitwarden-server-dump`, `/usr/local/libexec/bitwarden-server-update`, their services and timers, and creates `/backup/bitwarden-server`.
 * Enables the timers while `bitwarden_server__container_state` is `started`, otherwise disables them.
 * Triggers: the end-of-play message about the first account, on the first installation. The `podman_containers` role restarts the containers whose configuration or secrets changed.
@@ -190,6 +193,7 @@ apache_httpd__mod_remoteip_internal_proxy:
 `bitwarden_server:containers`
 
 * Creates the version drop-ins of the Quadlets on the first run.
+* Stops the SCIM container if `bitwarden_server__scim_enabled` has been turned off; the `podman_containers` role then removes it.
 * Triggers: none.
 
 `bitwarden_server:dump`
@@ -242,6 +246,11 @@ apache_httpd__mod_remoteip_internal_proxy:
 * The key the services authenticate to the identity server with. A random string, like the 64 letters and digits the upstream installer generates, for example from `tr --delete --complement 'A-Za-z0-9' < /dev/urandom | head --bytes=64`.
 * Type: String.
 
+`bitwarden_server__kdf_default_hash_key`
+
+* Before a login, the server tells anyone the key derivation settings of an email address. For an address without an account, it derives plausible ones from this key; without the key, all unknown addresses get the same answer, which helps to find out who has an account. A random string, like `bitwarden_server__internal_identity_key`. It should stay the same, since a changed answer for the same address gives it away.
+* Type: String.
+
 `bitwarden_server__mssql_sa_password`
 
 * The password of the SQL Server login `sa`, which the services use. SQL Server demands at least 8 characters from three of the classes upper case, lower case, digits and symbols; the role checks this before it changes anything. Has to stay the same once the server is installed, see "Known Limitations".
@@ -289,6 +298,7 @@ bitwarden_server__internal_identity_key: "{{ lookup('linuxfabrik.lfops.bitwarden
       'organization_id': lfops__bitwarden_organization_id,
     },
   )['password'] }}"
+bitwarden_server__kdf_default_hash_key: 'linuxfabrik'
 bitwarden_server__mssql_sa_password: 'Linuxfabrik-1'
 bitwarden_server__oidc_identity_client_key: 'linuxfabrik'
 bitwarden_server__smtp_host: 'mail.example.com'
@@ -366,11 +376,30 @@ bitwarden_server__version: '2026.11.0'
 * Type: String.
 * Default: `'10.89.250.0/24'`
 
+`bitwarden_server__login_rate_limit`
+
+* How many logins and token refreshes per minute a client address may send on average, see also `bitwarden_server__login_rate_limit_burst`. Every client refreshes its token about once an hour while it is in use. Raise it if many users share one public address.
+* Type: Number.
+* Default: `10`
+
+`bitwarden_server__login_rate_limit_burst`
+
+* How many logins and token refreshes a client address may send at once on top of `bitwarden_server__login_rate_limit`, for example when an office starts work behind one public address.
+* Type: Number.
+* Default: `30`
+
 `bitwarden_server__mail_from`
 
 * The sender (From) address of the mails. Bitwarden calls the setting `globalSettings__mail__replyToEmail`.
 * Type: String.
 * Default: `'no-reply@{{ bitwarden_server__domain }}'`
+
+`bitwarden_server__new_device_verification`
+
+* Whether a login with the master password from an unknown device needs a code the server sends by mail. Applies to accounts without two-step login that are older than 24 hours; users can turn it off for their own account.
+* Type: Bool.
+* Default: `true`
+* Deviates from the upstream default `false`: on a server reachable from the Internet, the master password would otherwise be the only protection of an account without two-step login.
 
 `bitwarden_server__port`
 
@@ -389,6 +418,12 @@ bitwarden_server__version: '2026.11.0'
 * Whether the server sends push notifications to the mobile apps through the Bitwarden push relay, so that they sync changes at once.
 * Type: Bool.
 * Default: `true`
+
+`bitwarden_server__scim_enabled`
+
+* Whether to run the SCIM service, through which an identity provider manages the members and groups of an Enterprise organization. Turn it on for the organization as well, in the Admin Console under Settings > SCIM provisioning, which shows the URL (`https://<domain>/scim/v2/<organization ID>`) and the API key for the identity provider. The API key is the only protection of that URL, so if the identity provider has fixed addresses, restrict `/scim` to them on the reverse proxy. Without this variable, the Admin Console offers SCIM all the same, but the URL does not work.
+* Type: Bool.
+* Default: `false`
 
 `bitwarden_server__smtp_login`
 
@@ -470,7 +505,10 @@ bitwarden_server__dump_on_calendar: '*-*-* 21:15:00'
 bitwarden_server__enable_cloud_communication: false
 bitwarden_server__installation_check: true
 bitwarden_server__internal_network_subnet: '10.89.250.0/24'
+bitwarden_server__login_rate_limit: 10
+bitwarden_server__login_rate_limit_burst: 30
 bitwarden_server__mail_from: 'no-reply@example.com'
+bitwarden_server__new_device_verification: true
 bitwarden_server__port: 8080
 bitwarden_server__public_network_subnet: '10.89.251.0/24'
 bitwarden_server__push_relay_enabled: true

@@ -35,7 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 * **role:certmonger, playbook:certmonger**: Requests certificates from the FreeIPA certificate authority and has certmonger renew them. They are stored under the same paths as the certificates of the `acme_sh` role.
 * **role:postgresql_server**: Serves TLS with the certificate and key given in `postgresql_server__conf_ssl_cert_file` and `postgresql_server__conf_ssl_key_file`, for example one issued by the `acme_sh` role.
 * **role:hapi_fhir, playbook:hapi_fhir**: Runs a HAPI FHIR server as a Podman container against a PostgreSQL database, optionally with Master Data Management (MDM) and a verified TLS connection to the database.
-* **role:bitwarden_server, playbook:setup_bitwarden_server**: Self-hosted Bitwarden in rootless Podman containers, with a nightly dump and automatic updates.
+* **role:bitwarden_server, playbook:setup_bitwarden_server**: Self-hosted Bitwarden in rootless Podman containers, with a nightly dump, automatic updates, a rate limit for logins and optional SCIM provisioning.
 * **role:chrony**: Serves time to Windows domain members on a Samba AD domain controller with `chrony__ntpsigndsocket`, which has Samba sign the answers (MS-SNTP).
 * **role:apache_httpd**: app and wordpress vHosts take `conf_proxy_timeout`, how long Apache waits for a backend such as PHP-FPM.
 * **role:selinux**: Maps Linux accounts to SELinux users with `selinux__logins__host_var` / `selinux__logins__group_var`, which also removes the stale mapping of a deleted account that makes libsemanage warn "user ... not in password file".

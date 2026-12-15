@@ -240,9 +240,19 @@
       owner: 'bitwarden-server'
       group: 'bitwarden-server'
       mode: 0o755
-    loop: '{{ __bitwarden_server__containers }}'
+    loop: '{{ __bitwarden_server__enabled_containers }}'
     loop_control:
       label: 'bitwarden-{{ item["name"] }}'
+
+  # A container enabled after the first installation (scim) has to start with the release the
+  # others run by now, since the database is migrated to it. Empty on the first installation.
+  - name: 'slurp /etc/containers/systemd/users/{{ __bitwarden_server__uid }}/bitwarden-api-container.container.d/z00-bitwarden-server-version.conf'
+    ansible.builtin.slurp:
+      src: '/etc/containers/systemd/users/{{ __bitwarden_server__uid }}/bitwarden-api-container.container.d/z00-bitwarden-server-version.conf'
+    register: '__bitwarden_server__api_version_dropin_result'
+    failed_when:
+      - '__bitwarden_server__api_version_dropin_result["failed"] | d(false)'
+      - '"not found" not in __bitwarden_server__api_version_dropin_result["msg"] | d("")'
 
   # Created once with the configured version. bitwarden-server-update owns it from then on, so a
   # later run of the role never downgrades the images.
@@ -255,11 +265,45 @@
       group: 'bitwarden-server'
       mode: 0o644
       force: false
-    loop: '{{ __bitwarden_server__containers }}'
+    loop: '{{ __bitwarden_server__enabled_containers }}'
     loop_control:
       label: 'bitwarden-{{ item["name"] }}'
     become: true
     become_user: 'bitwarden-server'
+    vars:
+      __bitwarden_server__running_version: '{{
+          __bitwarden_server__api_version_dropin_result["content"] | d("")
+          | ansible.builtin.b64decode
+          | regex_findall("Image=\S+:(\S+)")
+          | first | d("")
+        }}'
+
+  - name: 'stat /etc/containers/systemd/users/{{ __bitwarden_server__uid }}/bitwarden-scim-container.container'
+    ansible.builtin.stat:
+      path: '/etc/containers/systemd/users/{{ __bitwarden_server__uid }}/bitwarden-scim-container.container'
+    register: '__bitwarden_server__scim_quadlet_result'
+
+  # The podman_containers role only removes the Quadlet of an absent container, which would leave
+  # it running.
+  - name: 'systemctl --user stop bitwarden-scim-container.service'
+    ansible.builtin.systemd:
+      name: 'bitwarden-scim-container.service'
+      scope: 'user'
+      state: 'stopped'
+    become: true
+    become_user: 'bitwarden-server'
+    when:
+      - 'not (bitwarden_server__scim_enabled | bool)'
+      - '__bitwarden_server__scim_quadlet_result["stat"]["exists"]'
+
+  # bitwarden-server-update only maintains the enabled containers, so the version in there would be
+  # outdated when SCIM is enabled again.
+  - name: 'rm -rf /etc/containers/systemd/users/{{ __bitwarden_server__uid }}/bitwarden-scim-container.container.d'
+    ansible.builtin.file:
+      path: '/etc/containers/systemd/users/{{ __bitwarden_server__uid }}/bitwarden-scim-container.container.d'
+      state: 'absent'
+    when:
+      - 'not (bitwarden_server__scim_enabled | bool)'
 
   when:
     - 'not (ansible_check_mode and __bitwarden_server__uid is not defined)'
