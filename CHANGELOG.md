@@ -60,6 +60,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:docker**: On RHEL 10, docker.service starts with docker-ce 29.10.1 and later, instead of failing with `iptables not found` or a missing `addrtype` kernel module.
 * **plugin:uptimerobot_mwindow, role:uptimerobot**: A maintenance window with `state: 'absent'` and no `friendly_name` is deleted instead of silently skipped, and an entry of `uptimerobot__mwindows` that only has `friendly_name` and `state` no longer aborts the role.
 * **role:monitoring_plugins_grafana_dashboards**: The dashboard import no longer aborts when Grafana answers a request too slowly on a small or busy host; the request is repeated.
 * **plugin:uptimerobot_mwindow, role:uptimerobot**: A maintenance window whose start time UptimeRobot stored two hours off is corrected, and a window created a moment ago is no longer created a second time by the next run.

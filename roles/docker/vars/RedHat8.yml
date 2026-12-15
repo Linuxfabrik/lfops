@@ -1,0 +1,6 @@
+# On RHEL 8, the `iptables` package is the nftables-based one (`iptables v1.8.5 (nf_tables)`);
+# there is no iptables-nft package. Verified on Rocky 8.10.
+__docker__packages:
+  - 'docker-ce'
+  - 'docker-compose-plugin'
+  - 'iptables'
