@@ -2,8 +2,8 @@
 <config>
     <!-- {{ ansible_managed }} -->
     <!-- 26.04.6 -->
-{# Based on coolwsd 26.04.6.3 #}
-    <!-- 2026120401 -->
+{# Based on coolwsd 26.04.6.4 #}
+    <!-- 2026121501 -->
 
     <!-- For more detailed documentation on typical configuration options please see:
          https://sdk.collaboraonline.com/docs/installation/Configuration.html -->
@@ -118,7 +118,7 @@
     <hexify_embedded_urls desc="Enable to protect encoded URLs from getting decoded by intermediate hops. Particularly useful on Azure deployments" type="bool" default="false">false</hexify_embedded_urls>
     <experimental_features desc="Enable/Disable experimental features" type="bool" default="false">{{ collabora__coolwsd_experimental_features | d('false') | string | lower }}</experimental_features>
 
-    <memproportion desc="The maximum percentage of available memory consumed by all of the Collabora Online processes, after which we start cleaning up idle documents. If cgroup memory limits are set, this is the maximum percentage of that limit to consume." type="double" default="80.0"></memproportion>
+    <memproportion desc="The maximum percentage of available memory consumed by all of the Collabora Office processes, after which we start cleaning up idle documents. If cgroup memory limits are set, this is the maximum percentage of that limit to consume." type="double" default="80.0"></memproportion>
     <num_prespawn_children desc="Number of child processes to keep started in advance and waiting for new clients." type="uint" default="4">4</num_prespawn_children>
     <fetch_update_check desc="Every number of hours will fetch latest version data. Defaults to 10 hours." type="uint" default="10">10</fetch_update_check>
     <allow_update_popup desc="Allows notification about an update in the editor" type="bool" default="true">true</allow_update_popup>
@@ -339,6 +339,9 @@
 
     <welcome>
       <enable type="bool" desc="Controls whether the welcome screen should be shown to the users on new install and updates. When enabled, your custom welcome screen must be created at /usr/share/coolwsd/browser/dist/welcome/welcome.html." default="false">{{ collabora__coolwsd_welcome_enable | string | lower }}</enable>
+      <onboarding>
+        <enable type="bool" desc="Controls whether the onboarding tour opens on its own the first time a user opens a document of each type. The tour stays available from Help > Show Tour." default="true">true</enable>
+      </onboarding>
     </welcome>
 
     <user_interface>
