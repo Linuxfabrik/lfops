@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **plugin:bitwarden_item**: A lookup term with a key the lookup does not know fails instead of ignoring the key. Correct or remove the key named in the error message.
 * **plugin:uptimerobot_account_info, plugin:uptimerobot_alert_contact_info, plugin:uptimerobot_monitor_info, plugin:uptimerobot_psp_info**: The info modules read from API v3 of UptimeRobot and return other fields. Monitors, alert contacts and status pages come with the names and values of the options of their modules; the account no longer has the counters of monitors that are up, down or paused, and `search` of `uptimerobot_monitor_info` is a plain substring filter.
 * **plugin:uptimerobot_alert_contact, role:uptimerobot**: An entry of `uptimerobot__alert_contacts` without `state` now stands for a contact that should exist, no longer for one to delete. Set `state: 'absent'` on contacts to remove. The role applies alert contacts before the monitors instead of after them.
 * **plugin:uptimerobot_psp, role:uptimerobot**: A status page created without `monitors` shows no monitor instead of all of them. Set `all_monitors: true` to show every monitor.
@@ -60,6 +61,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **plugin:bitwarden_item**: `'create': false` inside a lookup term is honoured, so a missing item fails the lookup instead of being created with a random password that gets deployed.
 * **role:docker**: On RHEL 10, docker.service starts with docker-ce 29.10.1 and later, instead of failing with `iptables not found` or a missing `addrtype` kernel module.
 * **plugin:uptimerobot_mwindow, role:uptimerobot**: A maintenance window with `state: 'absent'` and no `friendly_name` is deleted instead of silently skipped, and an entry of `uptimerobot__mwindows` that only has `friendly_name` and `state` no longer aborts the role.
 * **role:monitoring_plugins_grafana_dashboards**: The dashboard import no longer aborts when Grafana answers a request too slowly on a small or busy host; the request is repeated.

@@ -61,11 +61,11 @@ class _FakeBitwarden:
     # the keyword arguments of the last instantiation
     init_kwargs: ClassVar[dict] = {}
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *_args, **kwargs):
         type(self).init_kwargs = kwargs
 
     @contextlib.contextmanager
-    def mutex(self, *args, **kwargs):
+    def mutex(self, *_args, **kwargs):
         type(self).mutex_held = True
         try:
             yield self
@@ -99,7 +99,7 @@ class _FakeBitwarden:
     ):
         return list(type(self).items_by_search)
 
-    def get_item_by_id(self, item_id):
+    def get_item_by_id(self, _item_id):
         return type(self).item_by_id
 
     def generate(self, password_length=60, password_choice=''):
@@ -241,6 +241,54 @@ class TestRun(_BitwardenLookupTestCase):
             lookup.run([{'name': 'host - db', 'username': 'dba'}])
         self.assertIn('item creation is disabled', str(ctx.exception))
         self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_missing_item_raises_when_the_term_disables_creation(self):
+        with self.assertRaises(AnsibleError) as ctx:
+            self.lookup.run([{'name': 'host - db', 'create': False}])
+        self.assertIn('"create": false in the lookup term', str(ctx.exception))
+        self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_term_disables_creation_with_a_string(self):
+        with self.assertRaises(AnsibleError):
+            self.lookup.run([{'name': 'host - db', 'create': 'false'}])
+        self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_term_cannot_override_a_run_wide_false(self):
+        os.environ[CREATE_ENV_VAR] = 'false'
+        lookup = _load_lookup()
+        with self.assertRaises(AnsibleError) as ctx:
+            lookup.run([{'name': 'host - db', 'create': True}])
+        self.assertIn('LFOPS_BITWARDEN_LOOKUP_ITEM_CREATE', str(ctx.exception))
+        self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_term_disabling_creation_applies_only_to_that_term(self):
+        with self.assertRaises(AnsibleError):
+            self.lookup.run(
+                [
+                    {'name': 'host - web'},
+                    {'name': 'host - db', 'create': False},
+                ]
+            )
+        self.assertEqual(len(_FakeBitwarden.created_items), 1)
+        self.assertEqual(_FakeBitwarden.created_items[0]['name'], 'host - web')
+
+    def test_invalid_create_value_raises(self):
+        with self.assertRaises(AnsibleError) as ctx:
+            self.lookup.run([{'name': 'host - db', 'create': 'maybe'}])
+        self.assertIn('Invalid value for "create"', str(ctx.exception))
+        self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_unknown_term_key_raises(self):
+        with self.assertRaises(AnsibleError) as ctx:
+            self.lookup.run([{'name': 'host - db', 'purpse': 'db'}])
+        self.assertIn('purpse', str(ctx.exception))
+        self.assertIn('purpose', str(ctx.exception))
+        self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_non_dict_term_raises(self):
+        with self.assertRaises(AnsibleError) as ctx:
+            self.lookup.run(['host - db'])
+        self.assertIn('must be a dictionary', str(ctx.exception))
 
     def test_existing_item_is_returned_when_creation_disabled(self):
         os.environ[CREATE_ENV_VAR] = 'false'
