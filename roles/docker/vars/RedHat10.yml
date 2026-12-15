@@ -1,0 +1,11 @@
+# docker-ce 29.10.1 and later only recommend iptables and kernel-modules-extra-matched on RHEL 10,
+# and the iptables extensions dockerd uses (`xt_addrtype`, `nft_compat`) are only in
+# kernel-modules-extra there. kernel-modules-extra-matched installs it for the newest kernel in
+# the repository, so a host running an older one cannot start dockerd until it reboots. Install
+# it for the running kernel instead; dnf installs it for every newer kernel and removes it with
+# its kernel (installonly). Verified with docker-ce 29.10.2 and kernel 6.12.0-264 on Rocky 10.1.
+__docker__packages:
+  - 'docker-ce'
+  - 'docker-compose-plugin'
+  - 'iptables-nft'
+  - 'kernel-modules-extra-{{ ansible_facts["kernel"] }}'

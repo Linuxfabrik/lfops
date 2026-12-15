@@ -1,10 +1,19 @@
 - block:
 
-  - name: 'install docker-ce docker-compose-plugin'
+  - name: 'Set platform/version specific variables'
+    ansible.builtin.import_role:
+      name: 'shared'
+      tasks_from: 'platform-variables.yml'
+
+  tags:
+    - 'always'
+
+
+- block:
+
+  - name: 'install docker-ce docker-compose-plugin and the iptables packages'
     ansible.builtin.package:
-      name:
-        - 'docker-ce'
-        - 'docker-compose-plugin'
+      name: '{{ __docker__packages }}'
       state: 'present'
     retries: 3 # ride out a brief outage of the package repository
     delay: 10
