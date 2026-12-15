@@ -74,6 +74,9 @@ ProxyErrorOverride  Off
 ProxyPreserveHost   On
 ProxyTimeout        60
 LimitRequestBody    529530880
+<Location /admin>
+    Require ip 192.0.2.0/24
+</Location>
 ProxyPass           /notifications/hub http://bitwarden-host.example.com/notifications/hub upgrade=websocket
 ProxyPassReverse    /notifications/hub http://bitwarden-host.example.com/notifications/hub
 ProxyPass           /notifications/anonymous-hub http://bitwarden-host.example.com/notifications/anonymous-hub upgrade=websocket
@@ -118,6 +121,10 @@ apache_httpd__vhosts__host_var:
       SSLCertificateFile      /etc/pki/tls/certs/vault.example.com.crt
       SSLCertificateKeyFile   /etc/pki/tls/private/vault.example.com.key
       SSLCertificateChainFile /etc/pki/tls/certs/vault.example.com-chain.crt
+      # authz_core_module
+      <Location /admin>
+          Require ip 192.0.2.0/24
+      </Location>
       # proxy_module and other
       ProxyPass /notifications/hub http://bitwarden-host.example.com/notifications/hub upgrade=websocket
       ProxyPassReverse /notifications/hub http://bitwarden-host.example.com/notifications/hub
@@ -131,6 +138,7 @@ apache_httpd__vhosts__host_var:
 * `ProxyErrorOverride Off` is mandatory: the clients read the JSON body of error responses, for example the answer to a login that asks for the second factor. With `On`, which the `proxy` template sets by default, Apache replaces it with its own error page, and logins with two-step login fail.
 * `LimitRequestBody` lets attachments and Sends of up to 500 MB through, the limit of the server; the default of the `apache_httpd` role is 100 KB. The Bitwarden vHost sets the same limit.
 * `ProxyPreserveHost On` passes the domain on, so that the Bitwarden host selects the Bitwarden vHost by its `ServerName`.
+* `<Location /admin>` limits the System Administrator Portal to your own networks, here `192.0.2.0/24`; the clients do not use it. Open the login link it mails from one of these networks as well.
 * The clients use the `HEAD`, `PATCH`, `PUT` and `DELETE` methods, which the `proxy` template of `apache_httpd` only allows when listed in `allowed_http_methods`.
 * Set no `Content-Security-Policy` or other security headers on the reverse proxy: the nginx of Bitwarden sends its own, and a second CSP breaks the web vault.
 * `X-Forwarded-Proto` is not needed here: the Bitwarden vHost on the Bitwarden host sets it.
