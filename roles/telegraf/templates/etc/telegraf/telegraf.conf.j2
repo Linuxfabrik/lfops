@@ -1,7 +1,7 @@
 #jinja2:variable_start_string:'[%', variable_end_string:'%]'
 # [% ansible_managed %]
-# 2026112501
-{# Based on telegraf 1.40.4 #}
+# 2026121501
+{# Based on telegraf 1.41.0 #}
 
 # Telegraf Configuration
 #
@@ -41,8 +41,15 @@
 
   ## Maximum number of unwritten metrics per output.  Increasing this value
   ## allows for longer periods of output downtime without dropping metrics at the
-  ## cost of higher maximum memory usage.
+  ## cost of higher maximum memory usage. By default, the oldest metrics are
+  ## overwritten in favor of new ones when the buffer fills up, see
+  ## buffer_strategy_keep to change this.
   metric_buffer_limit = 10000
+
+  ## Controls which metrics a full buffer keeps. Set to "newest" (default) to
+  ## overwrite the oldest buffered metrics with new ones, or to "oldest" to keep
+  ## the buffered metrics and drop incoming ones until space is available again.
+  # buffer_strategy_keep = "newest"
 
   ## Collection jitter is used to jitter the collection by a random amount.
   ## Each plugin will sleep for a random time within jitter before collecting.
@@ -127,9 +134,10 @@
   # statefile = ""
 
   ## Flag to skip running processors after aggregators
-  ## By default, processors are run a second time after aggregators. Changing
-  ## this setting to true will skip the second run of processors.
-  # skip_processors_after_aggregators = false
+  ## By default, processors are not run a second time after aggregators.
+  ## Changing this setting to false will run processors on the aggregator
+  ## output too. Defaults to false if skip_processors_before_aggregators is set.
+  # skip_processors_after_aggregators = true
 
   ## Flag to skip running processors before aggregators
   ## By default, processors are run before aggregators. Changing
@@ -333,6 +341,10 @@
 #   ## still valid, but isn't when the request reaches the API endpoint of
 #   ## your service using the token.
 #   # token_expiry_margin = "1s"
+#
+#   ## Optional proxy settings for the token requests
+#   # use_system_proxy = false
+#   # http_proxy_url = ""
 #
 #   ## Section for defining a token secret
 #   [[secretstores.oauth2.token]]
@@ -1074,6 +1086,9 @@
 #   ## Multiple urls can be specified as part of the same cluster,
 #   ## this means that only ONE of the urls will be written to each interval
 #   urls = [ "http://node1.es.example.com:9200" ] # required.
+#   ## Local address to bind when connecting to the server
+#   ## If empty or not set, the local address is automatically chosen.
+#   # local_address = ""
 #   ## Elasticsearch client timeout, defaults to "5s" if not set.
 #   timeout = "5s"
 #   ## Set to true to ask Elasticsearch a list of all cluster nodes,
@@ -1092,6 +1107,8 @@
 #   # password = "mypassword"
 #   ## HTTP bearer token authentication details
 #   # auth_bearer_token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+#   ## If both basic and bearer authentication are configured, both are sent with
+#   ## basic authentication first.
 #
 #   ## Index Config
 #   ## The target index for metrics (Elasticsearch will create if it not exists).
@@ -1407,7 +1424,8 @@
 #   ## Default display name for the host with services(metrics).
 #   # default_host = "telegraf"
 #
-#   ## Default service state.
+#   ## Service state used when the status is neither given by a "status" tag or
+#   ## field, nor computed from thresholds.
 #   # default_service_state = "SERVICE_OK"
 #
 #   ## The name of the tag that contains the hostname.
@@ -1415,6 +1433,13 @@
 #
 #   ## The name of the tag that contains the host group name.
 #   # group_tag = "group"
+#
+#   ## The name of the tag that contains the host alias (display name).
+#   ## Empty by default, so no alias is sent.
+#   # alias_tag = ""
+#
+#   ## The name of the tag that contains the service name.
+#   # service_tag = "service"
 
 
 # # Configurable HTTP health check resource based on metrics
@@ -2020,6 +2045,11 @@
 #   ## will communicate solely with the kafka leader and not all defined brokers.
 #   brokers = ["localhost:9092"]
 #
+#   ## Local address to bind when connecting to the brokers
+#   ## If empty or not set, the local address is automatically chosen.
+#   ## Cannot be used together with the SOCKS5 proxy.
+#   # local_address = ""
+#
 #   ## Kafka topic for producer messages
 #   topic = "telegraf"
 #
@@ -2360,6 +2390,9 @@
 #   # username = "loki"
 #   # password = "pass"
 #
+#   ## Bearer token for authentication
+#   # token = ""
+#
 #   ## Additional HTTP headers
 #   # http_headers = {"X-Scope-OrgID" = "1"}
 #
@@ -2429,6 +2462,9 @@
 #   ## If true, write multiple metrics for the same collection in a batched
 #   ## fashion. Otherwise, write each metric individually.
 #   # write_batch = false
+#
+#   ## Allow writing document batches unordered
+#   # write_batch_unordered = false
 #
 #   ## List of tags to use as metadata (wildcards accepted)
 #   ## If empty the "tags" element will be used as metadata field, otherwise
@@ -2669,6 +2705,10 @@
 #   ## proxy environment variables to determine proxy, if any.
 #   # http_proxy = "http://corporate.proxy:3128"
 #
+#   ## Local address to bind when connecting to the server
+#   ## If empty or not set, the local address is automatically chosen.
+#   # local_address = ""
+#
 #   ## Metric URL override to enable geographic location endpoints.
 #   # If not set use values from the standard
 #   # metric_url = "https://metric-api.newrelic.com/metric/v1"
@@ -2804,6 +2844,11 @@
 #   ## Override the default (5s) request timeout
 #   # timeout = "5s"
 #
+#   ## Metrics older than the expiry are drop and not sent (disabled if zero)
+#   ## The value should be longer than the flush interval or healthy metrics
+#   ## may be dropped.
+#   # metrics_expiry = "0m"
+#
 #   ## Optional TLS Config.
 #   ##
 #   ## Root certificates for verifying server certificates encoded in PEM format.
@@ -2900,6 +2945,13 @@
 #   ## Field name to use to store the timestamp. If set to an empty string, then
 #   ## the timestamp is omitted.
 #   # timestamp_field_name = "timestamp"
+#
+#   ## Timestamp type
+#   ## "int64" stores the metric time as nanoseconds since the Unix epoch.
+#   ## "timestamp_ns" types it as nanoseconds adjusted to UTC.
+#   ## "timestamp_us" reduces precision to microseconds, but is better supported
+#   ## by legacy readers.
+#   # timestamp_type = "int64"
 
 
 # # Publishes metrics to a postgresql database
@@ -2925,6 +2977,14 @@
 #
 #   ## Postgres schema to use.
 #   # schema = "public"
+#
+#   ## The value of this tag will be used to determine the schema. If this tag
+#   ## is not set or empty, the 'schema' option above is used instead. The schema
+#   ## must already exist or be created using the templates below.
+#   # schema_tag = ""
+#
+#   ## If true, the 'schema_tag' will not be included in the written metric.
+#   # exclude_schema_tag = false
 #
 #   ## Store tags as foreign keys in the metrics table. Default is false.
 #   # tags_as_foreign_keys = false
@@ -3122,6 +3182,9 @@
 #   ##   <backend type>[,<param1>=<value1>[,...,<paramN>=<valueN>]]:[root]
 #   ## for example:
 #   ##   remote = 's3,provider=AWS,access_key_id=...,secret_access_key=...,session_token=...,region=us-east-1:mybucket'
+#   ## Quote values containing colons or commas within the remote string.
+#   ## For example, for S3 with an explicit KMS key:
+#   ##   remote = "s3,provider=AWS,env_auth=true,region=us-east-1,server_side_encryption='aws:kms',sse_kms_key_id='arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000001':mybucket"
 #   ## By default, remote is the local current directory
 #   # remote = "local:"
 #
@@ -3412,7 +3475,7 @@
 #   # init_sql = ""
 #
 #   ## Send metrics with the same columns and the same table as batches using prepared statements
-#   # batch_transactions = false
+#   # batch_transactions = true
 #
 #   ## Maximum amount of time a connection may be idle. "0s" means connections are
 #   ## never closed due to idle time.
@@ -4292,6 +4355,10 @@
 #   ## Delay before the process is restarted after an unexpected termination
 #   # restart_delay = "10s"
 #
+#   ## Maximum size of a line read from the command error stream
+#   ## Optional parameter. Default is 64 Kib
+#   # buffer_size = "64Kib"
+#
 #   ## Serialization format for communicating with the executed program
 #   ## Please note that the corresponding data-format must exist both in
 #   ## parsers and serializers
@@ -4603,6 +4670,34 @@
 #     ## In case of wildcards being used in `key` the currently processed
 #     ## field-name is used as target.
 #     # result_key = "method"
+#
+#   ## Tag value switch(es). Multiple instances are allowed.
+#   # [[processors.regex.tag_switch]]
+#     ## Tag(s) to process with optional glob expressions such as '*'.
+#     # key = "level"
+#     ## Name of the target tag defaulting to the processed tag if not specified.
+#     # target = "severity"
+#     ## Ordered cases, the value of the first matching pattern is used and can
+#     ## reference regexp groups e.g. ${1}. A case without pattern is the default.
+#     # switch = [
+#     #   { pattern = '(?i)^(err|crit)', value = "error" },
+#     #   { pattern = '(?i)^warn', value = "warning" },
+#     #   { value = "info" },
+#     # ]
+#
+#   ## Field value switch(es). Multiple instances are allowed.
+#   # [[processors.regex.field_switch]]
+#     ## Field(s) to process with optional glob expressions such as '*'.
+#     # key = "message"
+#     ## Name of the target field defaulting to the processed field if not
+#     ## specified.
+#     # target = "status"
+#     ## Ordered cases, see 'tag_switch' above.
+#     # switch = [
+#     #   { pattern = 'DB client connected', value = "ignore" },
+#     #   { pattern = 'Database is shutting down', value = "critical" },
+#     #   { value = "unknown" },
+#     # ]
 #
 #   ## Rename metric fields
 #   [[processors.regex.field_rename]]
@@ -5036,7 +5131,7 @@
 #   # add_groupby_tag = ""
 #
 #   ## These settings provide a way to know the position of each metric in
-#   ## the top k. The 'add_rank_field' setting allows to specify for which
+#   ## the top k. The 'add_rank_fields' setting allows to specify for which
 #   ## fields the position is required. If the list is non empty, then a field
 #   ## will be added to each and every metric for each string present in this
 #   ## setting. This field will contain the ranking of the group that
@@ -5046,7 +5141,7 @@
 #   # add_rank_fields = []
 #
 #   ## These settings provide a way to know what values the plugin is generating
-#   ## when aggregating metrics. The 'add_aggregate_field' setting allows to
+#   ## when aggregating metrics. The 'add_aggregate_fields' setting allows to
 #   ## specify for which fields the final aggregation value is required. If the
 #   ## list is non empty, then a field will be added to each every metric for
 #   ## each field present in this setting. This field will contain
@@ -5369,7 +5464,7 @@
 {% if telegraf__inputs_processes_enable is defined and telegraf__inputs_processes_enable | bool %}
 [[inputs.processes]]
   ## Use sudo to run ps command on *BSD systems. Linux systems will read
-  ## /proc, so this does not apply there.
+  ## /proc, so this does not apply there. On OpenBSD, doas is used instead of sudo.
   # use_sudo = false
 {% endif %}
 
@@ -6182,7 +6277,7 @@
 
 # # Read metrics from fail2ban.
 # [[inputs.fail2ban]]
-#   ## Use sudo to run fail2ban-client
+#   ## Use sudo to run fail2ban-client. On OpenBSD, doas is used instead of sudo.
 #   # use_sudo = false
 #
 #   ## Use the given socket instead of the default one
@@ -6503,6 +6598,14 @@
 #   ## Set http_proxy.
 #   ## Telegraf uses the system wide proxy settings if it's is not set.
 #   # http_proxy = "http://localhost:8888"
+#
+#   ## Optional SOCKS5 proxy to use when connecting to the server
+#   ## If enabled, the system wide proxy settings are ignored and only an
+#   ## explicitly set http_proxy is used through the SOCKS5 proxy.
+#   # socks5_enabled = true
+#   # socks5_address = "127.0.0.1:1080"
+#   # socks5_username = "alice"
+#   # socks5_password = "pass123"
 #
 #   ## Set response_timeout (default 5 seconds)
 #   # response_timeout = "5s"
@@ -6841,6 +6944,7 @@
 #
 #   ## Use sudo
 #   ## Setting 'use_sudo' to true will make use of sudo to run ipmitool.
+#   ## On OpenBSD, doas is used instead of sudo.
 #   ## Sudo must be configured to allow the telegraf user to run ipmitool
 #   ## without a password.
 #   # use_sudo = false
@@ -6987,6 +7091,11 @@
 #   ## are found, then a tag with the value of 'none' is used. Finally, if a
 #   ## label contains a comma it is replaced with an underscore.
 #   # node_labels_as_tag = false
+#
+#   ## Additional build attributes to add as tags to the jenkins_job metric.
+#   ## Available values are "display_name" and "description". Note that these
+#   ## may increase series cardinality, especially if they are set per build.
+#   # build_tags = []
 
 
 # # Read JMX metrics from a Jolokia REST agent endpoint
@@ -7121,6 +7230,11 @@
 #   ## selector_exclude overrides selector_include if both set.
 #   # selector_include = []
 #   # selector_exclude = ["*"]
+#
+#   ## Tag kubernetes_pod_container metrics with the workload that controls the
+#   ## pod: "deployment_name", "statefulset_name" or "daemonset_name". Tagging
+#   ## deployments requires permission to list replicasets in the namespace.
+#   # pod_workload_tags = false
 #
 #   ## Optional TLS Config
 #   ## Trusted root certificates for server
@@ -7579,6 +7693,8 @@
 #   ##               INT16, UINT16, INT32, UINT32, INT64, UINT64,
 #   ##               FLOAT16-IEEE, FLOAT32-IEEE, FLOAT64-IEEE (IEEE 754 binary representation)
 #   ##               FIXED, UFIXED (fixed-point representation on input)
+#   ##               FLOAT_DEC_8E24M, FLOAT_UDEC_8E24M (8-bit exponent, 24-bit mantissa)
+#   ##               BCD16, BCD32, BCD64 (binary-coded decimal)
 #   ##               STRING (byte-sequence converted to string)
 #   ## bit         - (optional) bit of the register, ONLY valid for BIT type
 #   ## scale       - the final numeric variable representation
@@ -7654,6 +7770,8 @@
 #     ##                  INT8L, INT8H, UINT8L, UINT8H (low and high byte variants)
 #     ##                  INT16, UINT16, INT32, UINT32, INT64, UINT64 and
 #     ##                  FLOAT16, FLOAT32, FLOAT64 (IEEE 754 binary representation)
+#     ##                  FLOAT_DEC_8E24M, FLOAT_UDEC_8E24M (8-bit exponent, 24-bit mantissa)
+#     ##                  BCD16, BCD32, BCD64 (binary-coded decimal)
 #     ##                  STRING (byte-sequence converted to string)
 #     ## length *1,2    - (optional) number of registers, ONLY valid for STRING type
 #     ## bit *1,2       - (optional) bit of the register, ONLY valid for BIT type
@@ -7766,6 +7884,8 @@
 #     ##                 INT8L, INT8H, UINT8L, UINT8H (low and high byte variants)
 #     ##                 INT16, UINT16, INT32, UINT32, INT64, UINT64 and
 #     ##                 FLOAT16, FLOAT32, FLOAT64 (IEEE 754 binary representation)
+#     ##                 FLOAT_DEC_8E24M, FLOAT_UDEC_8E24M (8-bit exponent, 24-bit mantissa)
+#     ##                 BCD16, BCD32, BCD64 (binary-coded decimal)
 #     ##                 STRING (byte-sequence converted to string)
 #     ## length *1   - (optional) number of registers, ONLY valid for STRING type
 #     ## bit *1,2    - (optional) bit of the register, ONLY valid for BIT type
@@ -8106,22 +8226,6 @@
 #   # exclude_operations = []
 
 
-# [[inputs.nftables]]
-#   ## Use the specified binary which will be looked-up in PATH
-#   # binary = "nft"
-#
-#   ## Use sudo for command execution, can be restricted to
-#   ## "nft --json list table"
-#   # use_sudo = false
-#
-#   ## Tables to monitor (may use "family table" format, e.g., "inet filter")
-#   # tables = [ "filter" ]
-#
-#   ## Kinds of objects to monitor: "counters" (named counters), "sets",
-#   ## (named sets), "anonymous-counters" (on commented rules).
-#   # include = ["anonymous-counters"]
-
-
 # # Read Nginx's basic status information (ngx_http_stub_status_module)
 # [[inputs.nginx]]
 #   ## An array of Nginx stub_status URI to gather stats.
@@ -8256,7 +8360,8 @@
 #   ## address in the nsd config file.
 #   server = "127.0.0.1:8953"
 #
-#   ## If running as a restricted user you can prepend sudo for additional access:
+#   ## If running as a restricted user you can prepend sudo for additional access.
+#   ## On OpenBSD, nsd-control is run with doas as the _nsd user.
 #   # use_sudo = false
 #
 #   ## The default location of the nsd-control binary can be overridden with:
@@ -8341,6 +8446,7 @@
 # # Get standard NTP query metrics from OpenNTPD.
 # [[inputs.openntpd]]
 #   ## Run ntpctl binary with sudo.
+#   ## On OpenBSD, doas is used instead of sudo.
 #   # use_sudo = false
 #
 #   ## Location of the ntpctl binary.
@@ -8413,7 +8519,8 @@
 
 # # A plugin to collect stats from Opensmtpd - a validating, recursive, and caching DNS resolver
 #  [[inputs.opensmtpd]]
-#    ## If running as a restricted user you can prepend sudo for additional access:
+#    ## If running as a restricted user you can prepend sudo for additional access.
+#    ## On OpenBSD, doas is used instead of sudo.
 #    #use_sudo = false
 #
 #    ## The default location of the smtpctl binary can be overridden with:
@@ -8500,6 +8607,7 @@
 # [[inputs.pf]]
 #   ## PF require root access on most systems.
 #   ## Setting 'use_sudo' to true will make use of sudo to run pfctl.
+#   ## On OpenBSD, doas is used instead of sudo.
 #   ## Users must configure sudo to allow telegraf user to run pfctl with no password.
 #   ## pfctl can be restricted to only list command "pfctl -s info".
 #   use_sudo = false
@@ -8619,6 +8727,11 @@
 #   ## Postfix queue directory. If not provided, telegraf will try to use
 #   ## 'postconf -h queue_directory' to determine it.
 #   # queue_directory = "/var/spool/postfix"
+
+
+# # Read energy consumption from the Linux powercap framework
+# [[inputs.powercap]]
+#   ## No configuration options
 
 
 # # Read metrics from one or many PowerDNS servers
@@ -8791,6 +8904,9 @@
 #   ## Use the following path for puppet version 7+ ($publicdir/last_run_summary.yaml)
 #   ##   location = "/opt/puppetlabs/puppet/public/last_run_summary.yaml"
 #   location = "/var/lib/puppet/state/last_run_summary.yaml"
+#
+#   ## Additional resource timings from last_run_summary.yaml's time section.
+#   # include_resources = []
 
 
 # # Reads metrics from RabbitMQ servers via the Management Plugin
@@ -8911,45 +9027,6 @@
 #   # collection_stats_dbs = []
 
 
-# # Read CPU, Fans, Powersupply and Voltage metrics of hardware server through redfish APIs
-# [[inputs.redfish]]
-#   ## Redfish API Base URL.
-#   address = "https://127.0.0.1:5000"
-#
-#   ## Credentials for the Redfish API. Can also use secrets.
-#   username = "root"
-#   password = "password123456"
-#
-#   ## System Id to collect data for in Redfish APIs.
-#   computer_system_id="System.Embedded.1"
-#
-#   ## Metrics to collect
-#   ## The metric collects to gather. Choose from "power" and "thermal".
-#   # include_metrics = ["power", "thermal"]
-#
-#   ## Tag sets allow you to include redfish OData link parent data
-#   ## For Example.
-#   ## Thermal data is an OData link with parent Chassis which has a link of Location.
-#   ## For more info see the Redfish Resource and Schema Guide at DMTFs website.
-#   ## Available sets are: "chassis.location" and "chassis"
-#   # include_tag_sets = ["chassis.location"]
-#
-#   ## Workarounds
-#   ## Defines workarounds for certain hardware vendors. Choose from:
-#   ## * ilo4-thermal - Do not pass 0Data-Version header to Thermal endpoint
-#   # workarounds = []
-#
-#   ## Amount of time allowed to complete the HTTP request
-#   # timeout = "5s"
-#
-#   ## Optional TLS Config
-#   # tls_ca = "/etc/telegraf/ca.pem"
-#   # tls_cert = "/etc/telegraf/cert.pem"
-#   # tls_key = "/etc/telegraf/key.pem"
-#   ## Use TLS but skip chain & host verification
-#   # insecure_skip_verify = false
-
-
 # # Read metrics from one or many redis-sentinel servers
 # [[inputs.redis_sentinel]]
 #   ## specify servers via a url matching:
@@ -9008,12 +9085,20 @@
 #   # version = "39.0"
 
 
-# # Monitor sensors, requires lm-sensors package
-# # This plugin ONLY supports Linux
+# # Monitor hardware sensors
+# # This plugin ONLY supports Linux and OpenBSD
 # [[inputs.sensors]]
-#   ## Remove numbers from field names.
+#   ## (Linux only) Remove numbers from field names.
 #   ## If true, a field name like 'temp1_input' will be changed to 'temp_input'.
 #   # remove_numbers = true
+#
+#   ## (Linux only) Use legacy metric format with "chip" and "feature" tags.
+#   ## If set to "false" the new "device", "sensor", and "type" tags are used.
+#   # linux_legacy_tag_names = true
+#
+#   ## Filter devices by name, glob patterns are supported.
+#   ## Matches the chip name on Linux and the sensor device on OpenBSD.
+#   # devices = ["cpu*", "acpitz0"]
 #
 #   ## Timeout is the maximum amount of time that the sensors command can run.
 #   # timeout = "5s"
@@ -9089,6 +9174,7 @@
 #
 #     ## On most platforms used cli utilities requires root access.
 #     ## Setting 'use_sudo' to true will make use of sudo to run smartctl or nvme-cli.
+#     ## On OpenBSD, doas is used instead of sudo.
 #     ## Sudo must be configured to allow the telegraf user to run smartctl or nvme-cli
 #     ## without a password.
 #     # use_sudo = false
@@ -9138,6 +9224,7 @@
 #     ## On most platforms used, smartctl requires root access. Setting 'use_sudo'
 #     ## to true will make use of sudo to run smartctl. Sudo must be configured to
 #     ## allow the telegraf user to run smartctl without a password.
+#     ## On OpenBSD, doas is used instead of sudo.
 #     # use_sudo = false
 #
 #     ## Devices to include or exclude
@@ -9167,98 +9254,6 @@
 #
 #     ## Timeout for the cli command to complete
 #     # timeout = "30s"
-
-
-# # Retrieves SNMP values from remote agents
-# [[inputs.snmp]]
-#   ## Agent addresses to retrieve values from.
-#   ##   format:  agents = ["<scheme://><hostname>:<port>"]
-#   ##   scheme:  optional, either udp, udp4, udp6, tcp, tcp4, tcp6.
-#   ##            default is udp
-#   ##   port:    optional
-#   ##   example: agents = ["udp://127.0.0.1:161"]
-#   ##            agents = ["tcp://127.0.0.1:161"]
-#   ##            agents = ["udp4://v4only-snmp-agent"]
-#   agents = ["udp://127.0.0.1:161"]
-#
-#   ## Timeout for each request.
-#   # timeout = "5s"
-#
-#   ## Stop polling tables if polling fails on the same agent
-#   # stop_on_error = false
-#
-#   ## SNMP version; can be 1, 2, or 3.
-#   # version = 2
-#
-#   ## Unconnected UDP socket
-#   ## When true, SNMP responses are accepted from any address not just
-#   ## the requested address. This can be useful when gathering from
-#   ## redundant/failover systems.
-#   # unconnected_udp_socket = false
-#
-#   ## Path to mib files
-#   ## Used by the gosmi translator.
-#   ## To add paths when translating with netsnmp, use the MIBDIRS environment variable
-#   # path = ["/usr/share/snmp/mibs"]
-#
-#   ## SNMP community string.
-#   # community = "public"
-#
-#   ## Agent host tag; should be set to "source" for consistent usage across plugins
-#   ##   example: agent_host_tag = "source"
-#   ## The default value is inconsistent with other plugins. Users will get a
-#   ## warning that can be ignored if this is not changed. However, to have a
-#   ## consistent experience, set this to "source" in your config to align with
-#   ## other plugins.
-#   # agent_host_tag = "agent_host"
-#
-#   ## Number of retries to attempt.
-#   # retries = 3
-#
-#   ## The GETBULK max-repetitions parameter.
-#   # max_repetitions = 10
-#
-#   ## SNMPv3 authentication and encryption options.
-#   ##
-#   ## Security Name.
-#   # sec_name = "myuser"
-#   ## Authentication protocol; one of "MD5", "SHA", "SHA224", "SHA256", "SHA384", "SHA512" or "".
-#   # auth_protocol = "MD5"
-#   ## Authentication password.
-#   # auth_password = "pass"
-#   ## Security Level; one of "noAuthNoPriv", "authNoPriv", or "authPriv".
-#   # sec_level = "authNoPriv"
-#   ## Context Name.
-#   # context_name = ""
-#   ## Privacy protocol used for encrypted messages; one of "DES", "AES", "AES192", "AES192C", "AES256", "AES256C", or "".
-#   ### Protocols "AES192", "AES192", "AES256", and "AES256C" require the underlying net-snmp tools
-#   ### to be compiled with --enable-blumenthal-aes (http://www.net-snmp.org/docs/INSTALL.html)
-#   # priv_protocol = ""
-#   ## Privacy password used for encrypted messages.
-#   # priv_password = ""
-#
-#   ## Add fields and tables defining the variables you wish to collect.  This
-#   ## example collects the system uptime and interface variables.  Reference the
-#   ## full plugin documentation for configuration details.
-#   [[inputs.snmp.field]]
-#     oid = "RFC1213-MIB::sysUpTime.0"
-#     name = "sysUptime"
-#     conversion = "float(2)"
-#
-#   [[inputs.snmp.field]]
-#     oid = "RFC1213-MIB::sysName.0"
-#     name = "sysName"
-#     is_tag = true
-#
-#   [[inputs.snmp.table]]
-#     oid = "IF-MIB::ifTable"
-#     name = "interface"
-#     inherit_tags = ["sysName"]
-#
-#     [[inputs.snmp.table.field]]
-#       oid = "IF-MIB::ifDescr"
-#       name = "ifDescr"
-#       is_tag = true
 
 
 # # Gather indicators from established connections, using iproute2's ss command.
@@ -9545,7 +9540,8 @@
 #   ## Will lookup IP if given a hostname
 #   server = "127.0.0.1:8953"
 #
-#   ## If running as a restricted user you can prepend sudo for additional access:
+#   ## If running as a restricted user you can prepend sudo for additional access.
+#   ## On OpenBSD, unbound-control is run with doas as the _unbound user.
 #   # use_sudo = false
 #
 #   ## The default location of the unbound-control binary can be overridden with:
@@ -9617,7 +9613,8 @@
 # # A plugin to collect stats from Varnish HTTP Cache
 # # This plugin ONLY supports non-Windows
 # [[inputs.varnish]]
-#   ## If running as a restricted user you can prepend sudo for additional access:
+#   ## If running as a restricted user you can prepend sudo for additional access.
+#   ## On OpenBSD, doas is used instead of sudo.
 #   #use_sudo = false
 #
 #   ## The default location of the varnishstat binary can be overridden with:
@@ -10087,8 +10084,9 @@
 #   ## For FreeBSD, the default is:
 #   # kstatMetrics = ["arcstats", "zfetchstats", "vdev_cache_stats"]
 #   ## For Linux, the default is:
-#   # kstatMetrics = ["abdstats", "arcstats", "dnodestats", "dbufcachestats",
-#   #     "dmu_tx", "fm", "vdev_mirror_stats", "zfetchstats", "zil"]
+#   # kstatMetrics = ["abdstats", "arcstats", "brtstats", "dnodestats",
+#   #     "dbufcachestats", "dbufstats", "dmu_tx", "fm", "metaslab_stats",
+#   #     "vdev_mirror_stats", "zfetchstats", "zil", "zio_stats", "zstd"]
 #
 #   ## By default, don't gather zpool stats
 #   # poolMetrics = false
@@ -11406,7 +11404,7 @@
 #   ## Delay before the process is restarted after an unexpected termination
 #   # restart_delay = "10s"
 #
-#   ## Buffer size used to read from the command output stream
+#   ## Buffer size used to read from the command output and error streams
 #   ## Optional parameter. Default is 64 Kib, minimum is 16 bytes
 #   # buffer_size = "64Kib"
 #
@@ -11685,8 +11683,12 @@
 #   # tls_min_version = "TLS12"
 #   ## Maximum TLS version to accept by the server
 #   # tls_max_version = ""
-#   ## Whitelist for certificate DNS names to accept
-#   # tls_allowed_dns_names = []
+#   ## Allowed client certificates in the form <kind>:<expression>
+#   ## Available prefixes are "cn", "org", "unit", "issuer", "sn", "dns", "email",
+#   ## "ip" and "uri". Expressions might contain wildcards except for "ip" which
+#   ## may contain CIDR.
+#   ## The client connection is accepted if at least one condition applies.
+#   # tls_allowed_clients = []
 
 
 # # Read formatted metrics from one or more HTTP endpoints
@@ -12156,6 +12158,122 @@
 #   str_as_tags = false
 
 
+# # Collect metrics from Kafka brokers
+# [[inputs.kafka]]
+#   ## Kafka brokers.
+#   brokers = ["localhost:9092"]
+#
+#   ## Set the minimal supported Kafka version. Setting this enables the use of
+#   ## new Kafka features and APIs. Must be 0.11.0.0 or greater. Please check
+#   ## the list of supported versions at
+#   ## https://pkg.go.dev/github.com/IBM/sarama#SupportedVersions
+#   ##   ex: version = "3.6.0"
+#   # version = ""
+#
+#   ## Consumer groups to monitor, specified as glob patterns.
+#   ## By default all groups are monitored.
+#   # groups_include = ["*"]
+#   # groups_exclude = []
+#
+#   ## Topics to monitor, specified as glob patterns.
+#   ## By default all topics with committed offsets are monitored.
+#   # topics_include = ["*"]
+#   # topics_exclude = []
+#
+#   ## Levels at which lag metrics are emitted. Valid entries are "partition",
+#   ## "topic" and "group". The partition level emits one metric per
+#   ## (group, topic, partition), the topic and group levels emit the sum and
+#   ## the maximum over the contained partitions.
+#   # metric_levels = ["partition", "topic", "group"]
+#
+#   ## Name of the cluster, added as a "cluster" tag to every metric. Set this
+#   ## when collecting from more than one cluster, otherwise metrics of groups
+#   ## and topics sharing a name collide.
+#   # cluster = ""
+#
+#   ## Only collect groups whose coordinator is the broker with this ID. This
+#   ## is intended for deployments running Telegraf on every broker host, so
+#   ## that each group is collected exactly once and collection follows
+#   ## coordinator moves automatically. Groups are then listed from this broker
+#   ## only, so "brokers" may contain just the local broker.
+#   ## Set to -1 to collect all groups.
+#   # coordinator_broker_id = -1
+#
+#   ## Optional Client id
+#   # client_id = "Telegraf"
+#
+#   ## Optional TLS Config
+#   # enable_tls = false
+#   # tls_ca = "/etc/telegraf/ca.pem"
+#   # tls_cert = "/etc/telegraf/cert.pem"
+#   # tls_key = "/etc/telegraf/key.pem"
+#   ## Use TLS but skip chain & host verification
+#   # insecure_skip_verify = false
+#
+#   ## Period between keep alive probes.
+#   ## Defaults to the OS configuration if not specified or zero.
+#   # keep_alive_period = "15s"
+#
+#   ## SASL authentication credentials. These settings should typically be used
+#   ## with TLS encryption enabled
+#   # sasl_username = ""
+#   # sasl_password = ""
+#
+#   ## Optional SASL, one of:
+#   ##   OAUTHBEARER, PLAIN, SCRAM-SHA-256, SCRAM-SHA-512, GSSAPI, AWS-MSK-IAM
+#   # sasl_mechanism = ""
+#
+#   ## used if sasl_mechanism is GSSAPI
+#   # sasl_gssapi_service_name = ""
+#   # ## One of: KRB5_USER_AUTH and KRB5_KEYTAB_AUTH
+#   # sasl_gssapi_auth_type = "KRB5_USER_AUTH"
+#   # sasl_gssapi_kerberos_config_path = "/"
+#   # sasl_gssapi_realm = "realm"
+#   # sasl_gssapi_key_tab_path = ""
+#   # sasl_gssapi_disable_pafxfast = false
+#
+#   ## used if sasl_mechanism is OAUTHBEARER
+#   # sasl_access_token = ""
+#
+#   ## used if sasl_mechanism is AWS-MSK-IAM
+#   # sasl_aws_msk_iam_region = ""
+#   ## for profile based auth
+#   ## sasl_aws_msk_iam_profile = ""
+#   ## for role based auth
+#   ## sasl_aws_msk_iam_role = ""
+#   ## sasl_aws_msk_iam_session = ""
+#
+#   ## Arbitrary key value string pairs to pass as a TOML table. For example:
+#   ## {logicalCluster = "cluster-042", poolId = "pool-027"}
+#   # sasl_extensions = {}
+#
+#   ## SASL protocol version. When connecting to Azure EventHub set to 0.
+#   # sasl_version = 1
+#
+#   ## Fetch metadata for all topics instead of only the ones in use.
+#   ## Set to false on clusters with a very large number of topics.
+#   # metadata_full = true
+#
+#   ## Maximum number of retries for metadata operations including
+#   ## connecting. Sets Sarama library's Metadata.Retry.Max config value. If 0 or
+#   ## unset, use the Sarama default of 3,
+#   # metadata_retry_max = 0
+#
+#   ## Type of retry backoff. Valid options: "constant", "exponential"
+#   # metadata_retry_type = "constant"
+#
+#   ## Amount of time to wait before retrying. When metadata_retry_type is
+#   ## "constant", each retry is delayed this amount. When "exponential", the
+#   ## first retry is delayed this amount, and subsequent delays are doubled. If 0
+#   ## or unset, use the Sarama default of 250 ms
+#   # metadata_retry_backoff = 0
+#
+#   ## Maximum amount of time to wait before retrying when metadata_retry_type is
+#   ## "exponential". Ignored for other retry types. If 0, there is no backoff
+#   ## limit.
+#   # metadata_retry_max_duration = 0
+
+
 # # Read metrics from Kafka topics
 # [[inputs.kafka_consumer]]
 #   ## Kafka brokers.
@@ -12429,6 +12547,10 @@
 #   ## If you are processing a cloudwatch logs kinesis stream then set this to
 #   ## "gzip" as AWS compresses cloudwatch log data before it is sent to kinesis.
 #   # content_encoding = "identity"
+#
+#   ## Tag to store the partition key of each record in
+#   ## If empty, the partition key is not added to the metrics.
+#   # partition_key_tag = ""
 #
 #   ## Data format of the records to consume
 #   ## See https://github.com/influxdata/telegraf/blob/master/docs/DATA_FORMATS_INPUT.md
@@ -12782,6 +12904,10 @@
 #   ## reconnecting or restarting without a change in client ID.
 #   # persistent_session = false
 #
+#   ## Omit retained messages from collection to prevent duplicate metrics from
+#   ## being created when Telegraf restarts
+#   # omit_retained = false
+#
 #   ## If unset, a random client ID will be generated.
 #   # client_id = ""
 #
@@ -12801,6 +12927,21 @@
 #   ## client's messages are included in telegraf logs. These messages are very
 #   ## noisey, but essential for debugging issues.
 #   # client_trace = false
+#
+#   ## Content encoding of the message payloads. The payload is decoded before
+#   ## being passed to the parser. Available values are:
+#   ##   "identity" -- apply no encoding
+#   ##   "gzip"     -- decode gzip compressed payloads
+#   ##   "zlib"     -- decode zlib compressed payloads
+#   ##   "zstd"     -- decode zstd compressed payloads
+#   ## The publisher must compress the payload using the selected algorithm.
+#   ## Messages failing to decode are dropped and an error is logged.
+#   # content_encoding = "identity"
+#
+#   ## Maximum size of a decoded message.
+#   ## Acceptable units are B, KiB, KB, MiB, MB...
+#   ## Without quotes and units, interpreted as size in bytes.
+#   # max_decompression_size = "500MB"
 #
 #   ## Data format to consume.
 #   ## Each data format has its own unique set of configuration options, read
@@ -12958,6 +13099,21 @@
 #
 #   ## Log incoming packets for tracing issues
 #   # log_level = "trace"
+
+
+# [[inputs.nftables]]
+#   ## Use the specified binary which will be looked-up in PATH
+#   # binary = "nft"
+#
+#   ## Use sudo for command execution
+#   # use_sudo = false
+#
+#   ## Tables to monitor (may use "family table" format, e.g., "inet filter")
+#   # tables = [ "filter" ]
+#
+#   ## Kinds of objects to monitor: "counters" (named counters), "sets",
+#   ## (named sets), "anonymous-counters" (on commented rules).
+#   # include = ["anonymous-counters"]
 
 
 # # Gather Netgear Switch Discovery Protocol status
@@ -13630,16 +13786,18 @@
 #   # measure_openstack_requests = false
 
 
-# # Receive OpenTelemetry traces, metrics, and logs over gRPC
+# # Receive OpenTelemetry traces, metrics, logs and profiles over gRPC or HTTP
 # [[inputs.opentelemetry]]
-#   ## Override the default (0.0.0.0:4317) destination OpenTelemetry gRPC service
-#   ## address:port
-#   # service_address = "0.0.0.0:4317"
+#   ## Address and protocol to listen on in the form "<protocol>://host[:port]".
+#   ## Supported protocols are "grpc" (default port 4317), "http" and "https"
+#   ## (default port 4318). For HTTP, an optional "base path" can be specified for
+#   ## the signal endpoints.
+#   # service_address = "grpc://0.0.0.0:4317"
 #
-#   ## Override the default (5s) new connection timeout
+#   ## Timeout for new connection (grpc) or read timeouts for header and body (http)
 #   # timeout = "5s"
 #
-#   ## gRPC Maximum Message Size
+#   ## Maximum message size, for HTTP this is the size after decompression
 #   # max_msg_size = "4MB"
 #
 #   ## Override the default span attributes to be used as line protocol tags.
@@ -13688,6 +13846,23 @@
 #   ## Add service certificate and key.
 #   # tls_cert = "/etc/telegraf/cert.pem"
 #   # tls_key = "/etc/telegraf/key.pem"
+#
+#   ## Add attributes of the client certificate as tags to all received data.
+#   ## Requires mutual TLS (tls_allowed_cacerts) to be set. The tags are named
+#   ## "tls_client_<attribute>" and override same-named attributes sent by the
+#   ## client, which are also dropped if the certificate has no such attribute.
+#   ## Use with care as this might increase series cardinality.
+#   ## Possible attributes:
+#   ##   cn     - common name of the subject
+#   ##   org    - organization of the subject
+#   ##   unit   - organizational unit of the subject
+#   ##   issuer - common name of the issuer
+#   ##   sn     - serial number (hexadecimal)
+#   ##   dns    - DNS entries of the subject alternative names
+#   ##   email  - email entries of the subject alternative names
+#   ##   ip     - IP entries of the subject alternative names
+#   ##   uri    - URI entries of the subject alternative names
+#   # tls_client_certificate_tags = []
 
 
 # # Read metrics from one or many pgbouncer servers
@@ -13896,6 +14071,11 @@
 #   ## Default is 60 seconds.
 #   # pod_scrape_interval = 60
 #
+#   ## Maximum number of targets scraped at the same time, 0 means no limit.
+#   ## Limiting reduces peak memory at the cost of longer collections, see the
+#   ## "Limiting parallel scrapes" section in the README for details.
+#   # max_parallel_scrapes = 0
+#
 #   ## Content length limit
 #   ## When set, telegraf will drop responses with length larger than the configured value.
 #   ## Default is "0KB" which means unlimited.
@@ -14096,6 +14276,45 @@
 #   # db_path = ""
 
 
+# # Read CPU, Fans, Powersupply and Voltage metrics of hardware server through redfish APIs
+# [[inputs.redfish]]
+#   ## Redfish API Base URL.
+#   address = "https://127.0.0.1:5000"
+#
+#   ## Credentials for the Redfish API. Can also use secrets.
+#   username = "root"
+#   password = "password123456"
+#
+#   ## System Id to collect data for in Redfish APIs.
+#   computer_system_id="System.Embedded.1"
+#
+#   ## Metrics to collect
+#   ## The metric collects to gather. Choose from "power" and "thermal".
+#   # include_metrics = ["power", "thermal"]
+#
+#   ## Tag sets allow you to include redfish OData link parent data
+#   ## For Example.
+#   ## Thermal data is an OData link with parent Chassis which has a link of Location.
+#   ## For more info see the Redfish Resource and Schema Guide at DMTFs website.
+#   ## Available sets are: "chassis.location" and "chassis"
+#   # include_tag_sets = ["chassis.location"]
+#
+#   ## Workarounds
+#   ## Defines workarounds for certain hardware vendors. Choose from:
+#   ## * ilo4-thermal - Do not pass 0Data-Version header to Thermal endpoint
+#   # workarounds = []
+#
+#   ## Amount of time allowed to complete the HTTP request
+#   # timeout = "5s"
+#
+#   ## Optional TLS Config
+#   # tls_ca = "/etc/telegraf/ca.pem"
+#   # tls_cert = "/etc/telegraf/cert.pem"
+#   # tls_key = "/etc/telegraf/key.pem"
+#   ## Use TLS but skip chain & host verification
+#   # insecure_skip_verify = false
+
+
 # # Read metrics from one or many redis servers
 # [[inputs.redis]]
 #   ## specify servers via a url matching:
@@ -14158,6 +14377,9 @@
 #   #  tls_allowed_cacerts = ["/etc/telegraf/clientca.pem"]
 #   ## Maximum socket buffer size (in bytes when no unit specified).
 #   #  read_buffer_size = "64KiB"
+#   ## Maximum size of a single message. Messages announcing a larger size
+#   ## are rejected and the connection is closed.
+#   #  max_message_size = "4MiB"
 #   ## Period between keep alive probes.
 #   ## 0 disables keep alive probes.
 #   ## Defaults to the OS configuration.
@@ -14296,6 +14518,98 @@
 #   # insecure_skip_verify = false
 
 
+# # Retrieves SNMP values from remote agents
+# [[inputs.snmp]]
+#   ## Agent addresses to retrieve values from.
+#   ##   format:  agents = ["<scheme://><hostname>:<port>"]
+#   ##   scheme:  optional, either udp, udp4, udp6, tcp, tcp4, tcp6.
+#   ##            default is udp
+#   ##   port:    optional
+#   ##   example: agents = ["udp://127.0.0.1:161"]
+#   ##            agents = ["tcp://127.0.0.1:161"]
+#   ##            agents = ["udp4://v4only-snmp-agent"]
+#   agents = ["udp://127.0.0.1:161"]
+#
+#   ## Timeout for each request.
+#   # timeout = "5s"
+#
+#   ## Stop polling tables if polling fails on the same agent
+#   # stop_on_error = false
+#
+#   ## SNMP version; can be 1, 2, or 3.
+#   # version = 2
+#
+#   ## Unconnected UDP socket
+#   ## When true, SNMP responses are accepted from any address not just
+#   ## the requested address. This can be useful when gathering from
+#   ## redundant/failover systems.
+#   # unconnected_udp_socket = false
+#
+#   ## Path to mib files
+#   ## Used by the gosmi translator.
+#   ## To add paths when translating with netsnmp, use the MIBDIRS environment variable
+#   # path = ["/usr/share/snmp/mibs"]
+#
+#   ## SNMP community string.
+#   # community = "public"
+#
+#   ## Agent host tag; should be set to "source" for consistent usage across plugins
+#   ##   example: agent_host_tag = "source"
+#   ## The default value is inconsistent with other plugins. Users will get a
+#   ## warning that can be ignored if this is not changed. However, to have a
+#   ## consistent experience, set this to "source" in your config to align with
+#   ## other plugins.
+#   # agent_host_tag = "agent_host"
+#
+#   ## Number of retries to attempt.
+#   # retries = 3
+#
+#   ## The GETBULK max-repetitions parameter.
+#   # max_repetitions = 10
+#
+#   ## SNMPv3 authentication and encryption options.
+#   ##
+#   ## Security Name.
+#   # sec_name = "myuser"
+#   ## Authentication protocol; one of "MD5", "SHA", "SHA224", "SHA256", "SHA384", "SHA512" or "".
+#   # auth_protocol = "MD5"
+#   ## Authentication password.
+#   # auth_password = "pass"
+#   ## Security Level; one of "noAuthNoPriv", "authNoPriv", or "authPriv".
+#   # sec_level = "authNoPriv"
+#   ## Context Name.
+#   # context_name = ""
+#   ## Privacy protocol used for encrypted messages; one of "DES", "AES", "AES192", "AES192C", "AES256", "AES256C", or "".
+#   ### Protocols "AES192", "AES192", "AES256", and "AES256C" require the underlying net-snmp tools
+#   ### to be compiled with --enable-blumenthal-aes (http://www.net-snmp.org/docs/INSTALL.html)
+#   # priv_protocol = ""
+#   ## Privacy password used for encrypted messages.
+#   # priv_password = ""
+#
+#   ## Add fields and tables defining the variables you wish to collect.  This
+#   ## example collects the system uptime and interface variables.  Reference the
+#   ## full plugin documentation for configuration details.
+#   [[inputs.snmp.field]]
+#     oid = "RFC1213-MIB::sysUpTime.0"
+#     name = "sysUptime"
+#     conversion = "float(2)"
+#
+#   [[inputs.snmp.field]]
+#     oid = "RFC1213-MIB::sysName.0"
+#     name = "sysName"
+#     is_tag = true
+#
+#   [[inputs.snmp.table]]
+#     oid = "IF-MIB::ifTable"
+#     name = "interface"
+#     inherit_tags = ["sysName"]
+#
+#     [[inputs.snmp.table.field]]
+#       oid = "IF-MIB::ifDescr"
+#       name = "ifDescr"
+#       is_tag = true
+
+
 # # Receive SNMP traps
 # [[inputs.snmp_trap]]
 #   ## Transport, local address, and port to listen on.  Transport must
@@ -14331,6 +14645,11 @@
 #   # priv_protocol = ""
 #   ## Privacy password used for encrypted messages.
 #   # priv_password = ""
+#   ## Local engine ID as hex string, used to answer the engine discovery of
+#   ## SNMPv3 inform senders. If not set, a random ID is generated on startup.
+#   ## Senders may use this ID in the engine_id tag, so set it if a stable value
+#   ## is required.
+#   # engine_id = "0x80001f888001020304"
 
 
 # # Generic socket listener capable of handling multiple socket types.
@@ -15021,6 +15340,20 @@
 #   # use_sudo = false
 
 
+# # Gather battery and power-supply information via UPower
+# # This plugin does NOT support Windows and macOS
+# [[inputs.upower]]
+#   ## Device types to collect, all devices are collected if empty.
+#   ## Available types are: line_power, battery, ups, monitor, mouse, keyboard,
+#   ## pda, phone, media_player, tablet, computer, gaming_input, pen, touchpad,
+#   ## modem, network, headset, speakers, headphones, video, other_audio,
+#   ## remote_control, printer, scanner, camera, wearable, toy, bluetooth_generic
+#   # device_types = []
+#
+#   ## Timeout for collecting the device information, zero disables the timeout
+#   # timeout = "5s"
+
+
 # # Read metrics from the Vault API
 # [[inputs.vault]]
 #   ## URL for the Vault agent
@@ -15102,6 +15435,8 @@
   ]
   # vm_metric_exclude = [] ## Nothing is excluded by default
   # vm_instances = true ## true by default
+  ## Custom VM properties to collect.
+  # vm_property_include = []
 
   ## Hosts
   ## Typical host metrics (if omitted or empty, all metrics are collected)
@@ -15160,7 +15495,9 @@
 
   # host_metric_exclude = [] ## Nothing excluded by default
   # host_instances = true ## true by default
-
+  ## Custom host properties to collect.
+  ## example: host_property_include = ["summary.runtime.powerState", "summary.overallStatus", "summary.runtime.inMaintenanceMode", "summary.runtime.connectionState"]
+  # host_property_include = []
 
   ## Clusters
   # cluster_include = [ "/*/host/**"] # Inventory path to clusters to collect (by default all are collected)
@@ -15168,6 +15505,8 @@
   # cluster_metric_include = [] ## if omitted or empty, all metrics are collected
   # cluster_metric_exclude = [] ## Nothing excluded by default
   # cluster_instances = false ## false by default
+  ## Custom cluster properties to collect.
+  # cluster_property_include = []
 
   ## Resource Pools
   # resource_pool_include = [ "/*/host/**"] # Inventory path to resource pools to collect (by default all are collected)
@@ -15175,6 +15514,8 @@
   # resource_pool_metric_include = [] ## if omitted or empty, all metrics are collected
   # resource_pool_metric_exclude = [] ## Nothing excluded by default
   # resource_pool_instances = false ## false by default
+  ## Custom resource_pool properties to collect.
+  # resource_pool_property_include = []
 
   ## Datastores
   # datastore_include = [ "/*/datastore/**"] # Inventory path to datastores to collect (by default all are collected)
@@ -15182,6 +15523,8 @@
   # datastore_metric_include = [] ## if omitted or empty, all metrics are collected
   # datastore_metric_exclude = [] ## Nothing excluded by default
   # datastore_instances = false ## false by default
+  ## Custom datastore properties to collect.
+  # datastore_property_include = []
 
   ## Datacenters
   # datacenter_include = [ "/*/host/**"] # Inventory path to clusters to collect (by default all are collected)
@@ -15189,6 +15532,8 @@
   datacenter_metric_include = [] ## if omitted or empty, all metrics are collected
   datacenter_metric_exclude = [ "*" ] ## Datacenters are not collected by default.
   # datacenter_instances = false ## false by default
+  ## Custom datacenter properties to collect.
+  # datacenter_property_include = []
 
   ## VSAN
   # vsan_metric_include = [] ## if omitted or empty, all metrics are collected
