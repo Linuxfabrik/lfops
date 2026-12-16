@@ -61,9 +61,15 @@
       quiet: true
       fail_msg: 'This host has a PostgreSQL cluster of the distribution package in /var/lib/pgsql/data. The role only installs PostgreSQL from the PostgreSQL Yum Repository. Migrate the data first, see the Troubleshooting section of the role README.'
 
-  - name: 'Install postgresql{{ postgresql_server__version }}-server'
+  # contrib ships the extension control files and modules, among them hstore, pgcrypto,
+  # pg_trgm and uuid-ossp, which applications expect to be able to CREATE EXTENSION.
+  # Installing it enables nothing by itself: an extension only becomes live once it is
+  # created inside a database, and the ones that reach outside the server (dblink,
+  # postgres_fdw, file_fdw) are untrusted and stay superuser-only.
+  - name: 'Install postgresql{{ postgresql_server__version }}-server and -contrib'
     ansible.builtin.package:
       name:
+        - 'postgresql{{ postgresql_server__version }}-contrib'
         - 'postgresql{{ postgresql_server__version }}-server'
       state: 'present'
     retries: 3 # ride out a brief outage of the package repository
