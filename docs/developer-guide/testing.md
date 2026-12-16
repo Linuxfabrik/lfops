@@ -34,6 +34,19 @@ Molecule tests the playbooks (and thereby the roles) in `extensions/molecule`. W
 * **libvirt network `default`** (check with `virsh --connect qemu:///system net-list --all`): `sudo virsh net-define /usr/share/libvirt/networks/default.xml`, then `net-autostart default` and `net-start default`. If `virbr0` or `192.168.122.0/24` are taken, define it from a copy edited with `sed --expression="s/name='virbr0'/name='virbr1'/" --expression='s/192\.168\.122\./192.168.123./g'`.
 
 
+### Windows targets
+
+`windows2019-vm`, `windows2022-vm` and `windows2025-vm` are reached over WinRM. There is no cloud image to download, so `create` copies the libvirt volumes `tpl_winsrv2019.qcow2`, `tpl_winsrv2022.qcow2` and `tpl_winsrv2025.qcow2` from the `default` pool once, and only reads them. On a controller without these templates, leave the Windows targets out with `LFOPS_TEST_TARGETS`.
+
+A template is a shut off Windows Server installation with:
+
+* UEFI firmware and the VirtIO drivers for disk and network
+* WinRM over HTTP on port 5985, allowed in the Windows firewall
+* the built-in account `Administrator` with the password set in `extensions/molecule/inventory/host_vars/windows*-vm.yml`
+
+Use a display language other than English, so that a role searching for translated names fails. Delete `windows-server-<version>.qcow2` from the pool to pick up a rebuilt template, but only while no VM uses it.
+
+
 ## Running a scenario
 
 Run `molecule test --scenario-name apps/install` from the repository root with Molecule 26+. Otherwise `config.yml` is not read (or, measured with 25.12, sub-scenario names are not resolved), and the scenario "passes" against an empty inventory.

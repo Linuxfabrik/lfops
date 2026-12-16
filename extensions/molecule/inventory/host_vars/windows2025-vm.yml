@@ -1,0 +1,26 @@
+# WinRM over HTTP, as the template has no HTTPS listener. The NTLM transport encrypts the messages.
+ansible_connection: 'winrm'
+ansible_password: 'Pa$$w0rd' # set by the template, see "Windows targets" in docs/developer-guide/testing.md
+ansible_port: 5985
+ansible_user: 'Administrator'
+ansible_winrm_scheme: 'http'
+ansible_winrm_transport: 'ntlm'
+
+kvm_vm__autostart: false
+kvm_vm__base_image: 'windows-server-2025.qcow2'
+kvm_vm__boot: 'uefi'
+kvm_vm__boot_disk_size: '64G'
+kvm_vm__host: '{{ __molecule__hypervisor }}'
+kvm_vm__memory: 4096
+kvm_vm__network_connections:
+  - name: 'Ethernet'
+    network_name: 'default'
+    dhcp4: true
+kvm_vm__osinfo: 'win2k25'
+kvm_vm__packages: []
+kvm_vm__skip_cloud_init: true
+kvm_vm__skip_sysprep: true
+kvm_vm__vcpus: 4
+
+molecule__vm_template_pool: 'default'
+molecule__vm_template_volume: 'tpl_winsrv2025.qcow2'
