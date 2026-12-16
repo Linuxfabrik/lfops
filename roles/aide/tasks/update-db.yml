@@ -1,15 +1,18 @@
 # wait for a running aidecheck.service to finish, 5 minutes at most, and fail loudly after that,
-# instead of blocking the run on flock below for as long as the check takes. `systemctl
-# is-active` prints the state; it exits 0 for active only, not for activating. failed_when, not
+# instead of blocking the run on flock below for as long as the check takes. also for
+# aide-update.service, which updates the database after an earlier playbook run: the two would
+# overwrite each other's /var/lib/aide/aide.db.new.gz, since the `mv` below runs outside the
+# lock. `systemctl is-active` prints one state per unit, inactive for a unit that does not exist;
+# it exits 0 for active only, not for activating. failed_when, not
 # `failed_when: false`, since ansible-core 2.16 moves on silently after the last retry otherwise.
-- name: 'systemctl is-active aidecheck.service (wait up to 5 minutes for a running check to finish)' # noqa command-instead-of-module (read-only state query in a retry loop)
-  ansible.builtin.command: 'systemctl is-active aidecheck.service'
+- name: 'systemctl is-active aidecheck.service aide-update.service (wait up to 5 minutes for a running check or update to finish)' # noqa command-instead-of-module (read-only state query in a retry loop)
+  ansible.builtin.command: 'systemctl is-active aidecheck.service aide-update.service'
   register: '__aide__update_db_check_active_result'
-  until: '__aide__update_db_check_active_result["stdout"] not in ["active", "activating", "deactivating", "reloading"]'
+  until: '__aide__update_db_check_active_result["stdout_lines"] | intersect(["active", "activating", "deactivating", "reloading"]) | length == 0'
   retries: 30
   delay: 10
   changed_when: false
-  failed_when: '__aide__update_db_check_active_result["stdout"] in ["active", "activating", "deactivating", "reloading"]'
+  failed_when: '__aide__update_db_check_active_result["stdout_lines"] | intersect(["active", "activating", "deactivating", "reloading"]) | length > 0'
 
 # runs under `--tags aide:update_db_force` once update-db-force.yml found a database, and under
 # the guard __aide__update_db_allowed (vars/main.yml) from the handler and from

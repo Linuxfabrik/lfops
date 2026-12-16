@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# 2026121601
+
+# Updates the AIDE database on request, run by aide-update.service, and logs every change the
+# update accepts to the journal (journalctl --identifier=aide-update). A caller creates the
+# request file and starts the unit with --no-block, so it does not wait for the update.
+#
+# Contract: request an update only after a clean AIDE check. The update accepts everything that
+# changed since that check, and a caller that finds an update pending (request file present or
+# unit activating) may rely on it without a check of its own, as the pre_tasks of the LFOps
+# playbooks do (roles/shared/tasks/aide-check-before-run.yml).
+# Callers: the post_tasks of every LFOps playbook (roles/shared/tasks/aide-update-db-after-run.yml).
+#
+# A start request for the unit while it runs is merged into the running job (job merging in
+# src/core/job.c of systemd), so a caller that requests meanwhile does not get a run of its own.
+# The loop picks it up instead: the request file is removed before each update, so a request
+# during the update creates it again, and the loop runs once more.
+
+REPORT='/var/log/aide/aide.log'
+REQUEST='/run/aide-update.request'
+UNIT='aidecheck'
+
+# logs stdin line by line. 8 KiB instead of the 1 KiB logger cuts a message at by default, since
+# a path can be 4 KiB long.
+log() {
+    logger --size 8KiB --skip-empty --tag aide-update
+}
+
+# the summary and the lists of added, removed and changed entries of the report, each entry with
+# the attributes that changed, without the details that follow. the next check overwrites the
+# report, the journal keeps what was accepted. Verified with aide 0.16, 0.17, 0.18 and 0.19.
+accepted_changes() {
+    sed --quiet '/^Summary:/,/^\(Detailed information about changes\|The attributes of the\)/p' "$REPORT" \
+        | grep --invert-match --extended-regexp '^(-+|Detailed information about changes.*|The attributes of the.*)$'
+}
+
+while [ -e "$REQUEST" ]; do
+    rm --force "$REQUEST"
+    if [ ! -e '/var/lib/aide/aide.db.gz' ]; then
+        echo 'no AIDE database yet, nothing to update' | log
+        exit 0
+    fi
+    # /run/aide.lock serialises all aide runs of LFOps, see aidecheck.service. held until the new
+    # database is in place and the report is logged: the next aide run overwrites both files.
+    exec {lock}> /run/aide.lock
+    flock "$lock"
+    # exits with the bitmask of what it found (1 added, 2 removed, 4 changed), errors from 14
+    {{ __aide__binary_path }} --config=/etc/aide.conf --update > /dev/null 2>&1
+    rc=$?
+    if [ "$rc" -ge 8 ]; then
+        echo "aide --update exited with ${rc}; the database was not updated" | log
+        # a check through the unit, so that the report and the state of the unit reflect the host.
+        # it waits for the lock, which is released when this script exits.
+        systemctl restart --no-block "${UNIT}.service"
+        exit 1
+    fi
+    mv /var/lib/aide/aide.db.new.gz /var/lib/aide/aide.db.gz
+    if [ "$rc" -eq 0 ]; then
+        echo 'updated the AIDE database on request, nothing had changed' | log
+    else
+        { echo 'updated the AIDE database on request and accepted these changes:'; accepted_changes; } | log
+    fi
+    exec {lock}>&-
+    # no check against the new database: `aide --update` already compared the whole file system
+    # and wrote that report, and a check right after it scans everything again only to find no
+    # differences. aide-logfile reports an accepted update as OK. reset-failed, since a check the
+    # timer started during the run has reported the changes that are accepted now.
+    systemctl reset-failed "${UNIT}.service" 2> /dev/null
+done
+exit 0

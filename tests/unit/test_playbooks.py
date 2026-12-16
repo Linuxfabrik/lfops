@@ -56,6 +56,36 @@ class TestPlaybooks(unittest.TestCase):
             'set `force_handlers: true` on these plays:\n  ' + '\n  '.join(missing),
         )
 
+    def test_every_logged_play_checks_and_updates_aide(self):
+        # Every play that changes a managed host, which are those that log to it, stops
+        # on a pending AIDE finding before anything changes the host, and has the AIDE
+        # database updated after the run.
+        def imported(task):
+            return (
+                task.get('ansible.builtin.import_role', {}).get('tasks_from'),
+                task.get('tags'),
+            )
+
+        frame = [('log-start.yml', ['always']), ('global-variables.yml', ['always'])]
+        checked = 0
+        for path, play in _plays():
+            pre_tasks = [imported(task) for task in play.get('pre_tasks') or []]
+            if frame[0] not in pre_tasks:
+                continue
+            checked += 1
+            post_tasks = [imported(task) for task in play.get('post_tasks') or []]
+            with self.subTest(playbook=path):
+                # the first task after the frame, which does not touch monitored files
+                self.assertEqual(
+                    [task for task in pre_tasks if task not in frame][:1],
+                    [('aide-check-before-run.yml', ['always'])],
+                )
+                self.assertEqual(
+                    post_tasks[:1],
+                    [('aide-update-db-after-run.yml', ['always'])],
+                )
+        self.assertTrue(checked, 'no play that imports log-start.yml found')
+
     def test_roles_internal_var_lists_the_roles_of_the_play(self):
         # A play that validates the variables of its roles in pre_tasks lists them in
         # `<playbook>__roles__internal_var`. A role missing from that list would be
