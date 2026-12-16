@@ -604,6 +604,45 @@ class Bitwarden:
         display.vvv(f'lfbw - found {len(matching_items)} matching item(s)')
         return matching_items
 
+    def get_items_elsewhere(self, name, username=None, organization_id=None):
+        """Search for items with this name and username in the whole organization,
+        whatever their collection and folder. Meant to be asked after `get_items()`
+        found nothing: a hit means the caller searches the wrong place, and creating
+        the item would duplicate it with another password.
+        """
+        # an empty string counts as unset, same as in `get_items()`
+        if not (username or '').strip():
+            username = None
+        if not (organization_id or '').strip():
+            organization_id = None
+
+        return [
+            item
+            for item in self._cache['items']
+            if item.get('type') == 1
+            and item['name'] == name
+            and (item['login'].get('username') or None) == username
+            and (item.get('organizationId') or None) == organization_id
+        ]
+
+    @staticmethod
+    def get_elsewhere_message(name, username, folder_id, collection_id, items):
+        """Explain why a missing item is not created. Never contains a password."""
+        found = '; '.join(
+            f'item {item.get("id")} in collection(s) '
+            f'{", ".join(item.get("collectionIds") or []) or "none"}, '
+            f'folder {item.get("folderId") or "none"}'
+            for item in items
+        )
+        return (
+            f'Bitwarden item "{name}" (username "{username or ""}") not found in '
+            f'collection {collection_id or "none"}, folder {folder_id or "none"}, but '
+            f'the organization has it elsewhere: {found}. Not creating a duplicate '
+            'with another password. Check the collection and folder ID; with several '
+            'inventories in one run, the last one overrides the group_vars/all of '
+            'the others. Set "allow_duplicate" to true if a second item is intended'
+        )
+
     def get_item_by_id(
         self, item_id, retries=EMPTY_LIST_RETRIES, delay=EMPTY_LIST_RETRY_DELAY
     ):
