@@ -1,0 +1,69 @@
+# Two repositories, so that verify.yml can contrast the two halves of the consumer access, and the
+# two sync policies:
+# * 'molecule-gh': the GitHub CLI repository (4 packages, about 60 MB), public, mirror_complete.
+#   Its upstream signs repomd.xml, so dnf can check the mirrored metadata with repo_gpgcheck=1.
+# * 'molecule-guarded': a Pulp test fixture (a few hundred KB), selected by an access group and
+#   therefore guarded, mirror_content_only. The fixture server ignores the login, which proves
+#   that a remote with a login stays idempotent.
+# Both names contain a dash, which the systemd-escaping of the sync timers has to survive.
+
+postgresql_server__version: '18'
+
+apache_httpd__conf_server_admin: 'webmaster@example.com'
+
+pulp__admin_login:
+  username: 'admin'
+  password: 'linuxfabrik'
+pulp__database_fields_key: 'bGludXhmYWJyaWstbGludXhmYWJyaWstbGludXhmYWI='  # gitleaks:allow (base64 of the placeholder linuxfabrik-linuxfabrik-linuxfab)
+pulp__database_login:
+  username: 'pulp'
+  password: 'linuxfabrik'
+pulp__domain: 'pulp.example.com'
+pulp__secret_key: 'insecure-molecule-only-dc93kKUz7Xq2mL8vR4pN1sT6yW0bH5jF3gA9eC'
+pulp__version: '3.126'
+
+# The VM has no work to parallelize, and every worker is another container to start.
+pulp__api_workers: 1
+pulp__content_workers: 1
+pulp__workers: 1
+
+pulp__repositories__group_var:
+  - name: 'molecule-gh'
+    base_path: 'el/10/x86_64/gh-cli'
+    description: 'GitHub CLI'
+    remote:
+      url: 'https://cli.github.com/packages/rpm/'
+    state: 'present'
+
+  - name: 'molecule-guarded'
+    labels:
+      customer: 'molecule'
+    remote:
+      url: 'https://fixtures.pulpproject.org/rpm-unsigned/'
+      login:
+        username: 'molecule'
+        password: 'linuxfabrik'
+    sync_on_calendar: 'daily'
+    sync_policy: 'mirror_content_only'
+    state: 'present'
+
+# Selects by label, so that verify.yml also proves that the selector leaves 'molecule-gh' alone.
+pulp__access_groups__group_var:
+  - name: 'molecule-customer'
+    labels:
+      customer: 'molecule'
+    state: 'present'
+
+# 'molecule-consumer' is a member of the access group and may download, 'molecule-outsider'
+# authenticates but is a member of nothing and may not.
+pulp__users__group_var:
+  - username: 'molecule-consumer'
+    email: 'molecule-consumer@example.com'
+    password: 'linuxfabrik'
+    groups:
+      - 'molecule-customer'
+    state: 'present'
+
+  - username: 'molecule-outsider'
+    password: 'linuxfabrik'
+    state: 'present'

@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+# 2026121501
+
+[Unit]
+Description=Synchronize the Pulp repository %I
+
+[Timer]
+OnCalendar={{ item['sync_on_calendar'] | d(pulp__sync_on_calendar) }}
+Persistent=true
+# spreads the repositories that share a schedule, so that they do not all hit the same upstream
+# mirror at once
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

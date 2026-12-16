@@ -1,0 +1,5 @@
+# Same playbook as the install sub-scenario; only the inputs differ. The repository, the access
+# group and the users that prepare.yml created are flipped to state: 'absent' here, which
+# exercises the role's removal paths.
+- name: 'Converge setup_pulp playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.setup_pulp'

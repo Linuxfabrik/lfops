@@ -381,6 +381,28 @@
   last_result: >
     Unchanged: issue open.
 
+- id: 'pulp-squeezer-glue-range'
+  what: >
+    The pulp role asserts the pulp-glue range that pulp.squeezer 0.4.0 accepts
+    (GLUE_VERSION_SPEC, >=0.29.2,<0.40), while requirements.yml installs the latest
+    pulp.squeezer and EPEL 10 ships its own python3-pulp-glue. Either side can move past
+    the range.
+  where:
+    - 'roles/pulp/tasks/main.yml'
+    - 'requirements.yml'
+  done_when: >
+    A pulp.squeezer release changes GLUE_VERSION_SPEC, or EPEL 10 ships a python3-pulp-glue
+    outside the asserted range.
+  check: >
+    GLUE_VERSION_SPEC in plugins/module_utils/pulp_glue.py of the latest pulp.squeezer
+    release (https://github.com/pulp/squeezer/releases), and
+    `dnf --quiet --repo epel list --available python3-pulp-glue` in a rockylinux:10
+    container with epel-release installed.
+  action: >
+    Update the range and its comment in roles/pulp/tasks/main.yml, and rerun the
+    setup_pulp scenarios.
+  interval: 'quarterly'
+
 - id: 'regula-repo-rhel9-only'
   what: >
     repo_regula uses the Regula repository for RHEL 9 on every release of the Red Hat

@@ -1,0 +1,55 @@
+# Checks that need nothing changed on the host. Imported at the top of tasks/main.yml, and
+# included by playbooks/setup_pulp.yml in its pre_tasks, so that an unsupported host aborts before
+# the first role changes it.
+- block:
+
+  - name: 'Assert that the host runs RHEL 10'
+    ansible.builtin.assert:
+      that:
+        - 'ansible_facts["os_family"] == "RedHat"'
+        - 'ansible_facts["distribution_major_version"] | int == 10'
+      quiet: true
+      fail_msg: >-
+        The role supports RHEL 10 and its clones only, found
+        {{ ansible_facts["distribution"] }} {{ ansible_facts["distribution_version"] }}.
+
+  - name: 'systemctl show --property=Version --value'
+    ansible.builtin.command: 'systemctl show --property=Version --value' # noqa command-instead-of-module (the systemd module does not report the manager version)
+    register: '__pulp__systemd_version_result'
+    changed_when: false
+    check_mode: false
+
+  # systemd-creds encrypts user-scoped credentials since systemd 256 (NEWS, "CHANGES WITH 256").
+  - name: 'Assert that systemd is 256 or newer'
+    ansible.builtin.assert:
+      that:
+        - '__pulp__systemd_version_result["stdout"] | regex_search("^\d+") | int >= 256'
+      quiet: true
+      fail_msg: >-
+        The role needs systemd 256 or newer to store the secrets as user-scoped systemd
+        credentials, found {{ __pulp__systemd_version_result["stdout"] }}.
+
+  # df needs a path that exists; the home may be a filesystem of its own
+  - name: 'stat {{ pulp__user_home_directory }}'
+    ansible.builtin.stat:
+      path: '{{ pulp__user_home_directory }}'
+    register: '__pulp__home_stat_result'
+
+  - name: 'Assert that the host has enough disk space'
+    ansible.builtin.import_role:
+      name: 'shared'
+      tasks_from: 'assert-disk-space.yml'
+    vars:
+      shared__disk_space_requirements:
+        # the image pulp-minimal 3.126 takes 1.3 GiB (`podman image inspect`), and
+        # podman-auto-update pulls the next one next to it. The packages of the local storage
+        # are not counted, their size depends on the mirrored repositories.
+        - name: 'pulp'
+          creates: '{{ pulp__user_home_directory }}/.local/share/containers/storage/overlay-images'
+          path: '{{ __pulp__home_stat_result["stat"]["exists"]
+            | ternary(pulp__user_home_directory, pulp__user_home_directory | dirname) }}'
+          required_mib: 3072
+
+  tags:
+    - 'pulp'
+    - 'pulp:configure'

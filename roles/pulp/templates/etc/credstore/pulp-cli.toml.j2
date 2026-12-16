@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+# 2026121501
+
+[cli]
+base_url = {{ __pulp__api_url | to_json }}
+username = {{ pulp__admin_login["username"] | to_json }}
+password = {{ pulp__admin_login["password"] | to_json }}

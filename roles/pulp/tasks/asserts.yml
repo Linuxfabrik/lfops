@@ -1,0 +1,74 @@
+# Simple "required" and type checks live in meta/argument_specs.yml. Only checks that
+# argument_specs cannot express belong here: value ranges, cross-variable dependencies and the
+# subkeys of the credential dictionaries, which are declared without options because the Bitwarden
+# lookup returns additional keys. One assert per subject, so that the failure message names the
+# variable at fault.
+
+- name: 'Check pulp__admin_login and pulp__database_login'
+  ansible.builtin.assert:
+    that:
+      - 'pulp__admin_login["username"] | d("") | length > 0'
+      - 'pulp__admin_login["password"] | d("") | length > 0'
+      - 'pulp__database_login["username"] | d("") | length > 0'
+      - 'pulp__database_login["password"] | d("") | length > 0'
+    quiet: true
+    fail_msg: >-
+      pulp__admin_login and pulp__database_login need a non-empty "username" and "password".
+
+# Fernet (cryptography), which Pulp uses for the fields it encrypts, takes 32 bytes encoded with
+# base64: `openssl rand -base64 32` prints 44 characters ending in "=".
+- name: 'Check pulp__database_fields_key'
+  ansible.builtin.assert:
+    that:
+      - 'pulp__database_fields_key is match("^[A-Za-z0-9+/_-]{43}=$")'
+    quiet: true
+    fail_msg: >-
+      pulp__database_fields_key must be 32 random bytes encoded with base64, as
+      `openssl rand -base64 32` prints them.
+
+# Django's deploy check asks for at least 50 characters with at least 5 different ones.
+- name: 'Check pulp__secret_key'
+  ansible.builtin.assert:
+    that:
+      - 'pulp__secret_key | length >= 50'
+      - 'pulp__secret_key | list | unique | length >= 5'
+    quiet: true
+    fail_msg: >-
+      pulp__secret_key needs at least 50 characters, at least 5 of them different.
+
+- name: 'Check the S3 settings'
+  ansible.builtin.assert:
+    that:
+      - 'pulp__s3_bucket_name | d("") | length > 0'
+      - 'pulp__s3_endpoint_url | d("") is match("^https?://")'
+      - 'pulp__s3_login["username"] | d("") | length > 0'
+      - 'pulp__s3_login["password"] | d("") | length > 0'
+    quiet: true
+    fail_msg: >-
+      With pulp__storage_backend 's3', set pulp__s3_bucket_name, pulp__s3_endpoint_url (a URL)
+      and pulp__s3_login with "username" (the access key) and "password" (the secret key).
+  when:
+    - 'pulp__storage_backend == "s3"'
+
+- name: 'Check the worker counts'
+  ansible.builtin.assert:
+    that:
+      - 'pulp__api_workers | int >= 1'
+      - 'pulp__content_workers | int >= 1'
+      - 'pulp__workers | int >= 1'
+    quiet: true
+    fail_msg: >-
+      pulp__api_workers, pulp__content_workers and pulp__workers must each be at least 1.
+
+- name: 'Check pulp__repositories'
+  ansible.builtin.assert:
+    that:
+      - 'item["remote"]["url"] | d("") is match("^https?://")'
+      - 'item["sync_policy"] | d("mirror_complete") in ["mirror_complete", "mirror_content_only"]'
+    quiet: true
+    fail_msg: >-
+      {{ item["name"] }}: a repository needs a remote with a "url", and a sync_policy of
+      'mirror_complete' or 'mirror_content_only'.
+  loop: '{{ __pulp__repositories_present }}'
+  loop_control:
+    label: '{{ item["name"] }}'

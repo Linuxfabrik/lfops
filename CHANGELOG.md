@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:pulp, playbook:setup_pulp**: A Pulp 3 mirror for RPM repositories that keeps the upstream signatures.
 * **plugin:proton_pass_item**: The `linuxfabrik.lfops.proton_pass_item` lookup fetches credentials from a Proton Pass vault and creates missing ones with a generated password, like the Bitwarden lookup.
 * **role:collabora**: Add support for Collabora Online CODE 26.04.7.
 * **role:sudoers, playbook:sudoers, playbook:setup_basic**: Add a role and playbook that manage files in `/etc/sudoers.d` and have `visudo` check each file before it goes live, so that a syntax error no longer locks everyone out of sudo.

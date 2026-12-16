@@ -1,0 +1,33 @@
+# Replaces the shared vm-prepare.yml for this sub-scenario (see molecule.yml), so it imports it
+# first and only adds the precondition on top.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../../playbooks/vm-prepare.yml'
+
+
+# The starting point for the removal: a Pulp installation holding a mirrored repository with a
+# sync timer, an access group guarding it, and a member of that group. The play variables below
+# override the group_vars of this sub-scenario, which describe the same objects as 'absent'.
+- name: 'Install Pulp with the objects the converge removes again'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.setup_pulp'
+  vars:
+
+    pulp__repositories__group_var:
+      - name: 'molecule-guarded'
+        labels:
+          customer: 'molecule'
+        remote:
+          url: 'https://fixtures.pulpproject.org/rpm-unsigned/'
+        state: 'present'
+
+    pulp__access_groups__group_var:
+      - name: 'molecule-customer'
+        labels:
+          customer: 'molecule'
+        state: 'present'
+
+    pulp__users__group_var:
+      - username: 'molecule-consumer'
+        password: 'linuxfabrik'
+        groups:
+          - 'molecule-customer'
+        state: 'present'

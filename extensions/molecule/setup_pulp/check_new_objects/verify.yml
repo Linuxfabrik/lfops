@@ -1,0 +1,65 @@
+# `check` previews, it does not change anything: the new objects of group_vars must not exist,
+# and the ones prepare.yml installed must be untouched.
+- name: 'Verify that --check created nothing'
+  hosts: 'systems_under_test'
+  gather_facts: false
+
+  vars:
+    __molecule__api_url: 'http://127.0.0.1:24817/pulp/api/v3'
+
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: 'admin'
+      url_password: 'linuxfabrik'
+      force_basic_auth: true
+
+  tasks:
+
+    - name: 'GET the objects of the new entries'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/{{ item }}'
+      loop:
+        - 'groups/?name=molecule-new'
+        - 'users/?username=molecule-new-consumer'
+        - 'contentguards/core/rbac/?name=molecule-new'
+        - 'remotes/rpm/rpm/?name=molecule-new-repository'
+        - 'repositories/rpm/rpm/?name=molecule-new-repository'
+        - 'distributions/rpm/rpm/?name=molecule-new-repository'
+      register: '__molecule__new_objects_result'
+
+    - name: 'Assert that none of them exists'
+      ansible.builtin.assert:
+        that:
+          - 'item["json"]["count"] == 0'
+        fail_msg: '{{ item["item"] }} exists after --check'
+      loop: '{{ __molecule__new_objects_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] }}'
+
+    - name: 'GET the objects prepare.yml installed'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/{{ item }}'
+      loop:
+        - 'groups/?name=molecule-customer'
+        - 'users/?username=molecule-consumer'
+        - 'distributions/rpm/rpm/?name=molecule-guarded'
+      register: '__molecule__old_objects_result'
+
+    - name: 'Assert that they are still there'
+      ansible.builtin.assert:
+        that:
+          - 'item["json"]["count"] == 1'
+        fail_msg: '{{ item["item"] }} is gone after --check'
+      loop: '{{ __molecule__old_objects_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] }}'
+
+    - name: 'stat the sync timer of the new repository'
+      ansible.builtin.stat:
+        path: '/etc/systemd/system/pulp-sync@molecule\x2dnew\x2drepository.timer'
+      register: '__molecule__new_timer_result'
+
+    - name: 'Assert that its timer was not deployed'
+      ansible.builtin.assert:
+        that:
+          - 'not __molecule__new_timer_result["stat"]["exists"]'
