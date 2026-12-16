@@ -3,6 +3,9 @@ ansible_connection: 'winrm'
 ansible_password: 'Pa$$w0rd' # set by the template, see "Windows targets" in docs/developer-guide/testing.md
 ansible_port: 5985
 ansible_user: 'Administrator'
+# Freshly booted Windows VMs side by side can stall for longer than the default of 30 seconds.
+ansible_winrm_operation_timeout_sec: 120
+ansible_winrm_read_timeout_sec: 150
 ansible_winrm_scheme: 'http'
 ansible_winrm_transport: 'ntlm'
 
