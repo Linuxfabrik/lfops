@@ -67,7 +67,7 @@ This role is compatible with the following aide versions:
 `aide:update_db`
 
 * Not run by default, only when the tag is given explicitly.
-* Updates the AIDE database to the current state of the host, but only if the last check had not reported changes, the same condition under which the role updates the database after a change of its own. Otherwise the database is left alone and the run tells you so. Every LFOps playbook already has the database updated after the run (see "How the Role Behaves"), so the tag is for changes made outside a playbook run: `ansible-playbook --inventory inventory linuxfabrik.lfops.aide --limit myhost --tags aide:update_db`. Like that update, it accepts everything that changed since the last check, not only the changes of the run.
+* Updates the AIDE database to the current state of the host, but only if the last check had not reported changes, the same condition under which the role updates the database after a change of its own. Otherwise the database is left alone and the run tells you so. Every LFOps playbook already has the database updated after the run (see "How the Role Behaves"), so the tag is for changes made outside a playbook run: `ansible-playbook --inventory inventory linuxfabrik.lfops.aide --limit myhost --tags aide:update_db` (`linuxfabrik.lfops.setup_basic` if the host is not in the `lfops_aide` group). Like that update, it accepts everything that changed since the last check, not only the changes of the run.
 * Triggers: none.
 
 `aide:update_db_force`
@@ -232,11 +232,11 @@ aide__timer_state: 'started'
 
 **The run stops with `aide: The last AIDE check reported changes`**
 
-* Every LFOps playbook stops on a host whose last check reported changes, before it changes anything. Read the report in `/var/log/aide/aide.log`. If the changes are expected, accept them with `ansible-playbook --inventory inventory linuxfabrik.lfops.aide --limit myhost --tags aide:update_db_force`, then run the playbook again. To deploy without accepting them, run the playbook with `--extra-vars='lfops__skip_aide_check_before_run=true'`; the database is then not updated after the run.
+* Every LFOps playbook stops on a host whose last check reported changes, before it changes anything. Read the report in `/var/log/aide/aide.log`. If the changes are expected, accept them with `ansible-playbook --inventory inventory linuxfabrik.lfops.aide --limit myhost --tags aide:update_db_force` (`linuxfabrik.lfops.setup_basic` if the host is not in the `lfops_aide` group), then run the playbook again. To deploy without accepting them, run the playbook with `--extra-vars='lfops__skip_aide_check_before_run=true'`; the database is then not updated after the run.
 
 **`aidecheck.service` is failed**
 
-* The last check found added, removed or changed files. Read the report in `/var/log/aide/aide.log`. If the changes are expected, accept them with `ansible-playbook --inventory inventory linuxfabrik.lfops.aide --limit myhost --tags aide:update_db_force`.
+* The last check found added, removed or changed files. Read the report in `/var/log/aide/aide.log`. If the changes are expected, accept them with `ansible-playbook --inventory inventory linuxfabrik.lfops.aide --limit myhost --tags aide:update_db_force` (`linuxfabrik.lfops.setup_basic` if the host is not in the `lfops_aide` group).
 
 
 ## License
