@@ -263,6 +263,13 @@ Calls the following roles (in order):
 * [kernel_settings](https://github.com/Linuxfabrik/lfops/tree/main/roles/kernel_settings): `docker__skip_kernel_settings`
 
 
+## duplicati.yml
+
+Calls the following roles (in order):
+
+* [duplicati](https://github.com/Linuxfabrik/lfops/tree/main/roles/duplicati)
+
+
 ## duplicity.yml
 
 Calls the following roles (in order):

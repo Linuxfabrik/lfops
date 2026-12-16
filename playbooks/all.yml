@@ -28,6 +28,7 @@
 - import_playbook: 'dnf_makecache.yml'
 - import_playbook: 'dnf_versionlock.yml'
 - import_playbook: 'docker.yml'
+- import_playbook: 'duplicati.yml'
 - import_playbook: 'duplicity.yml'
 - import_playbook: 'elastic_agent.yml'
 - import_playbook: 'elastic_agent_fleet_server.yml'

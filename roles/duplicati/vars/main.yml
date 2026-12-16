@@ -1,0 +1,7 @@
+# Below `C:\Program Files`, since every user may create directories in `C:\ProgramData` and
+# would then own the script the scheduled task runs as SYSTEM.
+__duplicati__config_dir: 'C:\Program Files\Linuxfabrik\Duplicati'
+__duplicati__controller_cache: '/var/tmp/lfops/duplicati'
+__duplicati__install_dir: 'C:\Program Files\Duplicati 2'
+__duplicati__msi: 'duplicati-{{ duplicati__version }}-win-x64-gui.msi'
+__duplicati__reboot_message: 'duplicati: {{ inventory_hostname }} has to be rebooted to finish the installation of Duplicati {{ duplicati__version }}.'

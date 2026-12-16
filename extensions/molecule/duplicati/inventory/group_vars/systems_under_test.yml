@@ -1,0 +1,15 @@
+# The backup goes to an SMB share of the host itself, so that the scenario needs no second VM.
+duplicati__backend: 'smb'
+duplicati__backup_sources__host_var:
+  - path: 'C:\'
+    state: 'absent'
+  - path: 'C:\testdata'
+duplicati__login:
+  username: '{{ ansible_user }}'
+  password: '{{ ansible_password }}'
+# quotes, an equals sign and a non-ASCII character, to cover the quoting in the parameter files
+duplicati__passphrase: 'linuxfabrik "ä=$x"'
+duplicati__sha256: '37a2d505470d21eb288e77b71a2c48187db728955c7a43074f75191e1296cbc3'
+duplicati__smb_server: '127.0.0.1'
+duplicati__smb_share: 'backup$'
+duplicati__version: '2.4.1.2_stable_2026-11-30'
