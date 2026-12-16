@@ -17,3 +17,4 @@ collections:
   - name: 'freeipa.ansible_freeipa'
   - name: 'hetzner.hcloud'
   - name: 'openstack.cloud'
+  - name: 'pulp.squeezer'

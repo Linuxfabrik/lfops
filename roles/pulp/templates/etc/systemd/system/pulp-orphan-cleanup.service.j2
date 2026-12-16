@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# 2026121501
+
+[Unit]
+Description=Remove the content and artifacts no Pulp repository version references anymore
+
+[Service]
+Type=oneshot
+# Pulp keeps orphans younger than ORPHAN_PROTECTION_TIME (1440 minutes), so a running sync does
+# not lose what it just downloaded.
+ExecStart=/usr/local/sbin/pulp-admin orphan cleanup
+LoadCredentialEncrypted=pulp-cli.toml

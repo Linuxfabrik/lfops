@@ -1,0 +1,83 @@
+# {{ ansible_managed }}
+# 2026121602
+
+# Read by dynaconf, which executes this file as Python (pulpcore DJANGO_SETTINGS_MODULE with
+# PULP_SETTINGS=/etc/pulp/settings.py). Only names in upper case become settings, so `_secrets`
+# stays local. The secrets come from a systemd credential that the container unit decrypts into
+# its runtime directory, see the README of the role. Verified with pulpcore 3.126.0.
+import json
+
+with open('/run/secrets/pulp-settings.json', encoding='utf-8') as _file:
+    _secrets = json.load(_file)
+
+ANALYTICS = False
+CONTENT_ORIGIN = {{ ('https://' ~ pulp__domain) | to_json }}
+
+# The API only answers on the loopback address of the host, and nothing logs in with a browser,
+# but the cookies would be marked secure in any case.
+CSRF_COOKIE_SECURE = True
+SESSION_COOKIE_SECURE = True
+
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'HOST': {{ __pulp__host_loopback_address | to_json }},
+        'NAME': {{ pulp__database_name | to_json }},
+        'PASSWORD': _secrets['database_password'],
+        'PORT': 5432,
+        'USER': {{ pulp__database_login['username'] | to_json }},
+    },
+}
+DB_ENCRYPTION_KEY = '/run/secrets/database_fields.symmetric.key'
+
+# The directory listing of the mirror leaves out the repositories with a content guard, whose
+# base paths would tell which customer gets which repository.
+HIDE_GUARDED_DISTRIBUTIONS = True
+
+SECRET_KEY = _secrets['secret_key']
+
+# `pulpcore-manager check --deploy` without findings:
+# * drf_spectacular.W001, drf_spectacular.W002: the OpenAPI schema generator complains about the
+#   viewsets of the plugins, nothing about this installation.
+# * security.W004 (SECURE_HSTS_SECONDS), security.W008 (SECURE_SSL_REDIRECT): the API speaks plain
+#   HTTP on the loopback address of the host, TLS ends on Apache in front of the content app.
+SILENCED_SYSTEM_CHECKS = [
+    'drf_spectacular.W001',
+    'drf_spectacular.W002',
+    'security.W004',
+    'security.W008',
+]
+
+# The path the image collects its static files to at build time (Containerfile.core of
+# pulp-oci-images).
+STATIC_ROOT = '/var/lib/operator/static/'
+
+# The container registry of pulp_container is not used. With token authentication on, it demands
+# a key pair and a token server.
+TOKEN_AUTH_DISABLED = True
+{% if pulp__storage_backend == 's3' %}
+
+# Everything under one domain, the content app streams the files from the object storage
+# instead of redirecting the clients to it.
+MEDIA_ROOT = ''
+REDIRECT_TO_OBJECT_STORAGE = False
+STORAGES = {
+    'default': {
+        'BACKEND': 'pulpcore.vendor.storages.backends.s3.S3Storage',
+        'OPTIONS': {
+            'access_key': _secrets['s3_access_key'],
+            'addressing_style': 'path',
+            'bucket_name': {{ pulp__s3_bucket_name | to_json }},
+            'endpoint_url': {{ pulp__s3_endpoint_url | to_json }},
+{% if pulp__s3_region_name | length > 0 %}
+            'region_name': {{ pulp__s3_region_name | to_json }},
+{% endif %}
+            'secret_key': _secrets['s3_secret_key'],
+            'signature_version': 's3v4',
+        },
+    },
+    'staticfiles': {
+        'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage',
+    },
+}
+{% endif %}

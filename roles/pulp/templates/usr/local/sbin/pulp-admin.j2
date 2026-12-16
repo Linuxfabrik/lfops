@@ -1,0 +1,31 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# 2026121601
+#
+# Runs pulp-cli as the Pulp admin user against the local API, e.g. `pulp-admin status` or
+# `pulp-admin rpm repository list`. Used by pulp-sync@.service and pulp-orphan-cleanup.service.
+#
+# The login is the systemd credential pulp-cli.toml. A unit loads it with
+# LoadCredentialEncrypted=, run by hand as root the script decrypts it into a private temporary
+# directory below /run (tmpfs), which is removed on exit. pulp-cli needs a path to a regular
+# file: `--config <(...)` aborts with a traceback (verified with pulp-cli 0.37.0 on Rocky 10), and
+# it reads neither the login from the environment nor the configuration from stdin.
+
+set -o errexit
+set -o nounset
+set -o pipefail
+
+if [ -n "${CREDENTIALS_DIRECTORY:-}" ] && [ -r "${CREDENTIALS_DIRECTORY}/pulp-cli.toml" ]; then
+    pulp --config "${CREDENTIALS_DIRECTORY}/pulp-cli.toml" "$@"
+    exit
+fi
+
+if [ "$(id --user)" -ne 0 ]; then
+    echo "${0##*/}: run as root, only root can decrypt the credential pulp-cli.toml" >&2
+    exit 1
+fi
+
+tmp_dir="$(mktemp --directory --tmpdir=/run pulp-admin.XXXXXXXXXX)"
+trap 'rm --recursive --force -- "${tmp_dir}"' EXIT
+systemd-creds decrypt --name=pulp-cli.toml /etc/credstore.encrypted/pulp-cli.toml "${tmp_dir}/pulp-cli.toml"
+pulp --config "${tmp_dir}/pulp-cli.toml" "$@"

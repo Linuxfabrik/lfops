@@ -1,0 +1,591 @@
+# Ansible Role linuxfabrik.lfops.pulp
+
+This role installs [Pulp 3](https://pulpproject.org/) as a mirror for RPM repositories: rootless Podman containers of the `ghcr.io/pulp/pulp-minimal` image (API, content app and workers), PostgreSQL on the host, and an Apache vHost for a reverse proxy in front that terminates TLS. It mirrors the upstream repositories with their original, signed metadata, so clients only change the URL, keeps them in sync with one systemd timer per repository, and protects selected repositories with HTTP basic authentication.
+
+
+*Available in the next LFOps release.*
+
+
+## How the Role Behaves
+
+* Mirroring: every repository is synchronized with the sync policy `mirror_complete` by default. Pulp then publishes the upstream metadata unchanged, including `repomd.xml.asc`, so clients keep `gpgcheck=1` and `repo_gpgcheck=1` with the upstream key. Pulp refuses `mirror_complete` for repositories that use `xml:base`, keep packages outside the repository root or ship delta RPMs; set `sync_policy: 'mirror_content_only'` for those. Pulp then writes metadata of its own, which are not signed, so clients need `repo_gpgcheck=0` for them (`gpgcheck=1` still checks the packages).
+* Every package is downloaded during the sync (download policy `immediate`), and a repository keeps one version only. There is no rollback to an earlier repository version: sync against another upstream instead.
+* Each repository gets a `pulp-sync@<name>.timer`, every 2 hours by default. A sync runs `pulp-sync <name>`, which waits for the Pulp task, so the syncs of one repository never overlap. A failed sync fails its unit, where `systemctl --failed` and the monitoring pick it up. Pulp skips a sync if the upstream `repomd.xml` did not change. `pulp-orphan-cleanup.timer` removes once a day what no repository references anymore, which the mirror syncs leave behind.
+* URL layout: the Apache vHost forwards everything below `/` to the content app, so the `base_path` of a repository is its path on the mirror (e.g. `https://mirror.example.com/el/10/x86_64/baseos/`). The content app lists the repositories and their directories, but leaves out the guarded ones. The REST API is published on `127.0.0.1:24817` only and not forwarded.
+* Access: a repository that no access group selects is public. One that an access group selects requires HTTP basic authentication from a member of the group, see `pulp__access_groups__host_var`. The content app answers with 403 without a `WWW-Authenticate` header, so clients have to send the credentials right away, as dnf does with `username=` and `password=` in the `.repo` file:
+
+    ```ini
+    [customer-a-internal]
+    name=Internal packages of customer A
+    baseurl=https://mirror.example.com/customer-a/el/10/x86_64/internal/
+    gpgcheck=1
+    password=linuxfabrik
+    repo_gpgcheck=0
+    username=customer-a
+    ```
+
+* Storage: the packages are stored below `/opt/pulp/storage` by default, or in an S3 object storage with `pulp__storage_backend: 's3'`. With S3, the content app streams the files from the object storage, so clients only ever talk to the mirror.
+* Updates: the containers carry `AutoUpdate=registry`, and `podman-auto-update.timer` of the user `pulp` pulls the tag in `pulp__version` again once a day and restarts the containers whose image changed. On its start, the API container migrates the database; the content app and the workers wait for it. Which releases arrive by themselves depends on the tag, see `pulp__version`.
+* Secrets: the database password, the Django `SECRET_KEY`, the database encryption key and the S3 keys are stored as user-scoped systemd credentials of the user `pulp` (`~pulp/.config/credstore.encrypted/`). Each container decrypts them at its start into its runtime directory and mounts them read-only below `/run/secrets/`; they are in no file below `/etc` and in no container environment. The login of the Pulp admin for the sync and cleanup units is the system credential `/etc/credstore.encrypted/pulp-cli.toml`. Without a TPM2 chip, a copy of the disk is enough to decrypt the credentials. With a TPM2 chip, they are bound to the Secure Boot state, so after a firmware or Secure Boot change the containers and the timers fail to start until the role runs again.
+* The containers run as the unprivileged user `pulp` with lingering enabled, without capabilities, with `NoNewPrivileges`, and confined by SELinux (`container_t`). A changed configuration or secret restarts them.
+* `/usr/local/sbin/pulp-admin` runs [pulp-cli](https://github.com/pulp/pulp-cli) as the Pulp admin against the local API, e.g. `pulp-admin status` or `pulp-admin task list --state failed`. Run it as root.
+* The role manages the Pulp admin user, its password and the objects described in the inventory. Objects created by hand through the API stay untouched.
+* Backups: the database is dumped by the `postgresql_server` role. The container images and the packages below `/opt/pulp/storage` are excluded from the duplicity backup, since they are downloaded again.
+
+
+## Known Limitations
+
+* RHEL 10 and its clones only: pulp-cli comes from EPEL, the SELinux setup is written for the Red Hat family, and only RHEL 10 is tested.
+* RPM repositories only.
+* A repository belongs to at most one access group, since a distribution carries one content guard. A repository that two access groups select aborts the run.
+* Pulp does not return the login and the client key of a remote, and the passwords of its users. The role sets them when it creates the remote or the user; use `update_credentials` or `update_password` to change them.
+
+
+## Dependent Roles
+
+Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/README.md) that installs this role runs these for you. Optional ones can be disabled via the playbook's skip variables.
+
+* The EPEL repository must be enabled (role: [linuxfabrik.lfops.repo_epel](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_epel)), and with it CRB on Rocky (role: [linuxfabrik.lfops.repo_baseos](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_baseos)). It provides pulp-cli.
+* The `tun` kernel module must not be blocked (role: [linuxfabrik.lfops.kernel_modules](https://github.com/Linuxfabrik/lfops/tree/main/roles/kernel_modules)). The rootless containers network through pasta, which needs it.
+* PostgreSQL must be installed, with the database and its user (roles: [linuxfabrik.lfops.repo_postgresql](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_postgresql), [linuxfabrik.lfops.python](https://github.com/Linuxfabrik/lfops/tree/main/roles/python), [linuxfabrik.lfops.postgresql_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/postgresql_server)).
+* `semanage` must be available, and Apache must be allowed to connect to the content app (roles: [linuxfabrik.lfops.policycoreutils](https://github.com/Linuxfabrik/lfops/tree/main/roles/policycoreutils), [linuxfabrik.lfops.selinux](https://github.com/Linuxfabrik/lfops/tree/main/roles/selinux)).
+* The user `pulp` must exist with lingering enabled (role: [linuxfabrik.lfops.login](https://github.com/Linuxfabrik/lfops/tree/main/roles/login)).
+* Podman must be installed and the Quadlets deployed (role: [linuxfabrik.lfops.podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers)). This role runs it itself, since it talks to the API right afterwards.
+* Apache httpd must serve the mirror (role: [linuxfabrik.lfops.apache_httpd](https://github.com/Linuxfabrik/lfops/tree/main/roles/apache_httpd)), with the vHost this role injects: plain HTTP on port 80 for the reverse proxy in front.
+
+These roles are not enabled by default; enable them via the playbook's skip variables if needed:
+
+* Without a reverse proxy in front, the TLS certificate of `pulp__domain` can be requested from Let's Encrypt (role: [linuxfabrik.lfops.acme_sh](https://github.com/Linuxfabrik/lfops/tree/main/roles/acme_sh)), together with the repository providing acme.sh (role: [linuxfabrik.lfops.repo_linuxfabrik](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_linuxfabrik)), see "Reverse Proxy in Front of Pulp" below.
+
+
+## Requirements
+
+* A reverse proxy in front of the host that terminates TLS for `pulp__domain`, see "Reverse Proxy in Front of Pulp" below. Pulp builds its URLs with `https://`.
+* Outbound HTTPS access from the host to `ghcr.io` and to the upstream repositories.
+* Disk space for the images (3 GB, checked before the installation) and, with the local storage, for all mirrored packages.
+* Optional: an S3 bucket with an access key, see `pulp__storage_backend`.
+
+Manual steps:
+
+* Allow the `tun` kernel module in the inventory, so that the `kernel_modules` role, which `setup_basic` runs, does not block it again:
+
+    ```yaml
+    kernel_modules__modules__host_var:
+      - name: 'tun'
+        enabled: true
+    ```
+
+
+## Reverse Proxy in Front of Pulp
+
+The vHost of `setup_pulp` serves plain HTTP on port 80 (`pulp__vhost_virtualhost_port`). TLS ends on the reverse proxy, which forwards everything to that vHost and passes the `Host` header on, since the vHost only answers to `pulp__domain`. On the reverse proxy, in this example with `mirror.example.com` as `pulp__domain` and `pulp-host.example.com` as the Pulp host:
+
+```apache
+ProxyPreserveHost   On
+ProxyTimeout        600
+ProxyPass           / http://pulp-host.example.com/
+ProxyPassReverse    / http://pulp-host.example.com/
+```
+
+So that the logs and fail2ban on the Pulp host see the clients instead of the proxy, list the proxy in `apache_httpd__mod_remoteip_internal_proxy` there.
+
+Without a reverse proxy, the vHost terminates TLS itself. An inventory entry with the same `conf_server_name` and `virtualhost_port` is merged into the vHost of the role key by key, so its `raw` replaces the one of the role and repeats it:
+
+```yaml
+pulp__vhost_virtualhost_port: 443
+setup_pulp__skip_acme_sh: false
+
+acme_sh__certificates:
+  - name: 'mirror.example.com'
+
+apache_httpd__vhosts__host_var:
+  - conf_server_name: 'mirror.example.com'
+    virtualhost_port: 80
+    template: 'redirect'
+  - conf_server_name: 'mirror.example.com'
+    virtualhost_port: 443
+    raw: |-
+      # ssl_module
+      SSLEngine on
+      SSLCertificateFile      /etc/pki/tls/certs/mirror.example.com.crt
+      SSLCertificateKeyFile   /etc/pki/tls/private/mirror.example.com.key
+      SSLCertificateChainFile /etc/pki/tls/certs/mirror.example.com-chain.crt
+
+      RequestHeader unset X-Forwarded-For
+      RequestHeader unset X-Forwarded-Host
+      RequestHeader unset X-Forwarded-Port
+      RequestHeader set X-Forwarded-Proto "https"
+
+      ProxyPass / http://127.0.0.1:24816/pulp/content/
+      ProxyPassReverse / http://127.0.0.1:24816/pulp/content/
+```
+
+
+## Tags
+
+`pulp`
+
+* Installs pulp-cli, deploys `/etc/pulp/settings.py` and the secrets, runs the containers, sets the password of the Pulp admin, and manages the access groups, users and repositories, the sync and cleanup timers.
+* Triggers: restart of the containers whose configuration or secrets changed.
+
+`pulp:configure`
+
+* Deploys `/etc/pulp/settings.py`, the secrets, `pulp-admin`, `pulp-sync` and the units of the timers.
+* Triggers: none.
+
+`pulp:containers`
+
+* Deploys the Quadlets of the containers and `podman-auto-update.timer` of the user `pulp`, and starts the containers.
+* Triggers: restart of the containers whose configuration or secrets changed.
+
+`pulp:rbac`
+
+* Manages the access groups, their content guards, and the users.
+* Triggers: none.
+
+`pulp:repositories`
+
+* Manages the remotes, repositories and distributions.
+* Triggers: none.
+
+`pulp:state`
+
+* Enables or disables the sync and cleanup timers.
+* Triggers: none.
+
+
+## Mandatory Role Variables
+
+`pulp__admin_login`
+
+* Login of the Pulp admin user. The role creates it, sets its password and manages Pulp through it.
+* Type: Dictionary. Keys `username` and `password`.
+
+`pulp__database_fields_key`
+
+* Key Pulp encrypts the credentials of the remotes with in the database: 32 random bytes encoded with base64 (`openssl rand -base64 32`). Without it, Pulp cannot read these credentials anymore, so keep it safe.
+* Type: String.
+
+`pulp__database_login`
+
+* Login of the PostgreSQL user owning the Pulp database.
+* Type: Dictionary. Keys `username` and `password`.
+
+`pulp__domain`
+
+* Domain of the mirror. Apache serves it, Pulp builds its content URLs from `https://<pulp__domain>`, and the TLS certificate is expected under this name.
+* Type: String.
+
+`pulp__secret_key`
+
+* Django `SECRET_KEY` of Pulp, at least 50 characters.
+* Type: String.
+
+`pulp__version`
+
+* Tag of the [`ghcr.io/pulp/pulp-minimal`](https://github.com/pulp/pulp-oci-images/pkgs/container/pulp-minimal) image. The role deploys it on every run, and `podman-auto-update.timer` pulls it again once a day:
+
+    * `stable` follows the latest release, minor releases and their database migrations included.
+    * The tag of a minor release such as `3.126` follows its patch releases only. Changing it to the next minor release upgrades Pulp on the next run.
+
+* Type: String.
+
+Example:
+```yaml
+# mandatory
+pulp__admin_login:
+  username: 'admin'
+  password: 'linuxfabrik'
+# 43 random characters of the base64 alphabet plus the padding make the 32 bytes Pulp expects
+pulp__database_fields_key: "{{ lookup('linuxfabrik.lfops.bitwarden_item',
+    {
+      'hostname': inventory_hostname,
+      'purpose': 'Pulp database encryption key',
+      'username': 'database_fields.symmetric.key',
+      'password_length': 43,
+      'password_choice': 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',
+      'collection_id': lfops__bitwarden_collection_id,
+      'organization_id': lfops__bitwarden_organization_id,
+    },
+  )['password'] ~ '=' }}"
+pulp__database_login:
+  username: 'pulp'
+  password: 'linuxfabrik'
+pulp__domain: 'mirror.example.com'
+pulp__secret_key: 'linuxfabrik-linuxfabrik-linuxfabrik-linuxfabrik-linuxfabrik'
+pulp__version: 'stable'
+```
+
+
+## Optional Role Variables
+
+`pulp__access_groups__host_var` / `pulp__access_groups__group_var`
+
+* Access groups. Each one becomes a Pulp group and an `RBACContentGuard` of the same name, the repositories it selects get that guard, and the members of the group may download from them. A repository that no access group selects is public.
+* Type: List of dictionaries.
+* Default: `[]`
+* Subkeys:
+
+    * `name`:
+
+        * Mandatory. Name of the access group, of its Pulp group and of its content guard.
+        * Type: String.
+
+    * `description`:
+
+        * Optional. Description of the content guard.
+        * Type: String.
+        * Default: `'Download access for <name>'`
+
+    * `labels`:
+
+        * Optional. Selects the repositories whose `labels` contain all of these. Combined with `repositories`, both select.
+        * Type: Dictionary.
+        * Default: `{}`
+
+    * `repositories`:
+
+        * Optional. Selects these repositories by name.
+        * Type: List of strings.
+        * Default: `[]`
+
+    * `state`:
+
+        * Optional. `present` or `absent`. `absent` removes the Pulp group and the content guard, which makes its repositories public again.
+        * Type: String.
+        * Default: `'present'`
+
+`pulp__api_workers`
+
+* Number of gunicorn workers in the API container.
+* Type: Number.
+* Default: `2`
+
+`pulp__auto_update_on_calendar`
+
+* When `podman-auto-update.timer` of the user `pulp` pulls the image again, in systemd calendar format.
+* Type: String.
+* Default: `'*-*-* 04:{{ 59 | random(seed=inventory_hostname) }}:00'`
+
+`pulp__container_enabled`
+
+* Whether the containers start at boot.
+* Type: Bool.
+* Default: `true`
+
+`pulp__container_state`
+
+* State of the containers. With `stopped`, the role leaves the API objects alone and disables the timers.
+* Type: String. One of `started`, `stopped`.
+* Default: `'started'`
+
+`pulp__content_workers`
+
+* Number of gunicorn workers in the content container.
+* Type: Number.
+* Default: `2`
+
+`pulp__database_name`
+
+* Name of the PostgreSQL database.
+* Type: String.
+* Default: `'pulp'`
+
+`pulp__orphan_cleanup_on_calendar`
+
+* When `pulp-orphan-cleanup.timer` runs, in systemd calendar format.
+* Type: String.
+* Default: `'*-*-* 03:{{ 59 | random(seed=inventory_hostname) }}:00'`
+
+`pulp__repositories__host_var` / `pulp__repositories__group_var`
+
+* RPM repositories to mirror. Each entry becomes a remote, a repository and a distribution of the same name in Pulp, and a sync timer.
+* Type: List of dictionaries.
+* Default: `[]`
+* Subkeys:
+
+    * `name`:
+
+        * Mandatory. Name of the repository in Pulp, and the instance of its sync timer.
+        * Type: String.
+
+    * `remote`:
+
+        * Mandatory. The upstream repository.
+        * Type: Dictionary.
+        * Subkeys:
+
+            * `url`:
+
+                * Mandatory. URL of the upstream repository, the directory that holds `repodata/`.
+                * Type: String.
+
+            * `ca_cert`:
+
+                * Optional. PEM certificate of the CA the upstream TLS certificate is checked against.
+                * Type: String.
+
+            * `client_cert`:
+
+                * Optional. PEM client certificate for the upstream, e.g. for the Red Hat CDN.
+                * Type: String.
+
+            * `client_key`:
+
+                * Optional. PEM key of the client certificate. See `update_credentials`.
+                * Type: String.
+
+            * `download_concurrency`:
+
+                * Optional. Number of parallel downloads from the upstream.
+                * Type: Number.
+
+            * `login`:
+
+                * Optional. HTTP basic authentication for the upstream, with the keys `username` and `password`. See `update_credentials`.
+                * Type: Dictionary.
+
+            * `proxy_url`:
+
+                * Optional. HTTP proxy to the upstream.
+                * Type: String.
+
+            * `rate_limit`:
+
+                * Optional. Maximum number of requests per second to the upstream.
+                * Type: Number.
+
+            * `tls_validation`:
+
+                * Optional. Whether to check the TLS certificate of the upstream.
+                * Type: Bool.
+
+    * `base_path`:
+
+        * Optional. Path of the repository on the mirror, e.g. `el/10/x86_64/baseos`.
+        * Type: String.
+        * Default: `name`
+
+    * `description`:
+
+        * Optional. Description of the repository in Pulp.
+        * Type: String.
+
+    * `labels`:
+
+        * Optional. Key/value pairs that `pulp__access_groups` select repositories by.
+        * Type: Dictionary.
+
+    * `state`:
+
+        * Optional. `present` or `absent`. `absent` removes the distribution, the repository, the remote and the sync timer; the packages go with the next orphan cleanup.
+        * Type: String.
+        * Default: `'present'`
+
+    * `sync_on_calendar`:
+
+        * Optional. When the repository is synchronized, in systemd calendar format.
+        * Type: String.
+        * Default: `pulp__sync_on_calendar`
+
+    * `sync_policy`:
+
+        * Optional. `mirror_complete` publishes the upstream metadata unchanged. `mirror_content_only` is for the repositories that Pulp refuses to mirror completely, see "How the Role Behaves".
+        * Type: String.
+        * Default: `'mirror_complete'`
+
+    * `update_credentials`:
+
+        * Optional. Sends the `login` and the `client_key` to Pulp on every run, which is how they are changed on an existing remote. Remove it afterwards, otherwise the role reports a change on every run.
+        * Type: Bool.
+        * Default: `false`
+
+`pulp__storage_backend`
+
+* Where Pulp stores the packages. `local` is `/opt/pulp/storage` on the host, `s3` is an S3 object storage, see "Optional Role Variables - S3 Storage". Changing it does not move the existing packages.
+* Type: String. One of `local`, `s3`.
+* Default: `'local'`
+
+`pulp__sync_on_calendar`
+
+* When a repository is synchronized, unless it sets its own `sync_on_calendar`, in systemd calendar format. Each timer additionally waits a random delay of up to 15 minutes.
+* Type: String.
+* Default: `'*-*-* 00/2:{{ 59 | random(seed=inventory_hostname) }}:00'`
+
+`pulp__user_home_directory`
+
+* Home directory of the user `pulp`, which also holds the local storage.
+* Type: String.
+* Default: `'/opt/pulp'`
+
+`pulp__users__host_var` / `pulp__users__group_var`
+
+* Pulp users, the consumers of the guarded repositories. Their access groups grant them the download access.
+* Type: List of dictionaries.
+* Default: `[]`
+* Subkeys:
+
+    * `username`:
+
+        * Mandatory. Username.
+        * Type: String.
+
+    * `email`:
+
+        * Optional. Email address.
+        * Type: String.
+
+    * `first_name`:
+
+        * Optional. First name.
+        * Type: String.
+
+    * `groups`:
+
+        * Optional. The access groups the user is a member of.
+        * Type: List of strings.
+        * Default: `[]`
+
+    * `is_active`:
+
+        * Optional. `false` locks the user out without deleting it.
+        * Type: Bool.
+
+    * `last_name`:
+
+        * Optional. Last name.
+        * Type: String.
+
+    * `password`:
+
+        * Optional. Password for the HTTP basic authentication. Set when the user is created, see `update_password`.
+        * Type: String.
+
+    * `state`:
+
+        * Optional. `present` or `absent`.
+        * Type: String.
+        * Default: `'present'`
+
+    * `update_password`:
+
+        * Optional. Sends the `password` on every run, which is how it is changed. Remove it afterwards, otherwise the role reports a change on every run.
+        * Type: Bool.
+        * Default: `false`
+
+`pulp__vhost_virtualhost_port`
+
+* Port of the Apache vHost of the mirror, see "Reverse Proxy in Front of Pulp".
+* Type: Number.
+* Default: `80`
+
+`pulp__workers`
+
+* Number of worker containers. Each one runs one task at a time, such as a sync.
+* Type: Number.
+* Default: `2`
+
+Example:
+```yaml
+# optional
+pulp__access_groups__host_var:
+  - name: 'customer-a'
+    labels:
+      customer: 'a'
+pulp__api_workers: 2
+pulp__auto_update_on_calendar: '*-*-* 04:15:00'
+pulp__container_enabled: true
+pulp__container_state: 'started'
+pulp__content_workers: 4
+pulp__database_name: 'pulp'
+pulp__orphan_cleanup_on_calendar: '*-*-* 03:15:00'
+pulp__repositories__host_var:
+  - name: 'el10-baseos'
+    base_path: 'el/10/x86_64/baseos'
+    remote:
+      url: 'https://dl.rockylinux.org/pub/rocky/10/BaseOS/x86_64/os/'
+  - name: 'el10-epel'
+    base_path: 'el/10/x86_64/epel'
+    remote:
+      url: 'https://dl.fedoraproject.org/pub/epel/10/Everything/x86_64/'
+    sync_on_calendar: '*-*-* 00/4:30:00'
+  - name: 'customer-a-internal'
+    base_path: 'customer-a/el/10/x86_64/internal'
+    labels:
+      customer: 'a'
+    remote:
+      url: 'https://repo.example.com/internal/el10/'
+      login:
+        username: 'mirror'
+        password: 'linuxfabrik'
+    sync_policy: 'mirror_content_only'
+pulp__storage_backend: 's3'
+pulp__sync_on_calendar: '*-*-* 00/2:10:00'
+pulp__user_home_directory: '/opt/pulp'
+pulp__users__host_var:
+  - username: 'customer-a'
+    password: 'linuxfabrik'
+    groups:
+      - 'customer-a'
+pulp__vhost_virtualhost_port: 80
+pulp__workers: 4
+```
+
+
+## Optional Role Variables - S3 Storage
+
+With `pulp__storage_backend: 's3'`, Pulp stores the packages in an S3 object storage. `pulp__s3_bucket_name`, `pulp__s3_endpoint_url` and `pulp__s3_login` are then mandatory.
+
+`pulp__s3_bucket_name`
+
+* Name of the bucket.
+* Type: String.
+
+`pulp__s3_endpoint_url`
+
+* URL of the object storage.
+* Type: String.
+
+`pulp__s3_login`
+
+* Access key (`username`) and secret key (`password`) of the object storage.
+* Type: Dictionary.
+* Default: `{}`
+
+`pulp__s3_region_name`
+
+* Region of the object storage, if it needs one.
+* Type: String.
+* Default: `''`
+
+Example:
+```yaml
+# optional
+pulp__s3_bucket_name: 'mirror'
+pulp__s3_endpoint_url: 'https://fsn1.your-objectstorage.com'
+pulp__s3_login:
+  username: 'linuxfabrik'
+  password: 'linuxfabrik'
+pulp__s3_region_name: 'fsn1'
+```
+
+
+## Troubleshooting
+
+**A sync fails with "This repository uses features which are incompatible with 'mirror' sync"**
+
+* The upstream uses `xml:base`, packages outside the repository root or delta RPMs. Set `sync_policy: 'mirror_content_only'` for the repository, and `repo_gpgcheck=0` on its clients.
+
+**A sync timer or `pulp-orphan-cleanup.service` failed**
+
+* `journalctl --unit 'pulp-sync@<name>.service'` shows the error. The instance name is systemd-escaped (`el10\x2dbaseos` for `el10-baseos`); `systemctl list-timers 'pulp-sync@*'` lists them. Sync by hand with the plain name: `pulp-sync el10-baseos`.
+
+
+## License
+
+[The Unlicense](https://unlicense.org/)
+
+
+## Author Information
+
+[Linuxfabrik GmbH, Zurich](https://www.linuxfabrik.ch)

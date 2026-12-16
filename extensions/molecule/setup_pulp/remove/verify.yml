@@ -1,0 +1,108 @@
+# Verifies the removal. The order the role removes things in is what makes this possible at all:
+# a distribution references its repository and a repository references its remote, so Pulp refuses
+# to delete either while the other still points at it. An unhandled order fails the converge step
+# and verify.yml never runs.
+- name: 'Verify the Pulp objects are removed'
+  hosts: 'systems_under_test'
+  gather_facts: false
+
+  vars:
+    __molecule__api_url: 'http://127.0.0.1:24817/pulp/api/v3'
+    __molecule__sync_unit: 'pulp-sync@molecule\x2dguarded'
+
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: 'admin'
+      url_password: 'linuxfabrik'
+      force_basic_auth: true
+      return_content: true
+
+  tasks:
+
+    - name: 'GET /pulp/api/v3/distributions/rpm/rpm/?name=molecule-guarded'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/distributions/rpm/rpm/?name=molecule-guarded'
+      register: '__molecule__distribution_result'
+
+    - name: 'Assert the distribution is gone'
+      ansible.builtin.assert:
+        that: '__molecule__distribution_result["json"]["count"] == 0'
+
+    - name: 'GET /pulp/api/v3/repositories/rpm/rpm/?name=molecule-guarded'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/repositories/rpm/rpm/?name=molecule-guarded'
+      register: '__molecule__repository_result'
+
+    - name: 'Assert the repository is gone'
+      ansible.builtin.assert:
+        that: '__molecule__repository_result["json"]["count"] == 0'
+
+    # A remote outlives the repository that used it, and holds the upstream credentials, so it
+    # has to be removed explicitly rather than left behind as an orphan.
+    - name: 'GET /pulp/api/v3/remotes/rpm/rpm/?name=molecule-guarded'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/remotes/rpm/rpm/?name=molecule-guarded'
+      register: '__molecule__remote_result'
+
+    - name: 'Assert the remote is gone'
+      ansible.builtin.assert:
+        that: '__molecule__remote_result["json"]["count"] == 0'
+
+    - name: 'GET /pulp/api/v3/contentguards/core/rbac/?name=molecule-customer'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/contentguards/core/rbac/?name=molecule-customer'
+      register: '__molecule__guard_result'
+
+    - name: 'Assert the content guard is gone'
+      ansible.builtin.assert:
+        that: '__molecule__guard_result["json"]["count"] == 0'
+
+    - name: 'GET /pulp/api/v3/groups/?name=molecule-customer'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/groups/?name=molecule-customer'
+      register: '__molecule__group_result'
+
+    - name: 'Assert the access group is gone'
+      ansible.builtin.assert:
+        that: '__molecule__group_result["json"]["count"] == 0'
+
+    - name: 'GET /pulp/api/v3/users/?username=molecule-consumer'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/users/?username=molecule-consumer'
+      register: '__molecule__user_result'
+
+    - name: 'Assert the consumer is gone'
+      ansible.builtin.assert:
+        that: '__molecule__user_result["json"]["count"] == 0'
+
+    # A timer left behind would keep syncing a repository nobody asked for, and would fail every
+    # time because the repository it names no longer exists.
+    - name: 'find /etc/systemd/system -name pulp-sync@*.timer'
+      ansible.builtin.find:
+        paths: '/etc/systemd/system'
+        patterns: 'pulp-sync@*.timer'
+      register: '__molecule__timers_result'
+
+    - name: 'Assert the sync timer is gone'
+      ansible.builtin.assert:
+        that: '__molecule__timers_result["files"] | length == 0'
+
+    - name: 'systemctl list-units --all pulp-sync@*.timer' # noqa command-instead-of-module (read-only state query)
+      ansible.builtin.command: 'systemctl list-units --all --no-legend "pulp-sync@*.timer"'
+      changed_when: false
+      register: '__molecule__list_units_result'
+
+    - name: 'Assert systemd no longer knows the timer'
+      ansible.builtin.assert:
+        that: '__molecule__sync_unit not in __molecule__list_units_result["stdout"]'
+
+    # Pulp itself has to survive the removal of its content: this is a repository being retired,
+    # not the server being decommissioned.
+    - name: 'GET /pulp/api/v3/status/'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/status/'
+      register: '__molecule__status_result'
+
+    - name: 'Assert Pulp is still running'
+      ansible.builtin.assert:
+        that: '__molecule__status_result["json"]["database_connection"]["connected"]'

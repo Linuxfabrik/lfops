@@ -69,6 +69,7 @@ dependencies:
   'freeipa.ansible_freeipa': '*'
   'hetzner.hcloud': '*'
   'openstack.cloud': '*'
+  'pulp.squeezer': '*'
 
 # The URL of the originating SCM repository
 repository: 'https://github.com/linuxfabrik/lfops'

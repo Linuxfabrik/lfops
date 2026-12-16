@@ -1,0 +1,28 @@
+# Replaces the shared vm-prepare.yml for this sub-scenario (see molecule.yml), so it imports it
+# first and only adds the starting point on top.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../../playbooks/vm-prepare.yml'
+
+
+# The installation without the objects that group_vars add, which `check` then previews.
+- name: 'Install Pulp without the new objects'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.setup_pulp'
+  vars:
+
+    pulp__access_groups__group_var:
+      - name: 'molecule-customer'
+        labels:
+          customer: 'molecule'
+
+    pulp__repositories__group_var:
+      - name: 'molecule-guarded'
+        labels:
+          customer: 'molecule'
+        remote:
+          url: 'https://fixtures.pulpproject.org/rpm-unsigned/'
+
+    pulp__users__group_var:
+      - username: 'molecule-consumer'
+        password: 'linuxfabrik'
+        groups:
+          - 'molecule-customer'

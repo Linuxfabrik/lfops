@@ -43,6 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:pulp, playbook:setup_pulp**: A Pulp 3 mirror for RPM repositories that keeps the upstream signatures.
 * **role:repo_proxysql, role:proxysql**: Add support for ProxySQL 3.1.
 * **plugin:uptimerobot_monitor, role:uptimerobot**: Monitors take `regions`, the regions they are checked from, and six more options such as `response_time_threshold` and `ip_version`.
 * **role:freeradius, playbook:freeradius**: FreeRADIUS for logins to network devices against LDAP / Active Directory and for network access by EAP-TLS client certificate or MAC address, each with an allowlist.
