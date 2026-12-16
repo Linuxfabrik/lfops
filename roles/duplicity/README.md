@@ -156,7 +156,7 @@ duplicity__swift_login:
     * `/data` (Nextcloud and Moodle data)
     * `/etc`
     * `/home`
-    * `/opt`, without the container images in `/opt/bitwarden-server/.local/share/containers` and the live database files in `/opt/bitwarden-server/mssql/data` of the [bitwarden_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/bitwarden_server) role, whose database is dumped to `/backup`
+    * `/opt`, without the container images in `/opt/bitwarden-server/.local/share/containers` and the live database files in `/opt/bitwarden-server/mssql/data` of the [bitwarden_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/bitwarden_server) role, whose database is dumped to `/backup`, and without the container images in `/opt/pulp/.local/share/containers` and the mirrored packages in `/opt/pulp/storage` of the [pulp](https://github.com/Linuxfabrik/lfops/tree/main/roles/pulp) role, which the next sync downloads again
     * `/root`
     * `/srv` (Shiny Server apps)
     * `/var/lib/aide` (the AIDE database, see the [aide](https://github.com/Linuxfabrik/lfops/tree/main/roles/aide) role)

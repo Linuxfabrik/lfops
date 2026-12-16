@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+# 2026121501
+
+[Unit]
+Description=Synchronize the Pulp repository %I
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# %I unescapes the instance name, which tasks/timers.yml escaped with systemd-escape
+ExecStart=/usr/local/sbin/pulp-sync %I
+LoadCredentialEncrypted=pulp-cli.toml

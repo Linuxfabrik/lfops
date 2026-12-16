@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# 2026121501
+
+[Unit]
+Description=Remove the content and artifacts no Pulp repository version references anymore
+
+[Timer]
+OnCalendar={{ pulp__orphan_cleanup_on_calendar }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

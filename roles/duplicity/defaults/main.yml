@@ -34,11 +34,14 @@ duplicity__backup_sources__role_var:
     divide: false
     state: 'present'
   # bitwarden_server: the live database files (the dump is in /backup) and the container images
+  # pulp: the container images and the mirrored packages, which the next sync downloads again
   - path: '/opt'
     divide: false
     excludes:
       - '/opt/bitwarden-server/.local/share/containers'
       - '/opt/bitwarden-server/mssql/data'
+      - '/opt/pulp/.local/share/containers'
+      - '/opt/pulp/storage'
     state: 'present'
   - path: '/root'
     divide: false
