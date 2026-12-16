@@ -55,8 +55,9 @@ aide__rules__role_var:
     attributes: 'CONTENT'
   # Not in the shipped list. Runtime data of Bitwarden (bitwarden_server role): the files users
   # attach to vault items, the logs of its containers and the databases of its SQL Server. The
-  # configuration, the certificate and the keys in /opt/bitwarden-server stay covered. Verified
-  # with Bitwarden 2026.11.3 and aide 0.19.2 on Rocky 10.
+  # configuration, the certificate and the keys in /opt/bitwarden-server stay covered. Logs
+  # and databases verified with Bitwarden 2026.11.3 and aide 0.19.2 on Rocky 10, the attachments
+  # only with `aide --path-check`.
   - path: '/opt/bitwarden-server/core/attachments'
     type: 'negative'
   - path: '/opt/bitwarden-server/logs'
