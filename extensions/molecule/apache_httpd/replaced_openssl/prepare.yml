@@ -1,0 +1,32 @@
+- name: 'Prepare the VMs'
+  ansible.builtin.import_playbook: '../../playbooks/vm-prepare.yml'
+
+
+# An Apache without a list of groups, as a host has it that was deployed before the role set one.
+- name: 'Deploy Apache without restricted key exchange groups'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.apache_httpd'
+  vars:
+    apache_httpd__mod_ssl_ssl_openssl_conf_cmd_groups: ''
+
+
+- name: 'Replace OpenSSL below the running Apache'
+  hosts:
+    - 'systems_under_test'
+  become: true
+
+  tasks:
+
+    # A package update replaces the files, so that a running process keeps the deleted ones. No
+    # older OpenSSL is at hand in the repositories, so the files are replaced by copies of
+    # themselves, which looks the same to the role.
+    - name: 'cp libcrypto.so.3, libssl.so.3; mv'
+      ansible.builtin.shell:
+        cmd: |-
+          set -e -o pipefail
+          for lib in $(ldconfig --print-cache | awk '/lib(crypto|ssl)\.so\.3 .*x86-64/ {print $NF}'); do
+              lib=$(readlink --canonicalize "$lib")
+              cp --archive "$lib" "$lib.molecule"
+              mv --force "$lib.molecule" "$lib"
+          done
+        executable: '/bin/bash'
+      changed_when: true # always replaces the files

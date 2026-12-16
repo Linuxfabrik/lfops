@@ -1,0 +1,17 @@
+- name: 'Restart Apache the way the role asks for'
+  hosts:
+    - 'systems_under_test'
+  become: true
+
+  tasks:
+
+    - name: 'systemctl restart httpd'
+      ansible.builtin.service:
+        name: '{{ (ansible_facts["os_family"] == "RedHat") | ternary("httpd", "apache2") }}'
+        state: 'restarted'
+
+    - name: 'touch /run/molecule-apache-restarted'
+      ansible.builtin.file:
+        path: '/run/molecule-apache-restarted'
+        state: 'touch'
+        mode: 0o644

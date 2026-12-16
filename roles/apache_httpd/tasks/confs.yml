@@ -23,6 +23,71 @@
     - 'item["state"] | d("present") == "absent"'
   loop: '{{ apache_httpd__conf__combined_var }}'
 
+- name: 'Install openssl to query the key exchange groups it supports'
+  ansible.builtin.package:
+    name: 'openssl'
+    state: 'present'
+  register: '__apache_httpd__openssl_install_result'
+  retries: 3 # ride out a brief outage of the package repository
+  delay: 10
+
+# The next three tasks decide on the default of apache_httpd__mod_ssl_ssl_openssl_conf_cmd_groups.
+# With a group OpenSSL does not know, `httpd -t` reports "Syntax OK", but httpd does not start.
+# The OS version does not tell which groups it knows: Rocky 9.4 (OpenSSL 3.0) and 9.6 (3.2) lack the
+# hybrid groups that Rocky 9.9 (3.5) has. OpenSSL 1.1.1 on Rocky 8 does not know the option and
+# exits with 1.
+- name: 'openssl list -kem-algorithms'
+  ansible.builtin.command: 'openssl list -kem-algorithms'
+  register: '__apache_httpd__openssl_kem_algorithms_result'
+  changed_when: false
+  check_mode: false # run task even if `--check` is specified
+  failed_when: '__apache_httpd__openssl_kem_algorithms_result["rc"] not in [0, 1]'
+  when:
+    - 'not (ansible_check_mode and __apache_httpd__openssl_install_result is changed)'
+
+# A running httpd keeps the OpenSSL it started with, also across a reload. If the package was updated
+# from 3.2 to 3.5 since, a reload with the hybrid groups ends httpd (AH02407, AH02312), although a
+# restart would work. Verified with httpd 2.4.62 on Rocky 9.6, updated to OpenSSL 3.5.10.
+# 0: httpd uses a replaced OpenSSL, 1: it does not, 2: httpd is not running.
+- name: 'grep "libssl.so.* (deleted)" /proc/<MainPID of {{ __apache_httpd__service_name }}>/maps'
+  ansible.builtin.shell:
+    cmd: >-
+      grep --quiet 'libssl\.so.* (deleted)$'
+      "/proc/$(systemctl show --property=MainPID --value '{{ __apache_httpd__service_name }}')/maps"
+    executable: '/bin/bash'
+  register: '__apache_httpd__replaced_openssl_result'
+  changed_when: false
+  check_mode: false # run task even if `--check` is specified
+  failed_when: '__apache_httpd__replaced_openssl_result["rc"] not in [0, 1, 2]'
+
+# httpd already runs with the hybrid groups, so a replaced OpenSSL knows them as well
+- name: 'grep X25519MLKEM768 {{ __apache_httpd__config_path }}/{{ __apache_httpd__config_prefix }}conf-available/ssl.conf'
+  ansible.builtin.command:
+    cmd: >-
+      grep --quiet '^SSLOpenSSLConfCmd Groups .*X25519MLKEM768'
+      {{ __apache_httpd__config_path }}/{{ __apache_httpd__config_prefix }}conf-available/ssl.conf
+  register: '__apache_httpd__hybrid_groups_deployed_result'
+  changed_when: false
+  check_mode: false # run task even if `--check` is specified
+  failed_when: '__apache_httpd__hybrid_groups_deployed_result["rc"] not in [0, 1, 2]' # 2: no such file
+
+
+- block:
+
+  - name: 'Report that httpd has to be restarted to offer the post-quantum key exchange'
+    ansible.builtin.debug:
+      msg: '{{ __apache_httpd__restart_for_hybrid_groups_message }}'
+
+  - name: 'Collect the message for the end of the play'
+    ansible.builtin.set_fact:
+      __shared__end_of_play_messages: '{{ __shared__end_of_play_messages | d([]) + [__apache_httpd__restart_for_hybrid_groups_message] }}'
+
+  when:
+    - '"X25519MLKEM768" in (__apache_httpd__openssl_kem_algorithms_result["stdout"] | d(""))'
+    - 'not __apache_httpd__hybrid_groups_usable | bool'
+    - 'apache_httpd__mod_ssl_ssl_openssl_conf_cmd_groups == "secp384r1"'
+
+
 - name: 'Create conf-available configs'
   ansible.builtin.template:
     backup: true

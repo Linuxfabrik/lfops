@@ -241,6 +241,12 @@ apache_httpd__mod_remoteip_internal_proxy: []
 apache_httpd__mod_security_coreruleset_url: 'https://github.com/coreruleset/coreruleset/archive'
 
 # mod_ssl
+# upstream default: the OpenSSL default, which also accepts X25519 and P-256
+apache_httpd__mod_ssl_ssl_openssl_conf_cmd_groups: '{{
+    "X25519MLKEM768:SecP384r1MLKEM1024:secp384r1"
+    if __apache_httpd__hybrid_groups_usable | bool else
+    "secp384r1"
+  }}'
 apache_httpd__mod_ssl_ssl_use_stapling: 'off'
 
 

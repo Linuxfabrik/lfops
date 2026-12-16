@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **role:apache_httpd**: TLS connections no longer use X25519 or P-256 for the key exchange, only P-384 and, with OpenSSL 3.5 or later, the post-quantum hybrids `X25519MLKEM768` and `SecP384r1MLKEM1024`. Clients that support none of them can no longer connect. Set `apache_httpd__mod_ssl_ssl_openssl_conf_cmd_groups: 'X25519MLKEM768:X25519:secp256r1:secp384r1'` to let them in again, without `X25519MLKEM768` where OpenSSL is older than 3.5.
 * **plugin:bitwarden_item**: A lookup term with a key the lookup does not know fails instead of ignoring the key. Correct or remove the key named in the error message.
 * **plugin:uptimerobot_account_info, plugin:uptimerobot_alert_contact_info, plugin:uptimerobot_monitor_info, plugin:uptimerobot_psp_info**: The info modules read from API v3 of UptimeRobot and return other fields. Monitors, alert contacts and status pages come with the names and values of the options of their modules; the account no longer has the counters of monitors that are up, down or paused, and `search` of `uptimerobot_monitor_info` is a plain substring filter.
 * **plugin:uptimerobot_alert_contact, role:uptimerobot**: An entry of `uptimerobot__alert_contacts` without `state` now stands for a contact that should exist, no longer for one to delete. Set `state: 'absent'` on contacts to remove. The role applies alert contacts before the monitors instead of after them.

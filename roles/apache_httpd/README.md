@@ -1023,6 +1023,14 @@ apache_httpd__skip_mod_security_coreruleset: false
 
 ## Optional Role Variables - mod_ssl
 
+`apache_httpd__mod_ssl_ssl_openssl_conf_cmd_groups`
+
+* The key exchange groups Apache accepts, separated by colons, see [SSLOpenSSLConfCmd](https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslopensslconfcmd) (`Groups`). Set it to an empty string to leave them to OpenSSL and, on Red Hat-based systems, to the system-wide crypto policy.
+* Only list groups the installed OpenSSL knows. With an unknown one, `httpd -t` reports `Syntax OK`, but Apache does not start.
+* Type: String.
+* Default: `'X25519MLKEM768:SecP384r1MLKEM1024:secp384r1'` if OpenSSL supports these post-quantum hybrids (OpenSSL 3.5 and later), otherwise `'secp384r1'`. The latter also applies as long as a running Apache still uses the OpenSSL from before an update, since a reload with the hybrids would end it; the role then asks for a restart and a further run.
+* Deviates from the upstream default, which also accepts X25519 and P-256: browsers and certificate authorities are phasing out 256-bit curves, and recorded connections could be decrypted later. Clients without the hybrids use P-384; a client that supports neither cannot connect.
+
 `apache_httpd__mod_ssl_ssl_use_stapling`
 
 * See [SSLUseStapling](https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslusestapling).
@@ -1033,6 +1041,7 @@ apache_httpd__skip_mod_security_coreruleset: false
 Example:
 ```yaml
 # optional - mod_ssl
+apache_httpd__mod_ssl_ssl_openssl_conf_cmd_groups: 'X25519MLKEM768:SecP384r1MLKEM1024:secp384r1'
 apache_httpd__mod_ssl_ssl_use_stapling: 'off'
 ```
 
