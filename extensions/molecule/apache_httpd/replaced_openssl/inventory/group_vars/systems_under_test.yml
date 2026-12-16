@@ -1,0 +1,17 @@
+apache_httpd__conf_server_admin: 'webmaster@example.com'
+
+apache_httpd__placeholder_certificates__group_var:
+  - name: 'tls.example.com'
+    cert_path: '/etc/pki/tls/certs'
+    key_path: '/etc/pki/tls/private'
+
+apache_httpd__skip_mod_security_coreruleset: true
+
+apache_httpd__vhosts__group_var:
+  - template: 'app'
+    virtualhost_port: 443
+    conf_server_name: 'tls.example.com'
+    raw: |-
+      SSLEngine on
+      SSLCertificateFile    /etc/pki/tls/certs/tls.example.com.crt
+      SSLCertificateKeyFile /etc/pki/tls/private/tls.example.com.key

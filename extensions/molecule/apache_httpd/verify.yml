@@ -122,6 +122,39 @@
         index_var: '__molecule__index'
         label: '{{ item["name"] }}'
 
+    # Offers one group at a time. The target's own openssl knows the same groups as its httpd, so
+    # `openssl list` tells which of the hybrids have to be accepted.
+    - name: 'openssl list -kem-algorithms'
+      ansible.builtin.command: 'openssl list -kem-algorithms'
+      register: '__molecule__kem_algorithms_result'
+      changed_when: false
+      failed_when: '__molecule__kem_algorithms_result["rc"] not in [0, 1]' # 1: unknown option in OpenSSL 1.1.1
+
+    - name: 'openssl s_client -groups <group> <protocol>'
+      ansible.builtin.shell:
+        cmd: >-
+          openssl s_client -connect 127.0.0.1:443
+          -servername '{{ apache_httpd__vhosts__group_var[0]["conf_server_name"] }}'
+          -groups '{{ item[0] }}' {{ item[1] }} </dev/null 2>&1
+        executable: '/bin/bash'
+      register: '__molecule__tls_groups_result'
+      changed_when: false
+      failed_when: false # a rejected group is an expected outcome, asserted below
+      loop: '{{ ["P-256", "P-384", "X25519"] | product(["-tls1_2", "-tls1_3"])
+          | list + [["SecP384r1MLKEM1024", "-tls1_3"], ["X25519MLKEM768", "-tls1_3"]] }}'
+
+    - name: 'Assert Apache accepts P-384 and the hybrids OpenSSL supports, but neither X25519 nor P-256'
+      ansible.builtin.assert:
+        that: '(item["stdout"] is search("Cipher is (TLS_|ECDHE-)")) == __molecule__accepted'
+        fail_msg: '{{ item["item"] | join(" ") }}: expected accepted={{ __molecule__accepted }}, got: {{ item["stdout"] }}'
+        quiet: true
+      loop: '{{ __molecule__tls_groups_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] | join(" ") }}'
+      vars:
+        __molecule__accepted: '{{ item["item"][0] == "P-384"
+            or ("MLKEM" in item["item"][0] and item["item"][0] in __molecule__kem_algorithms_result["stdout"]) }}'
+
     # The server's own log goes to syslog, where LogLevel also applies to the `notice` line Apache
     # writes once it is up (AH00489, "resuming normal operations"); with `warn` that line is missing
     # from the journal. Its presence also proves that the absence of AH01906 below means something:

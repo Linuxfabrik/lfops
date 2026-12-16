@@ -1,0 +1,23 @@
+# Molecule scenario for a host whose OpenSSL was updated while Apache kept running, run with
+# `molecule test --scenario-name apache_httpd/replaced_openssl`.
+#
+# The first converge meets an Apache that still has the replaced OpenSSL loaded, side_effect restarts
+# it, the second converge meets an Apache with the current one. There is no idempotence step before
+# the restart: the role asks for it on every run until it happened.
+scenario:
+  test_sequence:
+    - 'dependency'
+    - 'create'
+    - 'prepare'
+    - 'converge'
+    - 'verify'
+    - 'side_effect'
+    - 'converge'
+    - 'verify'
+    - 'idempotence'
+    - 'destroy'
+
+provisioner:
+  playbooks:
+    prepare: 'prepare.yml'
+    side_effect: 'side_effect.yml'
