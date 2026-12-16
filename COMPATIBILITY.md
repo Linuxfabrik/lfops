@@ -180,7 +180,7 @@ Which Ansible role is proven to run on which OS?
 | systemd_journald                      |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | systemd_unit                          |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | telegraf                              |        |        |   x    |  (x)   |   (x)   |           |           |           |                                              |
-| timezone                              |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora 35                                    |
+| timezone                              |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora 35, Windows                           |
 | tmux                                  |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | tools                                 |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora                                       |
 | trend_micro_v1es                      |        |        |   x    |   x    |    x    |           |     x     |           |                                              |
