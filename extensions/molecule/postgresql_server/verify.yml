@@ -68,6 +68,20 @@
         that: '__molecule__postgresql_locale_result["stdout"] == "C.UTF-8 C.UTF-8"'
         fail_msg: 'datcollate and datctype of app are {{ __molecule__postgresql_locale_result["stdout"] }}'
 
+    # The extensions applications create on their own ship in the contrib package. Asking the
+    # server proves it finds their control files, not only that the package is installed.
+    - name: 'psql --command="SELECT name FROM pg_available_extensions WHERE name IN (...)"'
+      ansible.builtin.command: '{{ __molecule__psql }} --command="SELECT name FROM pg_available_extensions WHERE name IN (''hstore'', ''pg_trgm'', ''pgcrypto'') ORDER BY name"'
+      become: true
+      become_user: 'postgres'
+      register: '__molecule__postgresql_extensions_result'
+      changed_when: false
+
+    - name: 'Assert the contrib extensions are available'
+      ansible.builtin.assert:
+        that: '__molecule__postgresql_extensions_result["stdout_lines"] == ["hstore", "pg_trgm", "pgcrypto"]'
+        fail_msg: 'available contrib extensions: {{ __molecule__postgresql_extensions_result["stdout_lines"] }}'
+
     - name: 'psql --command="SELECT ... FROM pg_hba_file_rules WHERE error IS NOT NULL"'
       ansible.builtin.command: '{{ __molecule__psql }} --command="SELECT line_number, error FROM pg_hba_file_rules WHERE error IS NOT NULL"'
       become: true
