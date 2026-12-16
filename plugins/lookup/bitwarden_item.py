@@ -17,7 +17,7 @@ short_description: Fetch (or create) a Bitwarden login item
 
 description:
     - Looks up a password item in Bitwarden by name (and optional username, folder, collection and organization), or directly by Bitwarden item ID.
-    - If the lookup is by name and no matching item is found, a new login item is created on the fly. This makes the plugin idempotent for automation. The first run creates the secret, every subsequent run returns the same item.
+    - If the lookup is by name and no matching item is found, a new login item is created on the fly, unless the organization has an item with the same name and username in another collection or folder (see I(allow_duplicate)). This makes the plugin idempotent for automation. The first run creates the secret, every subsequent run returns the same item.
     - If the lookup is by I(id) and the item is not in the local cache, the plugin falls back to a single API call. If the ID still does not resolve, the plugin fails - IDs are never auto-created.
     - If a name-based search returns more than one match, the plugin fails because it cannot decide which item to use.
     - On success, the plugin returns the full Bitwarden item object. C(username) and C(password) are additionally lifted to the top level so they can be addressed without going through the C(login) sub-dictionary.
@@ -49,6 +49,14 @@ author:
 version_added: "1.0.0"
 
 options:
+    allow_duplicate:
+        description:
+            - Whether a missing item may be created although the organization already has an item with the same name and username in another collection or folder.
+            - By default the lookup fails in that case, because the collection or folder ID is most likely wrong, and a second item would carry another password. This happens for example when several inventories in one run each set the collection ID in C(group_vars/all), where the last inventory wins.
+        default: False
+        required: False
+        type: bool
+        version_added: "11.0.0"
     collection_id:
         description: Bitwarden collection ID the item belongs to. Used both as a search filter and, if the item has to be created, as the target collection.
         required: False
@@ -342,6 +350,7 @@ display = Display()  # log prefix "lfbwlp" = Linuxfabrik Bitwarden Lookup Plugin
 # fails the lookup instead of being ignored
 TERM_KEYS = frozenset(
     {
+        'allow_duplicate',
         'collection_id',
         'create',
         'folder_id',
@@ -436,6 +445,14 @@ class LookupModule(LookupBase):
                     f'Invalid value for "create" in lookup term {term}: {e}'
                 ) from e
             create = create_term and self.get_option('create')
+            try:
+                allow_duplicate = boolean(
+                    term.get('allow_duplicate', False), strict=True
+                )
+            except TypeError as e:
+                raise AnsibleError(
+                    f'Invalid value for "allow_duplicate" in lookup term {term}: {e}'
+                ) from e
             collection_id = term.get('collection_id', None)
             folder_id = term.get('folder_id', None)
             hostname = term.get('hostname', None)
@@ -485,6 +502,15 @@ class LookupModule(LookupBase):
                 raise AnsibleError(
                     'Found multiple Bitwarden items with the same name/title and username, cannot decide which one to use. Aborting'
                 )
+
+            if not result and not allow_duplicate:
+                elsewhere = bw.get_items_elsewhere(name, username, organization_id)
+                if elsewhere:
+                    raise AnsibleError(
+                        bw.get_elsewhere_message(
+                            name, username, folder_id, collection_id, elsewhere
+                        )
+                    )
 
             if len(result) == 1:
                 display.vvv('lfbwlp - run - found existing item')
