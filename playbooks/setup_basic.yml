@@ -119,6 +119,12 @@
       tags:
         - 'always'
 
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-check-before-run.yml'
+      tags:
+        - 'always'
+
     # Abort on a missing prerequisite before the first role changes the host. A run that aborts
     # halfway through leaves SSH hardened and the firewall replaced, and the next run may then no
     # longer be able to connect with the bootstrap user.
@@ -466,6 +472,12 @@
 
 
   post_tasks:
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-update-db-after-run.yml'
+      tags:
+        - 'always'
+
     - ansible.builtin.import_role:
         name: 'shared'
         tasks_from: 'log-end.yml'

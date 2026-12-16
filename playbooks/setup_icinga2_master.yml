@@ -136,6 +136,12 @@
       tags:
         - 'always'
 
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-check-before-run.yml'
+      tags:
+        - 'always'
+
     # untagged on purpose: a run limited with `--tags` does not install all of these roles
     - name: 'Check that there is enough disk space for all roles'
       ansible.builtin.include_role:
@@ -492,6 +498,12 @@
 
 
   post_tasks:
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-update-db-after-run.yml'
+      tags:
+        - 'always'
+
     - ansible.builtin.import_role:
         name: 'shared'
         tasks_from: 'log-end.yml'

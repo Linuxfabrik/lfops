@@ -18,6 +18,11 @@ This role bundles helper tasks reused across other LFOps roles and playbooks. It
 * Prints the messages roles collected in `__shared__end_of_play_messages` as one block, so the operator sees every manual step in one place directly above the `PLAY RECAP` instead of scattered over a long run. Skipped when nothing was collected, and clears the list afterwards so the next play of a `playbooks/all.yml` run does not repeat it. Used as `post_tasks` in every LFOps playbook, next to `log-end.yml`.
 * Parameters: none. Reads `__shared__end_of_play_messages`, see the "Reporting a Manual Step to the Operator" section of the [docs/developer-guide/roles.md](https://github.com/Linuxfabrik/lfops/blob/main/docs/developer-guide/roles.md#reporting-a-manual-step-to-the-operator).
 
+`aide-check-before-run.yml` and `aide-update-db-after-run.yml`
+
+* Keep the AIDE database in step with LFOps runs, see [`lfops__skip_aide_check_before_run`](https://github.com/Linuxfabrik/lfops/blob/main/README.md#lfops__skip_aide_check_before_run--lfops__skip_aide_update_db_after_run). The first one stops the run on a host whose last AIDE check reported changes, the second one starts `aide-update.service` if that check was clean. No-op on hosts without an active `aidecheck.timer`, in `--check` mode, on Windows and under `--tags aide:update_db_force`. Used as `pre_tasks` / `post_tasks` in every LFOps playbook.
+* Parameters: none.
+
 `platform-variables.yml`
 
 * Loads OS-family / distribution / version-specific `vars/<name>.yml` files of the *calling* role, in order from least to most specific (e.g. `RedHat.yml` -> `RedHat8.yml` -> `Rocky.yml` -> `Rocky8.yml` -> `Rocky8.10.yml`). Missing files are skipped silently.

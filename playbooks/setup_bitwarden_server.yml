@@ -19,6 +19,12 @@
       tags:
         - 'always'
 
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-check-before-run.yml'
+      tags:
+        - 'always'
+
     # abort on a host with systemd older than 256 before the login role creates the user
     - name: 'Run the preflight checks of the bitwarden_server role'
       ansible.builtin.include_role:
@@ -89,6 +95,12 @@
 
 
   post_tasks:
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-update-db-after-run.yml'
+      tags:
+        - 'always'
+
     - ansible.builtin.import_role:
         name: 'shared'
         tasks_from: 'log-end.yml'
