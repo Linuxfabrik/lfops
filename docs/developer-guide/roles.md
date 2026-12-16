@@ -11,6 +11,7 @@
 * Fail loudly. Avoid constructs that suppress errors, like `IfModule` in Apache httpd.
 * Do not support EOL software versions.
 * For a new application, consider security, monitoring and backups.
+* A role that serves HTTP assumes a reverse proxy in front that terminates TLS: plain HTTP on port 80, `https://` URLs, `X-Forwarded-*` trusted from the proxy only, backends on the loopback address. Running it standalone only takes the Apache vHost (`virtualhost_port: 443`, certificates in `raw`, plus `acme_sh`), as its README shows.
 * Backups: `duplicity` backs up the fixed list `duplicity__backup_sources__role_var` (`roles/duplicity/defaults/main.yml`). A role storing data outside of it adds the directory there and to `roles/duplicity/README.md`; setup playbooks cannot inject it, since they do not run `duplicity`. Databases are backed up by a dump to `/backup` (see `mariadb_server`, `postgresql_server`, `mongodb`, `influxdb`), never by their live data directory.
 * For mailing, use `sendmail`, which is consistent across distros.
 * All user-facing information goes into the README; comments are for developers only.

@@ -1,0 +1,305 @@
+# Checks what only the running system can confirm: the containers run hardened, the API answers on
+# the loopback address only, the mirror serves the upstream metadata unchanged through the Apache
+# vHost, so that dnf accepts it with repo_gpgcheck=1, a guarded repository needs a member of its
+# access group, and the directory listing leaves the guarded repository out. The vHost serves plain
+# HTTP for a reverse proxy in front, so the checks talk to it directly with http://.
+- name: 'Verify the Pulp installation'
+  hosts: 'systems_under_test'
+  gather_facts: true
+
+  vars:
+    __molecule__api_url: 'http://127.0.0.1:24817/pulp/api/v3'
+    __molecule__mirror_url: 'http://pulp.example.com'
+    __molecule__podman_environment:
+      XDG_RUNTIME_DIR: '/run/user/{{ ansible_facts["getent_passwd"]["pulp"][1] }}'
+
+  tasks:
+
+    - name: 'getent passwd pulp'
+      ansible.builtin.getent:
+        database: 'passwd'
+        key: 'pulp'
+
+    # the mirror name, as a client resolves it
+    - name: 'echo "127.0.0.1 pulp.example.com" >> /etc/hosts'
+      ansible.builtin.lineinfile:
+        path: '/etc/hosts'
+        line: '127.0.0.1 pulp.example.com'
+
+
+    # ----- containers -----
+
+    - name: 'systemctl --user is-active pulp-*-container.service' # noqa command-instead-of-module (read-only state query)
+      ansible.builtin.command: 'systemctl --user is-active {{ item }}-container.service'
+      become: true
+      become_user: 'pulp'
+      environment: '{{ __molecule__podman_environment }}'
+      changed_when: false
+      loop:
+        - 'pulp-api'
+        - 'pulp-content'
+        - 'pulp-worker-1'
+
+    - name: 'podman inspect pulp-api pulp-content pulp-worker-1'
+      ansible.builtin.command: 'podman inspect pulp-api pulp-content pulp-worker-1'
+      become: true
+      become_user: 'pulp'
+      environment: '{{ __molecule__podman_environment }}'
+      changed_when: false
+      register: '__molecule__inspect_result'
+
+    # The secrets reach the containers as files below /run/secrets, never through the environment,
+    # which Podman keeps in plain text in its storage.
+    - name: 'Assert the containers run without capabilities, without privilege gain, confined, and without secrets in their configuration'
+      ansible.builtin.assert:
+        that:
+          - '(item["EffectiveCaps"] or []) | length == 0' # null when none are left
+          - '"no-new-privileges" in item["HostConfig"]["SecurityOpt"] | join(" ")'
+          - 'item["ProcessLabel"] is search(":container_t:")'
+          - '"linuxfabrik" not in (item["Config"]["Env"] | join(" "))'
+          - '"insecure-molecule-only" not in (item["Config"]["Env"] | join(" "))'
+          - 'item["Config"]["Labels"]["io.containers.autoupdate"] == "registry"'
+      loop: '{{ __molecule__inspect_result["stdout"] | from_json }}'
+      loop_control:
+        label: '{{ item["Name"] }}'
+
+    - name: 'getenforce'
+      ansible.builtin.command: 'getenforce'
+      changed_when: false
+      register: '__molecule__getenforce_result'
+
+    - name: 'Assert SELinux is enforcing'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__getenforce_result["stdout"] == "Enforcing"'
+
+    - name: 'podman exec pulp-api pulpcore-manager check --deploy'
+      ansible.builtin.command: 'podman exec pulp-api pulpcore-manager check --deploy'
+      become: true
+      become_user: 'pulp'
+      environment: '{{ __molecule__podman_environment }}'
+      changed_when: false
+      register: '__molecule__check_deploy_result'
+
+    - name: 'Assert the deploy check finds nothing'
+      ansible.builtin.assert:
+        that:
+          - '"System check identified no issues" in __molecule__check_deploy_result["stdout"]'
+        fail_msg: '{{ __molecule__check_deploy_result["stdout"] }}'
+
+    - name: 'systemctl --user is-enabled podman-auto-update.timer' # noqa command-instead-of-module (read-only state query)
+      ansible.builtin.command: 'systemctl --user is-enabled podman-auto-update.timer'
+      become: true
+      become_user: 'pulp'
+      environment: '{{ __molecule__podman_environment }}'
+      changed_when: false
+
+
+    # ----- API -----
+
+    # Also proves the admin login the role set, and that the containers reach PostgreSQL on the
+    # host through pasta.
+    - name: 'GET /pulp/api/v3/status/'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/status/'
+        url_username: 'admin'
+        url_password: 'linuxfabrik'
+        force_basic_auth: true
+      register: '__molecule__status_result'
+
+    - name: 'Assert the database is connected, a worker is online and the content origin is the mirror'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__status_result["json"]["database_connection"]["connected"]'
+          - '__molecule__status_result["json"]["online_workers"] | length >= 1'
+          - '__molecule__status_result["json"]["content_settings"]["content_origin"] == "https://pulp.example.com"'
+
+    - name: 'GET http://{{ ansible_facts["default_ipv4"]["address"] }}:24817/pulp/api/v3/status/'
+      ansible.builtin.uri:
+        url: 'http://{{ ansible_facts["default_ipv4"]["address"] }}:24817/pulp/api/v3/status/'
+        timeout: 5
+      register: '__molecule__api_external_result'
+      failed_when: '__molecule__api_external_result["status"] != -1'
+
+    # the content app does not know the path, the API is not behind Apache
+    - name: 'GET {{ __molecule__mirror_url }}/pulp/api/v3/status/'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/pulp/api/v3/status/'
+        status_code:
+          - 404
+
+    - name: 'pulp-admin status'
+      ansible.builtin.command: '/usr/local/sbin/pulp-admin status'
+      changed_when: false
+
+
+    # ----- sync -----
+
+    # Runs the syncs now instead of waiting for the timers, through the same unit. It is a oneshot,
+    # so `systemctl start` returns when the sync is done, and fails if it failed. argv: the
+    # command module would eat the backslash of the escaped instance name.
+    - name: 'systemctl start pulp-sync@*.service'
+      ansible.builtin.command:
+        argv:
+          - 'systemctl'
+          - 'start'
+          - 'pulp-sync@{{ item }}.service'
+      changed_when: true
+      loop:
+        - 'molecule\x2dgh'
+        - 'molecule\x2dguarded'
+
+    - name: 'systemctl is-enabled pulp-sync@*.timer pulp-orphan-cleanup.timer'
+      ansible.builtin.command:
+        argv:
+          - 'systemctl'
+          - 'is-enabled'
+          - 'pulp-sync@molecule\x2dgh.timer'
+          - 'pulp-sync@molecule\x2dguarded.timer'
+          - 'pulp-orphan-cleanup.timer'
+      changed_when: false
+
+    - name: 'systemctl start pulp-orphan-cleanup.service'
+      ansible.builtin.systemd:
+        name: 'pulp-orphan-cleanup.service'
+        state: 'started'
+      changed_when: true
+
+
+    # ----- public repository with mirror_complete -----
+
+    - name: 'GET https://cli.github.com/packages/rpm/repodata/repomd.xml'
+      ansible.builtin.uri:
+        url: 'https://cli.github.com/packages/rpm/repodata/repomd.xml'
+        return_content: true
+      register: '__molecule__upstream_repomd_result'
+
+    - name: 'GET {{ __molecule__mirror_url }}/el/10/x86_64/gh-cli/repodata/repomd.xml'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/el/10/x86_64/gh-cli/repodata/repomd.xml'
+        return_content: true
+      register: '__molecule__mirror_repomd_result'
+
+    - name: 'Assert the mirror serves the upstream metadata unchanged'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__mirror_repomd_result["content"] == __molecule__upstream_repomd_result["content"]'
+
+    - name: 'Deploy /etc/yum.repos.d/molecule-pulp.repo'
+      ansible.builtin.copy:
+        dest: '/etc/yum.repos.d/molecule-pulp.repo'
+        content: |
+          [molecule-gh]
+          name=GitHub CLI through the Pulp mirror
+          baseurl={{ __molecule__mirror_url }}/el/10/x86_64/gh-cli/
+          enabled=0
+          gpgcheck=1
+          gpgkey=https://cli.github.com/packages/githubcli-archive-keyring.asc
+          repo_gpgcheck=1
+
+          [molecule-guarded]
+          name=Guarded fixture through the Pulp mirror
+          baseurl={{ __molecule__mirror_url }}/molecule-guarded/
+          enabled=0
+          gpgcheck=0
+          password=linuxfabrik
+          username=molecule-consumer
+        owner: 'root'
+        group: 'root'
+        mode: 0o600
+
+    - name: 'dnf --assumeyes --enablerepo=molecule-gh install gh'
+      ansible.builtin.command: 'dnf --assumeyes --enablerepo=molecule-gh install gh'
+      register: '__molecule__dnf_gh_result'
+      changed_when: '"Nothing to do" not in __molecule__dnf_gh_result["stdout"]'
+
+    - name: 'gh --version'
+      ansible.builtin.command: 'gh --version'
+      changed_when: false
+
+
+    # ----- guarded repository with mirror_content_only -----
+
+    - name: 'GET the guarded repository anonymously'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/molecule-guarded/repodata/repomd.xml'
+        status_code:
+          - 403
+
+    - name: 'GET the guarded repository as a member of the access group'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/molecule-guarded/repodata/repomd.xml'
+        url_username: 'molecule-consumer'
+        url_password: 'linuxfabrik'
+        force_basic_auth: true
+
+    - name: 'GET the guarded repository as a user in no access group'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/molecule-guarded/repodata/repomd.xml'
+        url_username: 'molecule-outsider'
+        url_password: 'linuxfabrik'
+        force_basic_auth: true
+        status_code:
+          - 403
+
+    # A wrong password must not fall through to the anonymous path.
+    - name: 'GET the guarded repository with a wrong password'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/molecule-guarded/repodata/repomd.xml'
+        url_username: 'molecule-consumer'
+        url_password: 'wrong-password'
+        force_basic_auth: true
+        status_code:
+          - 403
+
+    - name: 'dnf --disablerepo=* --enablerepo=molecule-guarded makecache'
+      ansible.builtin.command: 'dnf --disablerepo=* --enablerepo=molecule-guarded makecache'
+      changed_when: false
+
+    - name: 'GET {{ __molecule__api_url }}/distributions/rpm/rpm/'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/distributions/rpm/rpm/'
+        url_username: 'admin'
+        url_password: 'linuxfabrik'
+        force_basic_auth: true
+      register: '__molecule__distributions_result'
+
+    - name: 'Assert the guard sits on the selected repository only'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__distributions["molecule-guarded"]["content_guard"] is not none'
+          - '__molecule__distributions["molecule-gh"]["content_guard"] is none'
+      vars:
+        __molecule__results: '{{ __molecule__distributions_result["json"]["results"] }}'
+        __molecule__distributions: '{{
+            dict(__molecule__results | map(attribute="name") | zip(__molecule__results))
+          }}'
+
+
+    # ----- listings -----
+
+    - name: 'GET {{ __molecule__mirror_url }}/'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/'
+        return_content: true
+      register: '__molecule__listing_root_result'
+
+    # the base path of the guarded repository would tell who gets it
+    - name: 'Assert the listing shows the public repository, but not the guarded one'
+      ansible.builtin.assert:
+        that:
+          - '"el/" in __molecule__listing_root_result["content"]'
+          - '"molecule-guarded" not in __molecule__listing_root_result["content"]'
+        fail_msg: '{{ __molecule__listing_root_result["content"] }}'
+
+    - name: 'GET {{ __molecule__mirror_url }}/el/10/x86_64/gh-cli/'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/el/10/x86_64/gh-cli/'
+        return_content: true
+      register: '__molecule__listing_repository_result'
+
+    - name: 'Assert the listing of the repository shows its metadata'
+      ansible.builtin.assert:
+        that:
+          - '"repodata/" in __molecule__listing_repository_result["content"]'
+        fail_msg: '{{ __molecule__listing_repository_result["content"] }}'

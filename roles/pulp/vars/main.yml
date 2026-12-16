@@ -1,0 +1,153 @@
+# The two halves of the combined variables, split on the state key.
+__pulp__access_groups_absent: '{{
+    pulp__access_groups__combined_var
+    | selectattr("state", "defined") | selectattr("state", "eq", "absent") | list
+  }}'
+__pulp__access_groups_present: '{{
+    (pulp__access_groups__combined_var
+      | selectattr("state", "defined") | selectattr("state", "ne", "absent") | list) +
+    (pulp__access_groups__combined_var | selectattr("state", "undefined") | list)
+  }}'
+__pulp__repositories_absent: '{{
+    pulp__repositories__combined_var
+    | selectattr("state", "defined") | selectattr("state", "eq", "absent") | list
+  }}'
+__pulp__repositories_present: '{{
+    (pulp__repositories__combined_var
+      | selectattr("state", "defined") | selectattr("state", "ne", "absent") | list) +
+    (pulp__repositories__combined_var | selectattr("state", "undefined") | list)
+  }}'
+__pulp__users_absent: '{{
+    pulp__users__combined_var
+    | selectattr("state", "defined") | selectattr("state", "eq", "absent") | list
+  }}'
+__pulp__users_present: '{{
+    (pulp__users__combined_var
+      | selectattr("state", "defined") | selectattr("state", "ne", "absent") | list) +
+    (pulp__users__combined_var | selectattr("state", "undefined") | list)
+  }}'
+
+# The API and the content app as the host reaches them: published on the loopback address only.
+# Apache forwards to the content app, nothing forwards to the API.
+__pulp__api_port: 24817
+__pulp__api_url: 'http://127.0.0.1:{{ __pulp__api_port }}'
+__pulp__content_port: 24816
+
+__pulp__config_directory: '/etc/pulp'
+
+# The locked role that maps to the core.download_rbaccontentguard permission, which is what
+# RBACContentGuard.permit() checks.
+__pulp__downloader_role: 'core.rbaccontentguard_downloader'
+
+# The containers reach PostgreSQL, which listens on the loopback address of the host, through
+# this address: pasta translates connections to it into connections to 127.0.0.1 of the host
+# (--map-host-loopback). Link-local, so it never collides with a real network. Podman's own
+# host.containers.internal (169.254.1.2, --map-guest-addr) reaches the routable address of the
+# host instead, which PostgreSQL does not listen on.
+__pulp__host_loopback_address: '169.254.1.3'
+
+__pulp__image: 'ghcr.io/pulp/pulp-minimal'
+
+# pulp-cli and its pulp-glue library come from EPEL. pulp.squeezer refuses to run with a
+# pulp-glue outside the range tasks/main.yml asserts.
+__pulp__packages:
+  - 'pulp-cli'
+  - 'python3-pulp-glue'
+
+# The secrets reach the containers as two user-scoped systemd credentials, decrypted into the
+# runtime directory of each container unit and mounted read-only below /run/secrets/.
+# settings.py reads the JSON one, Pulp reads the key file itself (DB_ENCRYPTION_KEY).
+__pulp__secret_files:
+  - 'database_fields.symmetric.key'
+  - 'pulp-settings.json'
+
+__pulp__settings_file: '{{ __pulp__config_directory }}/settings.py'
+__pulp__storage_directory: '{{ pulp__user_home_directory }}/storage'
+__pulp__sync_config_file: '{{ __pulp__config_directory }}/pulp-sync.conf'
+
+# The container user of the image (useradd -u 700 in Containerfile.core.base of
+# pulp-oci-images). UIDMap= / GIDMap= map it to the service user on the host, so that the files
+# it writes into the storage directory belong to that user.
+__pulp__container_uid: 700
+
+# One Quadlet per container. The API runs the database migrations before it starts: the image
+# does not migrate by itself, and its api, content and worker commands wait in
+# wait_on_database_migrations.sh until the schema is current. After `podman auto-update` pulled
+# a new release, the API container therefore migrates the database on its restart, and the
+# others wait for it. A migration that already ran is a no-op.
+__pulp__containers: '{{
+    __pulp__containers_fixed
+    + (range(1, pulp__workers | int + 1)
+      | map("string")
+      | map("regex_replace", "^", "pulp-worker-")
+      | map("community.general.dict_kv", "name")
+      | map("combine", {"exec": "pulp-worker", "raw": ""})
+      | list)
+  }}'
+__pulp__containers_fixed:
+  - name: 'pulp-api'
+    exec: '/bin/bash -c "pulpcore-manager migrate --noinput && exec pulp-api"'
+    raw: |-
+      Environment=PULP_API_WORKERS={{ pulp__api_workers }}
+      HealthCmd=readyz.py /pulp/api/v3/status/
+      PublishPort=127.0.0.1:{{ __pulp__api_port }}:24817/tcp
+  - name: 'pulp-content'
+    exec: 'pulp-content'
+    raw: |-
+      Environment=PULP_CONTENT_WORKERS={{ pulp__content_workers }}
+      HealthCmd=readyz.py /pulp/content/
+      PublishPort=127.0.0.1:{{ __pulp__content_port }}:24816/tcp
+
+# The definition of a container, `item` being an entry of __pulp__containers. Evaluated in the
+# set_fact loop of tasks/main.yml.
+#
+# * AutoUpdate=registry: podman-auto-update.timer pulls the tag again and restarts the
+#   containers whose image changed.
+# * Label=: a checksum of what the containers read only at their start, so that the
+#   podman_containers role restarts them when it changes, see tasks/main.yml.
+# * Network=pasta: each container gets its own network namespace. Nothing talks between the
+#   containers, they only reach PostgreSQL (through --map-host-loopback), the upstream
+#   repositories and the object storage.
+# * No relabelling of settings.py and the storage directory (`:z` fails on a root-owned file in a
+#   rootless container, and would walk the whole storage on every start), their SELinux type
+#   is set by tasks/main.yml. The secrets live in the runtime directory of the user, which the
+#   user may relabel.
+# * The image has no ENTRYPOINT, so Exec= replaces its CMD.
+# * ExecStartPre=: systemd 257 cannot load a user-scoped credential with
+#   LoadCredentialEncrypted= in a user unit, see "Secrets for systemd Services" in
+#   docs/developer-guide/systemd.md. RuntimeDirectory= is a tmpfs, removed on stop.
+__pulp__quadlet:
+  name: '{{ item["name"] }}'
+  raw_container: |-
+    AutoUpdate=registry
+    ContainerName={{ item["name"] }}
+    DropCapability=all
+    Exec={{ item["exec"] }}
+    GIDMap=+{{ __pulp__container_uid }}:0:1
+    Image={{ __pulp__image }}:{{ pulp__version }}
+    Label=lfops.pulp.fingerprint={{ __pulp__fingerprint | d("") }}
+    LogDriver=journald
+    Network=pasta:--map-host-loopback,{{ __pulp__host_loopback_address }}
+    NoNewPrivileges=true
+    UIDMap=+{{ __pulp__container_uid }}:0:1
+    User=pulp
+    Volume={{ __pulp__settings_file }}:/etc/pulp/settings.py:ro
+    Volume={{ __pulp__storage_directory }}:/var/lib/pulp
+    {% for file in __pulp__secret_files %}
+    Volume=%t/{{ item["name"] }}/{{ file }}:/run/secrets/{{ file }}:ro,Z
+    {% endfor %}
+    {{ item["raw"] }}
+  raw_service: |-
+    {% for file in __pulp__secret_files %}
+    ExecStartPre=/usr/bin/systemd-creds decrypt --user --name={{ file }} %h/.config/credstore.encrypted/{{ file }} %t/{{ item["name"] }}/{{ file }}
+    {% endfor %}
+    Restart=always
+    RestartSec=10
+    RuntimeDirectory={{ item["name"] }}
+    RuntimeDirectoryMode=0700
+    # the first start pulls the image, the first start of the API migrates the database
+    TimeoutStartSec=900
+    UMask=0077
+  user: 'pulp'
+  state: '{{ pulp__container_state }}'
+  enabled: '{{ pulp__container_enabled | bool }}'
