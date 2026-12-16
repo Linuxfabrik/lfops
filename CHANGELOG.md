@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:duplicati, playbook:duplicati**: Encrypted daily backup of Windows Server with Duplicati, to Swift or an SMB share.
 * **role:timezone**: Sets the timezone on Windows Server.
 * **role:uptimerobot**: At the end of a run the role reports the monitors of the UptimeRobot account that are missing in the inventory, and the maintenance windows no monitor uses. It only reports; switch it off with `uptimerobot__report_drift: false`.
 * **role:uptimerobot**: `uptimerobot__monitor_defaults` holds what most monitors have in common (prefix, interval, alert contacts, maintenance windows, ...), so a monitor in `uptimerobot__monitors` often needs no more than its `url`.

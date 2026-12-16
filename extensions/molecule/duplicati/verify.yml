@@ -1,0 +1,114 @@
+- name: 'Verify duplicati'
+  hosts: 'systems_under_test'
+  gather_facts: false
+
+  vars:
+    __verify__dir: 'C:\Program Files\Linuxfabrik\Duplicati'
+    __verify__passphrase_part: 'linuxfabrik "'
+
+  tasks:
+
+    # A file another process holds open without sharing it can only be read from a snapshot.
+    - name: 'Run the scheduled task twice while a file is locked'
+      ansible.windows.win_powershell:
+        error_action: 'stop'
+        script: |
+          $Ansible.Changed = $false
+          $lock = [IO.File]::Open('C:\testdata\locked.txt', 'Open', 'ReadWrite', 'None')
+          try {
+              foreach ($run in 1, 2) {
+                  Start-ScheduledTask -TaskName 'Linuxfabrik Duplicati Backup'
+                  $end = (Get-Date).AddMinutes(10)
+                  do {
+                      Start-Sleep -Seconds 3
+                      $state = (Get-ScheduledTask -TaskName 'Linuxfabrik Duplicati Backup').State
+                  } while ($state -ne 'Ready' -and (Get-Date) -lt $end)
+                  (Get-ScheduledTaskInfo -TaskName 'Linuxfabrik Duplicati Backup').LastTaskResult
+              }
+          } finally { $lock.Close() }
+      register: '__verify__task'
+
+    - name: 'Read the log of the backup'
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          Get-Content -Path '{{ __verify__dir }}\log\*.log' -Encoding UTF8 | Select-Object -Last 60 | ForEach-Object { "$_" }
+      register: '__verify__log'
+
+    - name: 'Assert that both backups succeeded'
+      ansible.builtin.assert:
+        that:
+          - '__verify__task["output"] == [0, 0]'
+        fail_msg: '{{ __verify__task["output"] }} {{ __verify__log["output"] }}'
+
+    - name: 'Assert that the log holds no secret'
+      ansible.builtin.assert:
+        that:
+          - '__verify__log["output"] | length > 0'
+          - '__verify__passphrase_part not in (__verify__log["output"] | join("\n"))'
+          - 'ansible_password not in (__verify__log["output"] | join("\n"))'
+        quiet: true
+
+    # Without the local database, as on a host set up from scratch.
+    - name: 'Restore to another directory without the local database'
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          Remove-Item -Path 'C:\restore' -Recurse -Force -ErrorAction SilentlyContinue
+          $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File '{{ __verify__dir }}\duplicati.ps1' restore '*' '--restore-path=C:\restore' '--no-local-db=true'
+          @{
+              exit_code = $LASTEXITCODE
+              files = @(Get-ChildItem -Path 'C:\restore' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+              content = @(Get-ChildItem -Path 'C:\restore' -Recurse -File -Filter 'gr*.txt' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) })
+              out = @($out | ForEach-Object { "$_" })
+          }
+      register: '__verify__restore'
+
+    - name: 'Assert that the restored files are complete'
+      ansible.builtin.assert:
+        that:
+          - '__verify__restore["output"][0]["exit_code"] == 0'
+          - '__verify__restore["output"][0]["files"] | sort == ["grüezi.txt", "locked.txt"]'
+          - '__verify__restore["output"][0]["content"] == ["linuxfabrik"]'
+        fail_msg: 'Got {{ __verify__restore["output"] }}'
+
+    - name: 'Read the access rights, the service and the shortcuts'
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $sids = foreach ($path in '{{ __verify__dir }}', '{{ __verify__dir }}\backup.txt', '{{ __verify__dir }}\other.txt') {
+              (Get-Acl -Path $path).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value }
+          }
+          @{
+              sids = @($sids | Sort-Object -Unique)
+              services = @(Get-Service -Name 'Duplicati*').Count
+              shortcuts = @(Get-ChildItem -Path 'C:\ProgramData\Microsoft\Windows\Start Menu' -Recurse -Filter '*Duplicati*').Count
+              plain = @(Get-ChildItem -Path 'C:\backup-target' -Recurse -File | Where-Object { $_.Name -notlike '*.aes' }).Count
+          }
+      register: '__verify__host'
+
+    - name: 'Assert that only SYSTEM and the administrators read the secrets and nothing else runs'
+      ansible.builtin.assert:
+        that:
+          - '__verify__host["output"][0]["sids"] == ["S-1-5-18", "S-1-5-32-544"]'
+          - '__verify__host["output"][0]["services"] == 0'
+          - '__verify__host["output"][0]["shortcuts"] == 0'
+          - '__verify__host["output"][0]["plain"] == 0'
+        fail_msg: 'Got {{ __verify__host["output"] }}'
+
+    - name: 'Run a backup without its target'
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          Rename-Item -Path 'C:\backup-target' -NewName 'backup-target.gone'
+          try {
+              & powershell.exe -NoProfile -ExecutionPolicy Bypass -File '{{ __verify__dir }}\duplicati.ps1' backup | Out-Null
+              $LASTEXITCODE
+          } finally { Rename-Item -Path 'C:\backup-target.gone' -NewName 'backup-target' }
+      register: '__verify__no_target'
+
+    - name: 'Assert that this backup failed'
+      ansible.builtin.assert:
+        that:
+          - '__verify__no_target["output"][0] not in [0, 1]'
+        fail_msg: 'Got {{ __verify__no_target["output"] }}'

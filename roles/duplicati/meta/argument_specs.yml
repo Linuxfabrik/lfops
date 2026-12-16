@@ -1,0 +1,159 @@
+argument_specs:
+  main:
+    options:
+
+      duplicati__backend:
+        type: 'str'
+        required: false
+        choices:
+          - 'smb'
+          - 'swift'
+        default: 'swift'
+        description: 'The storage backend.'
+
+      duplicati__backup_sources__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Paths to back up. Dependent-role injection.'
+
+      duplicati__backup_sources__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Paths to back up. Group-level override.'
+
+      duplicati__backup_sources__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Paths to back up. Host-level override.'
+
+      duplicati__excludes__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Duplicati filters to exclude from the backup. Dependent-role injection.'
+
+      duplicati__excludes__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Duplicati filters to exclude from the backup. Group-level override.'
+
+      duplicati__excludes__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Duplicati filters to exclude from the backup. Host-level override.'
+
+      duplicati__keep_time:
+        type: 'str'
+        required: false
+        default: '90D'
+        description: 'How long backups are kept.'
+
+      duplicati__login:
+        type: 'dict'
+        required: true
+        description: 'The login of the backup target.'
+
+      duplicati__mail_from:
+        type: 'str'
+        required: false
+        description: 'Sender of the mails.'
+
+      duplicati__mail_login:
+        type: 'dict'
+        required: false
+        default: {}
+        description: 'The login of the mail server.'
+
+      duplicati__mail_to:
+        type: 'list'
+        elements: 'str'
+        required: false
+        description: 'Recipients of the mails.'
+
+      duplicati__mail_url:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'The mail server. Empty disables the mails.'
+
+      duplicati__passphrase:
+        type: 'str'
+        required: true
+        description: 'The passphrase the backup is encrypted with.'
+
+      duplicati__schedule_time:
+        type: 'str'
+        required: false
+        description: 'Start time of the daily backup, HH:MM.'
+
+      duplicati__sha256:
+        type: 'str'
+        required: true
+        description: 'SHA-256 checksum of the MSI of `duplicati__version`.'
+
+      duplicati__smb_path:
+        type: 'str'
+        required: false
+        description: 'Directory on the SMB share.'
+
+      duplicati__smb_server:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'The SMB server.'
+
+      duplicati__smb_share:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'The SMB share.'
+
+      duplicati__swift_authurl:
+        type: 'str'
+        required: false
+        default: 'https://swiss-backup02.infomaniak.com/identity/v3'
+        description: 'The Keystone v3 URL.'
+
+      duplicati__swift_container:
+        type: 'str'
+        required: false
+        description: 'The Swift container.'
+
+      duplicati__swift_domain_name:
+        type: 'str'
+        required: false
+        default: 'Default'
+        description: 'The Keystone domain.'
+
+      duplicati__swift_region:
+        type: 'str'
+        required: false
+        default: 'RegionOne'
+        description: 'The Swift region.'
+
+      duplicati__swift_tenantname:
+        type: 'str'
+        required: false
+        description: 'The Swift tenant (project).'
+
+      duplicati__task_enabled:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Whether the scheduled task is enabled.'
+
+      duplicati__version:
+        type: 'str'
+        required: true
+        description: 'The Duplicati release to install.'

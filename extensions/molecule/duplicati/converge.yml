@@ -1,0 +1,2 @@
+- name: 'Converge duplicati playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.duplicati'

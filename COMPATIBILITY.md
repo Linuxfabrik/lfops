@@ -40,6 +40,7 @@ Which Ansible role is proven to run on which OS?
 | dnf_makecache                         |   -    |   -    |   x    |   x    |    x    |     -     |     -     |     -     |                                              |
 | dnf_versionlock                       |   -    |   -    |   x    |   x    |   (x)   |     -     |     -     |     -     |                                              |
 | docker                                |        |        |   x    |   x    |    x    |           |           |           |                                              |
+| duplicati                             |   -    |   -    |   -    |   -    |    -    |     -     |     -     |     -     | Windows Server 2019, 2022, 2025              |
 | duplicity                             |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | elastic_agent                         |  (x)   |  (x)   |  (x)   |   x    |   (x)   |    (x)    |     x     |    (x)    |                                              |
 | elastic_agent_fleet_server            |  (x)   |  (x)   |  (x)   |   x    |   (x)   |    (x)    |     x     |    (x)    |                                              |
