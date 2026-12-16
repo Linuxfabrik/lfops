@@ -107,6 +107,12 @@ class _FakeBitwarden:
     def get_elsewhere_message(self, *_args):
         return 'the organization has it elsewhere'
 
+    def is_collection_missing(self, organization_id, collection_id):
+        return bool(organization_id) and not collection_id
+
+    def get_collection_missing_message(self, _name):
+        return 'not creating it without a collection'
+
     def get_item_by_id(self, _item_id):
         return type(self).item_by_id
 
@@ -306,6 +312,28 @@ class TestRun(_BitwardenLookupTestCase):
                 [{'name': 'host - db', 'allow_duplicate': True, 'create': False}]
             )
         self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_item_of_an_organization_is_not_created_without_collection(self):
+        for allow_duplicate in (False, True):
+            with self.subTest(allow_duplicate=allow_duplicate):
+                with self.assertRaises(AnsibleError) as ctx:
+                    self.lookup.run(
+                        [
+                            {
+                                'name': 'host - db',
+                                'organization_id': 'o1',
+                                'allow_duplicate': allow_duplicate,
+                            }
+                        ]
+                    )
+                self.assertIn('without a collection', str(ctx.exception))
+                self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_item_of_an_organization_is_created_in_its_collection(self):
+        self.lookup.run(
+            [{'name': 'host - db', 'organization_id': 'o1', 'collection_id': 'c1'}]
+        )
+        self.assertEqual(len(_FakeBitwarden.created_items), 1)
 
     def test_invalid_allow_duplicate_value_raises(self):
         with self.assertRaises(AnsibleError) as ctx:

@@ -643,6 +643,26 @@ class Bitwarden:
             'the others. Set "allow_duplicate" to true if a second item is intended'
         )
 
+    @staticmethod
+    def is_collection_missing(organization_id, collection_id):
+        """Whether an item created with these IDs would belong to an organization, but
+        to none of its collections. `bw` does not list such an item (seen with bw
+        2026.11.2), so the next run would not find it and create it again.
+        """
+        # an empty string counts as unset, same as in `get_items()`
+        return (
+            bool((organization_id or '').strip()) and not (collection_id or '').strip()
+        )
+
+    @staticmethod
+    def get_collection_missing_message(name):
+        """Explain why an item is not created without a collection."""
+        return (
+            f'Bitwarden item "{name}" not found, and not creating it without a '
+            'collection: an item of an organization that is in no collection is not '
+            'found again, so every run would create another one. Set the collection ID'
+        )
+
     def get_item_by_id(
         self, item_id, retries=EMPTY_LIST_RETRIES, delay=EMPTY_LIST_RETRY_DELAY
     ):
