@@ -2,7 +2,7 @@
   hosts: 'systems_under_test'
   gather_facts: false
   tasks:
-    - name: 'Wait for SSH to be available'
+    - name: 'Wait for SSH or WinRM to be available'
       ansible.builtin.wait_for_connection:
         timeout: 120
 

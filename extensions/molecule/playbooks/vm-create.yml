@@ -117,14 +117,62 @@
         - 'molecule__vm_image_url is defined'
         - '__molecule__boot_disks_result["files"] | length == 0'
 
+    # Windows has no downloadable cloud image. Its base image is a copy of a template volume that is
+    # already on the hypervisor (see "Windows targets" in docs/developer-guide/testing.md). libvirt
+    # copies it, since the template belongs to qemu and is not readable for the invoking user. The
+    # mode has to be given for the same reason as for the download above: the volume is created
+    # with 0600 otherwise, which leaves the ACL of the pool ineffective. The template is only read.
+    # The copy is kept like the cloud images; delete it to pick up a rebuilt template.
+    # Verified with libvirt 12.0 on Fedora 44.
+    - name: 'stat the base image copied from a template volume'
+      ansible.builtin.stat:
+        path: '{{ __molecule__pool_path }}/{{ kvm_vm__base_image }}'
+        get_checksum: false
+      register: '__molecule__base_image_stat_result'
+      delegate_to: '{{ __molecule__hypervisor }}'
+      when:
+        - 'molecule__vm_template_volume is defined'
+
+    - name: 'virsh vol-create-from {{ kvm_vm__pool }} /dev/stdin {{ molecule__vm_template_volume | d("") }}'
+      ansible.builtin.command:
+        argv:
+          - 'virsh'
+          - '--connect'
+          - '{{ kvm_vm__connect_url | d("qemu:///system") }}'
+          - 'vol-create-from'
+          - '--pool'
+          - '{{ kvm_vm__pool }}'
+          - '--file'
+          - '/dev/stdin'
+          - '--vol'
+          - '{{ molecule__vm_template_volume }}'
+          - '--inputpool'
+          - '{{ molecule__vm_template_pool }}'
+        stdin: |
+          <volume>
+            <name>{{ kvm_vm__base_image }}</name>
+            <capacity unit='GiB'>{{ kvm_vm__boot_disk_size | regex_replace("G$", "") }}</capacity>
+            <target>
+              <format type='qcow2'/>
+              <permissions>
+                <mode>0664</mode>
+              </permissions>
+            </target>
+          </volume>
+      changed_when: true
+      delegate_to: '{{ __molecule__hypervisor }}'
+      when:
+        - 'molecule__vm_template_volume is defined'
+        - 'not __molecule__base_image_stat_result["stat"]["exists"]'
+
   roles:
     - role: 'linuxfabrik.lfops.kvm_vm'
 
 
 # Discover each VM's address via the host's neighbour cache and write it into Molecule's ephemeral
 # inventory directory. Molecule includes that directory automatically, so converge and verify
-# reach the VMs over SSH. See the inventory-model note in config.yml for why this is hand-written
-# instead of using Molecule's instance_config.
+# reach the VMs over SSH or WinRM. See the inventory-model note in config.yml for why this is
+# hand-written instead of using Molecule's instance_config.
 - name: 'Discover VM addresses and write the dynamic inventory'
   hosts: 'systems_under_test'
   gather_facts: false
@@ -146,18 +194,18 @@
     # entries on besides NUD_REACHABLE ones (src/util/virarptable.c, libvirt 12.0 on Fedora 44).
     # Seen twice with a Debian 13 VM recreated under the same LFOPS_TEST_ID, which keeps its MAC
     # but gets a new IP: the first address was the one of the previous run, and prepare failed
-    # with "No route to host". So probe port 22 on every address listed for the MAC and take the
-    # one that answers, which Molecule needs anyway. An address since handed to another VM is
-    # listed with that VM's MAC, so it cannot be picked here. The retry loop covers the boot until
-    # sshd is up.
-    - name: 'Wait for the VM to accept SSH on one of its addresses in the host ARP table'
+    # with "No route to host". So probe the port Ansible connects to (22 for SSH, 5985 for WinRM)
+    # on every address listed for the MAC and take the one that answers, which Molecule needs
+    # anyway. An address since handed to another VM is listed with that VM's MAC, so it cannot be
+    # picked here. The retry loop covers the boot until the service is up.
+    - name: 'Wait for the VM to accept connections on one of its addresses in the host ARP table'
       ansible.builtin.shell:
         cmd: |
           set -o pipefail
           virsh --connect {{ kvm_vm__connect_url | d("qemu:///system") | quote }} domifaddr {{ __molecule__instance_name | quote }} --source arp \
             | awk '$1 != "lo" && $3 == "ipv4" { sub("/.*", "", $4); print $4 }' \
             | while read -r ip; do
-                if timeout 2 bash -c "</dev/tcp/${ip}/22" 2>/dev/null; then
+                if timeout 2 bash -c "</dev/tcp/${ip}/{{ ansible_port | d(22) }}" 2>/dev/null; then
                   echo "${ip}"
                   break
                 fi

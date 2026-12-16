@@ -1,0 +1,32 @@
+- name: 'Verify the timezone'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  tasks:
+
+    - name: 'timedatectl show --property=Timezone --value'
+      ansible.builtin.command: 'timedatectl show --property=Timezone --value'
+      changed_when: false
+      register: '__molecule__timedatectl_result'
+      when: 'ansible_facts["os_family"] != "Windows"'
+
+    - name: 'Assert that the system uses the configured timezone'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__timedatectl_result["stdout"] == "Europe/London"'
+        fail_msg: '{{ __molecule__timedatectl_result["stdout"] }}'
+      when: 'ansible_facts["os_family"] != "Windows"'
+
+    - name: '(Get-TimeZone).Id'
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          (Get-TimeZone).Id
+      register: '__molecule__get_timezone_result'
+      when: 'ansible_facts["os_family"] == "Windows"'
+
+    - name: 'Assert that Windows uses the configured timezone'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__get_timezone_result["output"][0] == "GMT Standard Time"'
+        fail_msg: '{{ __molecule__get_timezone_result["output"] }}'
+      when: 'ansible_facts["os_family"] == "Windows"'

@@ -4,5 +4,13 @@
     community.general.timezone:
       name: '{{ timezone__timezone }}'
 
+  when: 'ansible_facts["os_family"] != "Windows"'
+  tags:
+    - 'timezone'
+
+
+- name: 'Perform Windows tasks'
+  ansible.builtin.import_tasks: 'Windows.yml'
+  when: 'ansible_facts["os_family"] == "Windows"'
   tags:
     - 'timezone'
