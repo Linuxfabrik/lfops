@@ -53,6 +53,14 @@ aide__rules__role_var:
   # Monitor /opt selectively to avoid noise from auto-updating applications
   - path: '/opt'
     attributes: 'CONTENT'
+  # Not in the shipped list. Runtime data of Bitwarden (bitwarden_server role): the logs of its
+  # containers and the databases of its SQL Server. The configuration, the certificate and the
+  # keys in /opt/bitwarden-server stay covered. Verified with Bitwarden 2026.11.3 and aide
+  # 0.19.2 on Rocky 10.
+  - path: '/opt/bitwarden-server/logs'
+    type: 'negative'
+  - path: '/opt/bitwarden-server/mssql/data'
+    type: 'negative'
   # Not in the shipped list. runsv of GitLab's omnibus package writes the pid and the state of
   # each service here whenever it starts it, and puma its own pid and state below /opt/gitlab/var.
   # The run scripts in /opt/gitlab/sv stay covered.
