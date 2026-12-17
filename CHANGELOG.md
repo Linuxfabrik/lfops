@@ -74,6 +74,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:kvm_vm**: VMs created from a cloud image built with the role no longer all share the same `/etc/machine-id`. Rebuild existing images; on existing VMs, empty the file and reboot.
 * **role:duplicity**: On RHEL 10, backups no longer fail with `keydb_search failed: Connection timed out` (exit code 31), and the role no longer aborts with `Failed to list current keys.`, when a GnuPG daemon left running blocks the key database.
 * **plugin:bitwarden_item**: `'create': false` inside a lookup term is honoured, so a missing item fails the lookup instead of being created with a random password that gets deployed.
 * **role:docker**: On RHEL 10, docker.service starts with docker-ce 29.10.1 and later, instead of failing with `iptables not found` or a missing `addrtype` kernel module.
