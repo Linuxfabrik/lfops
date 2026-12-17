@@ -1,0 +1,163 @@
+# Manages realms, realm roles and clients through the Admin REST API. Always on 127.0.0.1, since a
+# reverse proxy usually does not publish the Admin REST API and the master realm.
+
+# a changed configuration has to be active before Keycloak is asked to store anything
+- name: 'Flush handlers so Keycloak runs with its current configuration'
+  ansible.builtin.meta: 'flush_handlers'
+
+# Keycloak answers with 503 until it has started, see the token request in main.yml. 401 means that
+# the client does not exist yet or has another secret (verified with Keycloak 26.8.3).
+- name: 'curl --data grant_type=client_credentials {{ __keycloak__base_url }}/realms/master/protocol/openid-connect/token'
+  ansible.builtin.uri:
+    url: '{{ __keycloak__base_url }}/realms/master/protocol/openid-connect/token'
+    method: 'POST'
+    body_format: 'form-urlencoded'
+    body:
+      client_id: '{{ keycloak__api_login["username"] }}'
+      client_secret: '{{ keycloak__api_login["password"] }}'
+      grant_type: 'client_credentials'
+    status_code:
+      - 200
+      - 400
+      - 401
+    validate_certs: false
+  register: '__keycloak__api_token_result'
+  until: '__keycloak__api_token_result["status"] | d(0) in [200, 400, 401]'
+  retries: '{{ ansible_check_mode | ternary(1, 60) }}'
+  delay: 5
+  # a dry run on a host without a running Keycloak
+  failed_when: 'not ansible_check_mode and __keycloak__api_token_result["status"] | d(0) not in [200, 400, 401]'
+  no_log: true
+  changed_when: false
+  check_mode: false
+
+
+- block:
+
+  - name: 'Create the client {{ keycloak__api_login["username"] }} in the realm master'
+    linuxfabrik.lfops.keycloak_object:
+      auth_password: '{{ keycloak__admin_login["password"] }}'
+      auth_username: '{{ keycloak__admin_login["username"] }}'
+      base_url: '{{ __keycloak__base_url }}'
+      validate_certs: false
+      type: 'client'
+      realm: 'master'
+      name: '{{ keycloak__api_login["username"] }}'
+      # mandatory for the Admin REST API since Keycloak 26.8.2, which introduced this scope
+      client_scopes: '{{ (keycloak__version is ansible.builtin.version("26.8.2", ">=")) | ternary(["kc-admin-api"], []) }}'
+      secret: '{{ keycloak__api_login["password"] }}'
+      service_account_roles:
+        - 'admin'
+      settings:
+        description: 'Used by Ansible to manage realms, clients and roles'
+        directAccessGrantsEnabled: false
+        enabled: true
+        # deprecated since Keycloak 26.8, which logs a warning for each login with it
+        fullScopeAllowed: false
+        implicitFlowEnabled: false
+        publicClient: false
+        serviceAccountsEnabled: true
+        standardFlowEnabled: false
+
+  rescue:
+
+    - name: 'Explain how to create the client by hand'
+      ansible.builtin.fail:
+        msg: >-
+          Keycloak does not accept keycloak__api_login, and the role could not create the client
+          "{{ keycloak__api_login["username"] }}" with keycloak__admin_login either, see the error
+          above. This is expected if the temporary bootstrap admin is deleted already. Create the
+          client or correct its secret by hand, see "Managing Realms, Clients and Roles" in the
+          README of the role.
+
+  # block
+  when:
+    - 'not ansible_check_mode'
+    - '__keycloak__api_token_result["status"] != 200'
+
+
+- name: 'Realms, clients and roles are not checked'
+  ansible.builtin.debug:
+    msg: 'Keycloak does not accept keycloak__api_login yet, so this dry run cannot tell what would change in the realms.'
+  when:
+    - 'ansible_check_mode'
+    - '__keycloak__api_token_result["status"] | d(0) != 200'
+
+
+# The loops run over the index, since Ansible prints the loop item including the client secret.
+- block:
+
+  # upstream defaults: bruteForceProtected false
+  - name: 'Manage the realms'
+    linuxfabrik.lfops.keycloak_object:
+      auth_client_id: '{{ keycloak__api_login["username"] }}'
+      auth_client_secret: '{{ keycloak__api_login["password"] }}'
+      base_url: '{{ __keycloak__base_url }}'
+      validate_certs: false
+      type: 'realm'
+      name: '{{ __keycloak__item["name"] }}'
+      settings: '{{
+          {
+            "bruteForceProtected": __keycloak__item["brute_force_protected"] | d(true) | bool,
+            "enabled": __keycloak__item["enabled"] | d(true) | bool,
+          } | combine(__keycloak__item["settings"] | d({}))
+        }}'
+      state: '{{ __keycloak__item["state"] | d("present") }}'
+    loop: '{{ range(keycloak__realms__combined_var | length) | list }}'
+    loop_control:
+      label: '{{ __keycloak__item["name"] }}'
+    vars:
+      __keycloak__item: '{{ keycloak__realms__combined_var[item] }}'
+
+  - name: 'Manage the realm roles'
+    linuxfabrik.lfops.keycloak_object:
+      auth_client_id: '{{ keycloak__api_login["username"] }}'
+      auth_client_secret: '{{ keycloak__api_login["password"] }}'
+      base_url: '{{ __keycloak__base_url }}'
+      validate_certs: false
+      type: 'role'
+      realm: '{{ __keycloak__item["realm"] }}'
+      name: '{{ __keycloak__item["name"] }}'
+      settings: '{{ {"description": __keycloak__item["description"]} if __keycloak__item["description"] is defined else {} }}'
+      state: '{{ __keycloak__item["state"] | d("present") }}'
+    loop: '{{ range(keycloak__realm_roles__combined_var | length) | list }}'
+    loop_control:
+      label: '{{ __keycloak__item["realm"] }}: {{ __keycloak__item["name"] }}'
+    vars:
+      __keycloak__item: '{{ keycloak__realm_roles__combined_var[item] }}'
+
+  # upstream defaults: pkce.code.challenge.method unset, standardFlowEnabled true
+  - name: 'Manage the clients'
+    linuxfabrik.lfops.keycloak_object:
+      auth_client_id: '{{ keycloak__api_login["username"] }}'
+      auth_client_secret: '{{ keycloak__api_login["password"] }}'
+      base_url: '{{ __keycloak__base_url }}'
+      validate_certs: false
+      type: 'client'
+      realm: '{{ __keycloak__item["realm"] }}'
+      name: '{{ __keycloak__item["client_id"] }}'
+      secret: '{{ __keycloak__item["secret"] | d(omit) }}'
+      service_account_roles: '{{ __keycloak__item["service_account_roles"] | d([]) }}'
+      settings: '{{
+          {
+            "attributes": (__keycloak__item["public_client"] | d(false) | bool) | ternary({"pkce.code.challenge.method": "S256"}, {}),
+            "directAccessGrantsEnabled": __keycloak__item["direct_access_grants_enabled"] | d(false) | bool,
+            "enabled": __keycloak__item["enabled"] | d(true) | bool,
+            "implicitFlowEnabled": false,
+            "publicClient": __keycloak__item["public_client"] | d(false) | bool,
+            "redirectUris": __keycloak__item["redirect_uris"] | d([]),
+            "serviceAccountsEnabled": __keycloak__item["service_accounts_enabled"] | d(false) | bool,
+            "standardFlowEnabled": __keycloak__item["standard_flow_enabled"] | d(false) | bool,
+            "webOrigins": __keycloak__item["web_origins"] | d([]),
+          } | combine(__keycloak__item["settings"] | d({}), recursive=true)
+        }}'
+      state: '{{ __keycloak__item["state"] | d("present") }}'
+    loop: '{{ range(keycloak__clients__combined_var | length) | list }}'
+    loop_control:
+      label: '{{ __keycloak__item["realm"] }}: {{ __keycloak__item["client_id"] }}'
+    vars:
+      __keycloak__item: '{{ keycloak__clients__combined_var[item] }}'
+
+  # block
+  when:
+    - 'not ansible_check_mode or __keycloak__api_token_result["status"] | d(0) == 200'

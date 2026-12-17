@@ -23,6 +23,42 @@
       - 'ansible_facts["distribution"] != "Fedora"'
       - 'ansible_facts["distribution_major_version"] | int >= 10'
 
+  - name: 'Check the realms, clients and realm roles'
+    ansible.builtin.assert:
+      that:
+        - 'keycloak__api_login is defined'
+        - 'keycloak__api_login["username"] | d("") | length > 0'
+        - 'keycloak__api_login["password"] | d("") | length > 0'
+        - 'keycloak__realms__combined_var | rejectattr("name", "defined") | length == 0'
+        - 'keycloak__realm_roles__combined_var | rejectattr("name", "defined") | length == 0'
+        - 'keycloak__realm_roles__combined_var | rejectattr("realm", "defined") | length == 0'
+        - 'keycloak__clients__combined_var | rejectattr("client_id", "defined") | length == 0'
+        - 'keycloak__clients__combined_var | rejectattr("realm", "defined") | length == 0'
+      quiet: true
+      fail_msg: >-
+        Managing realms, clients or realm roles needs keycloak__api_login with the subkeys "username"
+        and "password". Each realm needs a "name", each realm role a "name" and a "realm", each client
+        a "client_id" and a "realm".
+    when:
+      - '(keycloak__clients__combined_var + keycloak__realm_roles__combined_var + keycloak__realms__combined_var) | length > 0'
+
+  # has to come before the debug output below, which shows the settings
+  - name: 'Check that no password or secret is in the settings of the realms and clients'
+    ansible.builtin.assert:
+      that:
+        - '"authTokenClientSecret" not in (((__keycloak__items[item]["settings"] | d({}))["smtpServer"]) | d({}))'
+        - '"password" not in (((__keycloak__items[item]["settings"] | d({}))["smtpServer"]) | d({}))'
+        - '"secret" not in (__keycloak__items[item]["settings"] | d({}))'
+      quiet: true
+      fail_msg: >-
+        The settings are logged, so they must not contain a password or a secret. Use the subkey
+        "secret" for the client secret, and set the SMTP password of a realm in the admin console.
+    loop: '{{ range(__keycloak__items | length) | list }}'
+    loop_control:
+      label: '{{ __keycloak__items[item]["client_id"] | d(__keycloak__items[item]["name"]) }}'
+    vars:
+      __keycloak__items: '{{ keycloak__realms__combined_var + keycloak__clients__combined_var }}'
+
   - name: 'stat /etc/ansible/facts.d/keycloak__admin_login_bootstrapped.state'
     ansible.builtin.stat:
       path: '/etc/ansible/facts.d/keycloak__admin_login_bootstrapped.state'
@@ -41,6 +77,9 @@
       msg:
         - 'keycloak__admin_login.username: {{ (keycloak__admin_login | d({}))["username"] | d("(unset)") }}'
         - '/etc/ansible/facts.d/keycloak__admin_login_bootstrapped.state exists: {{ __keycloak__admin_login_bootstrapped }}'
+        - 'keycloak__api_login.username: {{ (keycloak__api_login | d({}))["username"] | d("(unset)") }}'
+        # not the whole list, it holds the client secrets
+        - 'keycloak__clients__combined_var: {{ keycloak__clients__combined_var | map(attribute="client_id") | list }}'
         - 'keycloak__db_login.username: {{ keycloak__db_login["username"] }}'
         - 'keycloak__db_url: {{ keycloak__db_url }}'
         - 'keycloak__db_url_database: {{ keycloak__db_url_database }}'
@@ -61,6 +100,8 @@
         - 'keycloak__mode: {{ keycloak__mode }}'
         - 'keycloak__proxy_headers: {{ keycloak__proxy_headers }}'
         - 'keycloak__proxy_trusted_addresses: {{ keycloak__proxy_trusted_addresses }}'
+        - 'keycloak__realm_roles__combined_var: {{ keycloak__realm_roles__combined_var }}'
+        - 'keycloak__realms__combined_var: {{ keycloak__realms__combined_var }}'
         - 'keycloak__service_enabled: {{ keycloak__service_enabled }}'
         - 'keycloak__service_state: {{ keycloak__service_state }}'
         - 'keycloak__spi_sticky_session_encoder_infinispan_should_attach_route: {{ keycloak__spi_sticky_session_encoder_infinispan_should_attach_route }}'
@@ -316,8 +357,6 @@
       delay: 5
       sleep: 2
       timeout: 300
-    vars:
-      __keycloak__listen_port: '{{ (keycloak__https_certificate_file | length > 0) | ternary(8443, 8080) }}'
 
   # Verify the bootstrap admin actually exists with the configured password before touching
   # the marker. If this fails, the marker stays absent and a re-run with corrected variables
@@ -346,10 +385,6 @@
     no_log: true
     changed_when: false
     check_mode: false
-    vars:
-      __keycloak__listen_port: '{{ (keycloak__https_certificate_file | length > 0) | ternary(8443, 8080) }}'
-      __keycloak__scheme: '{{ (keycloak__https_certificate_file | length > 0) | ternary("https", "http") }}'
-      __keycloak__base_url: '{{ __keycloak__scheme }}://127.0.0.1:{{ __keycloak__listen_port }}'
 
   # `backup: false` is on purpose. The previous file contained the cleartext bootstrap password;
   # writing a `.<timestamp>~` backup would leave those credentials on disk and defeat the
@@ -410,3 +445,17 @@
     - 'keycloak__service_state == "started"'
   tags:
     - 'keycloak'
+
+
+- block:
+
+  - name: 'Manage the realms, clients and realm roles'
+    ansible.builtin.import_tasks: 'realms.yml'
+
+  # block
+  when:
+    - 'keycloak__service_state != "stopped"'
+    - '(keycloak__clients__combined_var + keycloak__realm_roles__combined_var + keycloak__realms__combined_var) | length > 0'
+  tags:
+    - 'keycloak'
+    - 'keycloak:realms'

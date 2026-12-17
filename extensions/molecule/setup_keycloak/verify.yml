@@ -49,6 +49,55 @@
           username: '{{ keycloak__admin_login["username"] }}'
         status_code: 200
 
+    # The service account client works with the secret from the inventory, and its token carries
+    # what the scenario set on the realm, the role and the client.
+    - name: 'curl --data grant_type=client_credentials --data client_id=example-backend {{ __molecule__keycloak_url }}/realms/example/protocol/openid-connect/token'
+      ansible.builtin.uri:
+        url: '{{ __molecule__keycloak_url }}/realms/example/protocol/openid-connect/token'
+        method: 'POST'
+        body_format: 'form-urlencoded'
+        body:
+          client_id: 'example-backend'
+          client_secret: 'linuxfabrik-backend'
+          grant_type: 'client_credentials'
+        status_code: 200
+      register: '__molecule__keycloak_backend_result'
+
+    - name: 'Assert that the token has the signature algorithm, the lifespan and the role'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__keycloak_backend_result["json"]["expires_in"] == 600'
+          - '(__molecule__keycloak_token[0] | from_json)["alg"] == "RS256"'
+          - '"example-reader" in (__molecule__keycloak_token[1] | from_json)["realm_access"]["roles"]'
+      vars:
+        # a JWT is base64url without padding
+        __molecule__keycloak_token: '{{
+            __molecule__keycloak_backend_result["json"]["access_token"].split(".")[:2]
+            | map("replace", "-", "+") | map("replace", "_", "/")
+            | map("regex_replace", "$", "==") | map("b64decode")
+          }}'
+
+    # The browser client: the login page with PKCE, an error without it, and no redirect to an
+    # address that is not in redirect_uris.
+    - name: 'curl {{ __molecule__keycloak_url }}/realms/example/protocol/openid-connect/auth?client_id=example-web'
+      ansible.builtin.uri:
+        url: '{{ __molecule__keycloak_url }}/realms/example/protocol/openid-connect/auth?client_id=example-web&response_type=code&scope=openid&{{ item["query"] }}'
+        follow_redirects: 'none'
+        status_code: '{{ item["status"] }}'
+      register: '__molecule__keycloak_web_result'
+      loop:
+        - query: 'redirect_uri=https://app.example.com/callback&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'
+          status: 200
+        - query: 'redirect_uri=https://app.example.com/callback'
+          status: 302
+        - query: 'redirect_uri=https://attacker.example/callback&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'
+          status: 400
+
+    - name: 'Assert that a login without PKCE is refused'
+      ansible.builtin.assert:
+        that: '"error=invalid_request" in __molecule__keycloak_web_result["results"][1]["location"]'
+        fail_msg: '{{ __molecule__keycloak_web_result["results"][1]["location"] }}'
+
     # With skip_name_resolve, MariaDB matches a TCP connection against accounts bound to an IP
     # address only, so the token request above also proves that Keycloak logs in without the
     # name resolution.
