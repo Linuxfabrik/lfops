@@ -1,0 +1,17 @@
+# Molecule scenario marker for the 'windows_settings' scenario, run with
+# `molecule test --scenario-name windows_settings`.
+#
+# `check` runs before `converge`, so that the role is also covered with --check on a host without its
+# settings. `idempotence` runs before `verify` as well, since verify.yml reboots the hosts and a
+# pending reboot must not make the role report changes.
+scenario:
+  test_sequence:
+    - 'dependency'
+    - 'create'
+    - 'prepare'
+    - 'check'
+    - 'converge'
+    - 'idempotence'
+    - 'verify'
+    - 'idempotence'
+    - 'destroy'

@@ -1,0 +1,7 @@
+windows_settings__background_color: '232 17 35'
+windows_settings__disabled_services__host_var:
+  - name: 'does-not-exist'
+  - name: 'Spooler'
+  - name: 'SysMain'
+    state: 'absent'
+windows_settings__pagefile_size: 3072

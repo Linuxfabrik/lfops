@@ -1650,6 +1650,13 @@ Calls the following roles (in order):
 * [w32time](https://github.com/Linuxfabrik/lfops/tree/main/roles/w32time)
 
 
+## windows_settings.yml
+
+Calls the following roles (in order):
+
+* [windows_settings](https://github.com/Linuxfabrik/lfops/tree/main/roles/windows_settings)
+
+
 ## yum_utils.yml
 
 Calls the following roles (in order):

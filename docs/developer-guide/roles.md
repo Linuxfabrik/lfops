@@ -90,6 +90,8 @@ A consuming role wires in two task files of the `shared` role and never spells o
 * `shared/tasks/assert-reboot-possible.yml` in the validation block, tagged `always`, not gated on whether this run needs a reboot, so the run is refused before anything is written.
 * `shared/tasks/request-reboot.yml` where the role knows whether it changed something, gated on that, with `shared__reboot_reason` (e.g. the role name) and `shared__reboot_detail` (e.g. `'kernel command line changed'`).
 
+On Windows there is no `schedule_reboot`. A role reports at the end of the play that the operator has to reboot, see [Reporting a Manual Step to the Operator](#reporting-a-manual-step-to-the-operator), and has to stay idempotent while the reboot is pending. References: `hostname`, `windows_settings`.
+
 Reference: [roles/bootloader](https://github.com/Linuxfabrik/lfops/tree/main/roles/bootloader); also `crypto_policy`, `kernel_modules`, `selinux`.
 
 * **Gate on this run having changed something**, not on the host still needing a reboot: `ansible.posix.selinux` reports `reboot_required` until the reboot, which would fail the Molecule `idempotence` step. The spool file in `/run` keeps the first request.
@@ -193,6 +195,7 @@ Before adding an `allow` rule, work out what it buys an attacker **on top of** t
 
 ### Multi-OS coverage (Linux + Windows)
 
+* `hostname`, `timezone`: a `Windows.yml` task file next to the Linux tasks in `main.yml`.
 * `monitoring_plugins`: separate `linux-*.yml` and `windows-*.yml` task files.
 
 
