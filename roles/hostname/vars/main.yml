@@ -1,0 +1,2 @@
+__hostname__windows_end_of_play_message: 'hostname: {{ inventory_hostname }} has to be rebooted, the computer name changes to "{{ __hostname__windows_name }}" then.'
+__hostname__windows_name: '{{ hostname__full_hostname.split(".")[0] }}'

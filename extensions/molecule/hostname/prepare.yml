@@ -10,7 +10,7 @@
 # verify.yml would pass on a host that was never in that state. The last line maps a name that
 # only starts with the hostname and has to survive.
 - name: 'Map the hostname to the loopback addresses'
-  hosts: 'systems_under_test'
+  hosts: 'systems_under_test:!windows*'
 
   vars:
     __molecule__fqdn: '{{ inventory_hostname ~ "." ~ hostname__domain_part }}'

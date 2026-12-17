@@ -1,5 +1,5 @@
 - name: 'Verify the hostname and its local name resolution'
-  hosts: 'systems_under_test'
+  hosts: 'systems_under_test:!windows*'
   gather_facts: false
 
   vars:
@@ -61,3 +61,24 @@
       loop: '{{ __molecule__getent_loopback_result["results"] }}'
       loop_control:
         label: '{{ item["item"] }}'
+
+
+- name: 'Verify the computer name on Windows'
+  hosts: 'systems_under_test:&windows*'
+  gather_facts: false
+
+  tasks:
+
+    - name: 'Reboot, so that the computer name takes effect'
+      ansible.windows.win_reboot: {}
+
+    - name: 'hostname'
+      ansible.windows.win_command: 'hostname'
+      changed_when: false
+      register: '__molecule__hostname_result'
+
+    - name: 'Assert that the host has its short name'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__hostname_result["stdout"] | trim | lower == inventory_hostname'
+        fail_msg: '{{ __molecule__hostname_result["stdout"] }}'

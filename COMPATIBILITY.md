@@ -64,7 +64,7 @@ Which Ansible role is proven to run on which OS?
 | hapi_fhir                             |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | haveged                               |  (x)   |  (x)   |   x    |   x    |   (x)   |    (x)    |    (x)    |    (x)    |                                              |
 | hetzner_vm                            |        |        |        |        |         |           |           |           | Fedora 35+                                   |
-| hostname                              |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
+| hostname                              |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Windows                                      |
 | icinga2_agent                         |  (x)   |   x    |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    | Fedora 35                                    |
 | icinga2_master                        |   x    |   x    |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    |                                              |
 | icinga_kubernetes                     |        |        |  (x)   |   x    |   (x)   |           |           |           |                                              |
