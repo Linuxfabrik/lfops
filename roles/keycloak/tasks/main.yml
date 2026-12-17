@@ -85,6 +85,19 @@
       comment: 'User for Keycloak service'
       group: 'keycloak'
 
+  # Otherwise the first module that runs as the user creates its remote_tmp and warns that it did
+  # so with a mode of 0700.
+  - name: 'mkdir -p /home/keycloak/.ansible/tmp'
+    ansible.builtin.file:
+      path: '/home/keycloak/{{ item }}'
+      state: 'directory'
+      owner: 'keycloak'
+      group: 'keycloak'
+      mode: 0o700
+    loop:
+      - '.ansible'
+      - '.ansible/tmp'
+
   - name: 'mkdir -p {{ keycloak__log_file | dirname }}'
     ansible.builtin.file:
       path: '{{ keycloak__log_file | dirname }}'
