@@ -1,0 +1,32 @@
+- name: 'Verify the domain controller'
+  hosts: 'systems_under_test'
+
+  tasks:
+
+    - name: 'Reboot, so that all settings take effect'
+      ansible.windows.win_reboot:
+        reboot_timeout: 1800
+        test_command: 'powershell.exe -NoProfile -Command "Get-ADDomain -ErrorAction Stop"'
+
+    - name: 'Read the state of the domain controller'
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          @{
+              domain = (Get-ADDomain).DNSRoot
+              shares = @(Get-SmbShare | Where-Object { $_.Name -in 'NETLOGON', 'SYSVOL' } | ForEach-Object { $_.Name })
+              stopped = @(Get-Service -Name 'ADWS', 'DNS', 'Kdc', 'Netlogon', 'NTDS', 'W32Time' | Where-Object { $_.Status -ne 'Running' } | ForEach-Object { $_.Name })
+              time_type = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters').Type
+          }
+      register: '__molecule__dc_result'
+      until: '__molecule__dc_result["output"][0]["stopped"] | length == 0 and __molecule__dc_result["output"][0]["shares"] | length == 2'
+      retries: 30
+      delay: 10
+
+    # The only domain controller holds the PDC emulator role, so it has to ask the NTP servers.
+    - name: 'Assert that the domain still works and takes its time from the NTP servers'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__dc_result["output"][0]["domain"] == "lab.example"'
+          - '__molecule__dc_result["output"][0]["time_type"] == "NTP"'
+        fail_msg: 'Got {{ __molecule__dc_result["output"] }}'

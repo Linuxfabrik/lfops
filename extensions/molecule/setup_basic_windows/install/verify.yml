@@ -1,0 +1,15 @@
+- name: 'Verify the basic setup'
+  hosts: 'systems_under_test'
+
+  tasks:
+
+    - name: 'Reboot, so that the computer name takes effect'
+      ansible.windows.win_reboot: {}
+
+    - name: 'Gather the facts after the reboot'
+      ansible.builtin.setup: {}
+
+    - name: 'Assert that the host is reachable and has its name'
+      ansible.builtin.assert:
+        that:
+          - 'ansible_facts["hostname"] | lower == inventory_hostname'

@@ -1,0 +1,22 @@
+# Molecule scenario marker for the 'setup_basic_windows/domain_controller' scenario, run with
+# `molecule test --scenario-name setup_basic_windows/domain_controller`.
+#
+# Runs the playbook against domain controllers, each with a domain of its own. The prepare playbook is
+# overridden to promote the hosts; see the scenario-local prepare.yml. There are no local accounts
+# anymore, the built-in Administrator is the one of the domain and keeps its password.
+# `check` runs before `converge`, so that the playbook is also covered with --check.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'
+
+scenario:
+  test_sequence:
+    - 'dependency'
+    - 'create'
+    - 'prepare'
+    - 'check'
+    - 'converge'
+    - 'idempotence'
+    - 'verify'
+    - 'idempotence'
+    - 'destroy'

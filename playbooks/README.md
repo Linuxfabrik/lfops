@@ -1234,6 +1234,18 @@ Calls the following roles (in order):
 * [aide](https://github.com/Linuxfabrik/lfops/tree/main/roles/aide): `setup_basic__skip_aide`
 
 
+## setup_basic_windows.yml
+
+The counterpart of `setup_basic` for Windows Server. Before the first role changes the host, the playbook validates the variables of every role it runs.
+
+Calls the following roles (in order):
+
+* [hostname](https://github.com/Linuxfabrik/lfops/tree/main/roles/hostname): `setup_basic_windows__skip_hostname`
+* [timezone](https://github.com/Linuxfabrik/lfops/tree/main/roles/timezone): `setup_basic_windows__skip_timezone`
+* [w32time](https://github.com/Linuxfabrik/lfops/tree/main/roles/w32time): `setup_basic_windows__skip_w32time`
+* [windows_settings](https://github.com/Linuxfabrik/lfops/tree/main/roles/windows_settings): `setup_basic_windows__skip_windows_settings`
+
+
 ## setup_bitwarden_server.yml
 
 Calls the following roles (in order):
