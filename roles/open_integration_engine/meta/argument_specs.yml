@@ -1,0 +1,117 @@
+argument_specs:
+  main:
+    options:
+
+      open_integration_engine__admin_password:
+        type: 'str'
+        required: true
+        no_log: true
+        description: 'Password of the account admin, set when the server creates its database.'
+
+      open_integration_engine__ca_files:
+        type: 'list'
+        elements: 'str'
+        required: false
+        default: []
+        description: 'Paths on the host to certificates of certificate authorities the channels trust.'
+
+      open_integration_engine__container_enabled:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Whether the container starts at boot.'
+
+      open_integration_engine__container_state:
+        type: 'str'
+        required: false
+        default: 'started'
+        choices:
+          - 'absent'
+          - 'present'
+          - 'started'
+          - 'stopped'
+        description: 'The state of the container.'
+
+      open_integration_engine__database_ca_file:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'Path on the host to the certificate of the CA that issued the certificate of the PostgreSQL server. If set, the server only connects with TLS and verifies the certificate.'
+
+      open_integration_engine__database_host:
+        type: 'str'
+        required: true
+        description: 'Host name or address of the PostgreSQL server.'
+
+      open_integration_engine__database_login:
+        type: 'dict'
+        required: true
+        no_log: true
+        description: 'The PostgreSQL account of the server, with the keys username and password.'
+
+      open_integration_engine__database_name:
+        type: 'str'
+        required: false
+        default: 'open_integration_engine'
+        description: 'Name of the PostgreSQL database.'
+
+      open_integration_engine__database_port:
+        type: 'int'
+        required: false
+        default: 5432
+        description: 'Port of the PostgreSQL server.'
+
+      open_integration_engine__https_host:
+        type: 'str'
+        required: false
+        default: '0.0.0.0'
+        description: 'Address the Administrator and the REST API listen on.'
+
+      open_integration_engine__https_port:
+        type: 'int'
+        required: false
+        default: 8443
+        description: 'Port of the Administrator and the REST API.'
+
+      open_integration_engine__java_image_tag:
+        type: 'str'
+        required: true
+        description: 'The tag of the eclipse-temurin image the server runs in.'
+
+      open_integration_engine__java_max_heap:
+        type: 'str'
+        required: false
+        default: '1g'
+        description: 'Maximum heap size of the JVM.'
+
+      open_integration_engine__keystore_password:
+        type: 'str'
+        required: true
+        no_log: true
+        description: 'Password of the keystore with the encryption key and the certificate of the server.'
+
+      open_integration_engine__properties__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Properties for mirth.properties, injected by other roles.'
+
+      open_integration_engine__properties__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Properties for mirth.properties.'
+
+      open_integration_engine__properties__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Properties for mirth.properties.'
+
+      open_integration_engine__version:
+        type: 'str'
+        required: true
+        description: 'The release of Open Integration Engine to install.'

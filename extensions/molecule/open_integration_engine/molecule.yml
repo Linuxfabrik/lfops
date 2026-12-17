@@ -1,0 +1,8 @@
+# Molecule scenario marker for the 'open_integration_engine' scenario, run with
+# `molecule test --scenario-name open_integration_engine`.
+#
+# It overrides the prepare step (see prepare.yml), which puts the certificate of the database
+# server on the VMs.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'

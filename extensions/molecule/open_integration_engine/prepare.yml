@@ -1,0 +1,36 @@
+# Replaces the shared vm-prepare.yml for this scenario (see molecule.yml), so it imports it first
+# and only adds the precondition on top.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../playbooks/vm-prepare.yml'
+
+
+# Stands in for the tool that issues the certificate of the database server on a real host. The
+# certificate is self-signed, so it is also the certificate authority the engine is
+# told to trust. The server connects to 127.0.0.1, hence the address in the certificate.
+- name: 'Put a certificate for 127.0.0.1 on the VMs'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+
+  tasks:
+
+    - name: 'openssl req -x509 ...'
+      ansible.builtin.command:
+        argv:
+          - 'openssl'
+          - 'req'
+          - '-x509'
+          - '-newkey'
+          - 'rsa:2048'
+          - '-nodes'
+          - '-days'
+          - '30'
+          - '-subj'
+          - '/CN=localhost'
+          - '-addext'
+          - 'subjectAltName=DNS:localhost,IP:127.0.0.1'
+          - '-keyout'
+          - '/etc/pki/tls/private/molecule.key'
+          - '-out'
+          - '/etc/pki/tls/certs/molecule.crt'
+        creates: '/etc/pki/tls/certs/molecule.crt'

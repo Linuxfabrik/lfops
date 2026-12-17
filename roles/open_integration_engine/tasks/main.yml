@@ -1,0 +1,268 @@
+- block:
+
+  - name: 'Check variable constraints'
+    ansible.builtin.assert:
+      that:
+        - 'open_integration_engine__version is match("^[0-9]+\.[0-9]+\.[0-9]+$")'
+        # older releases ignore open_integration_engine__admin_password and create admin / admin
+        - 'open_integration_engine__version is version("4.7.0", ">=")'
+      quiet: true
+      fail_msg: 'open_integration_engine__version must be a release like "4.7.0", 4.7.0 or newer, got "{{ open_integration_engine__version }}".'
+
+  # With an empty admin password, the server would generate one and write it to the log.
+  - name: 'Check the passwords'
+    ansible.builtin.assert:
+      that:
+        - 'open_integration_engine__admin_password | trim | length > 0'
+        - 'open_integration_engine__database_login["password"] | trim | length > 0'
+        - 'open_integration_engine__keystore_password | trim | length > 0'
+        - '"${" not in open_integration_engine__admin_password'
+        - '"${" not in open_integration_engine__database_login["password"]'
+        - '"${" not in open_integration_engine__keystore_password'
+      quiet: true
+      fail_msg: 'The admin, database and keystore passwords must not be empty and must not contain "${", which the server would replace.'
+
+  - name: 'Assert that open_integration_engine__properties does not set what has a variable of its own'
+    ansible.builtin.assert:
+      that:
+        - '__open_integration_engine__properties_conflicts | length == 0'
+      quiet: true
+      fail_msg: 'open_integration_engine__properties__*_var must not contain {{ __open_integration_engine__properties_conflicts | join(", ") }}. The role sets these properties from its other variables.'
+    vars:
+      __open_integration_engine__properties_conflicts: '{{
+          open_integration_engine__properties__combined_var
+          | map(attribute="name")
+          | intersect(__open_integration_engine__reserved_properties)
+        }}'
+
+  - name: 'Assert that the file names in open_integration_engine__ca_files are unique'
+    ansible.builtin.assert:
+      that:
+        - 'open_integration_engine__ca_files | map("basename") | unique | length == open_integration_engine__ca_files | length'
+      quiet: true
+      fail_msg: 'open_integration_engine__ca_files contains two files with the same name.'
+
+  tags:
+    - 'always'
+
+
+- block:
+
+  - name: 'ls -d /opt/open-integration-engine-*'
+    ansible.builtin.find:
+      paths: '/opt'
+      patterns: 'open-integration-engine-*'
+      file_type: 'directory'
+    register: '__open_integration_engine__installed_result'
+
+  # An older release does not recognize the schema version of a newer one and starts to migrate
+  # the database from scratch. Verified with 4.6.0 on a database of 4.7.0.
+  - name: 'Refuse a downgrade'
+    ansible.builtin.assert:
+      that:
+        - 'item is version(open_integration_engine__version, "<=")'
+      quiet: true
+      fail_msg: 'Open Integration Engine {{ item }} is installed, and its database does not work with {{ open_integration_engine__version }}. See "Going back to an Older Release" in the README of the role.'
+    loop: '{{ __open_integration_engine__installed_result["files"]
+        | map(attribute="path")
+        | map("regex_replace", "^/opt/open-integration-engine-", "")
+        | list
+      }}'
+
+  tags:
+    - 'open_integration_engine'
+
+
+- block:
+
+  - name: 'stat /opt/open-integration-engine-{{ open_integration_engine__version }}'
+    ansible.builtin.stat:
+      path: '/opt/open-integration-engine-{{ open_integration_engine__version }}'
+    register: '__open_integration_engine__dir_stat_result'
+
+  - block:
+
+    - name: 'curl --output /tmp/ansible.{{ __open_integration_engine__archive }} {{ __open_integration_engine__release_url }}/{{ __open_integration_engine__archive }}'
+      ansible.builtin.get_url:
+        url: '{{ __open_integration_engine__release_url }}/{{ __open_integration_engine__archive }}'
+        dest: '/tmp/ansible.{{ __open_integration_engine__archive }}'
+        checksum: 'sha256:{{ __open_integration_engine__release_url }}/sha256sums'
+        mode: 0o644
+      retries: 3 # ride out a brief outage of the download source
+      delay: 10
+      delegate_to: 'localhost'
+      become: false
+      vars:
+        ansible_become: false # noqa var-naming[pattern]
+        mitogen_task_isolation: 'fork' # noqa var-naming[pattern]
+      changed_when: false # not an actual config change on the target
+      check_mode: false # run task even if `--check` is specified
+
+    # unpacked below another name and renamed afterwards, so that an aborted run leaves no
+    # directory that looks like a complete installation
+    - name: 'mkdir -p /opt/.open-integration-engine-{{ open_integration_engine__version }}'
+      ansible.builtin.file:
+        path: '/opt/.open-integration-engine-{{ open_integration_engine__version }}'
+        state: 'directory'
+        owner: 'root'
+        group: 'root'
+        mode: 0o755
+
+    - name: 'tar xzf /tmp/ansible.{{ __open_integration_engine__archive }} -C /opt/.open-integration-engine-{{ open_integration_engine__version }}'
+      ansible.builtin.unarchive:
+        src: '/tmp/ansible.{{ __open_integration_engine__archive }}'
+        dest: '/opt/.open-integration-engine-{{ open_integration_engine__version }}'
+        owner: 'root'
+        group: 'root'
+        extra_opts:
+          - '--strip-components=1'
+      when: 'not ansible_check_mode' # needs the directory, which is not created in check mode
+
+    # the mount point of the data directory, which the container cannot create read-only
+    - name: 'mkdir -p /opt/.open-integration-engine-{{ open_integration_engine__version }}/appdata'
+      ansible.builtin.file:
+        path: '/opt/.open-integration-engine-{{ open_integration_engine__version }}/appdata'
+        state: 'directory'
+        owner: 'root'
+        group: 'root'
+        mode: 0o755
+
+    - name: 'mv /opt/.open-integration-engine-{{ open_integration_engine__version }} /opt/open-integration-engine-{{ open_integration_engine__version }}'
+      ansible.builtin.command:
+        cmd: 'mv /opt/.open-integration-engine-{{ open_integration_engine__version }} /opt/open-integration-engine-{{ open_integration_engine__version }}'
+        creates: '/opt/open-integration-engine-{{ open_integration_engine__version }}'
+
+    when:
+      - 'not __open_integration_engine__dir_stat_result["stat"]["exists"]'
+    vars:
+      __open_integration_engine__archive: 'oie_unix_{{ open_integration_engine__version | replace(".", "_") }}.tar.gz'
+      __open_integration_engine__release_url: 'https://github.com/OpenIntegrationEngine/engine/releases/download/v{{ open_integration_engine__version }}'
+
+  tags:
+    - 'open_integration_engine'
+
+
+- block:
+
+  - name: 'stat /etc/containers/systemd/open-integration-engine-container.container'
+    ansible.builtin.stat:
+      path: '/etc/containers/systemd/open-integration-engine-container.container'
+    register: '__open_integration_engine__unit_stat_result'
+
+  # 65532 is the user the server runs as in the container. It only reads the configuration, so
+  # the files belong to root.
+  - name: 'mkdir -p /etc/open-integration-engine/certificates'
+    ansible.builtin.file:
+      path: '{{ item }}'
+      state: 'directory'
+      owner: 'root'
+      group: '65532'
+      mode: 0o750
+    loop:
+      - '/etc/open-integration-engine'
+      - '/etc/open-integration-engine/certificates'
+
+  - name: 'mkdir -p /var/lib/open-integration-engine'
+    ansible.builtin.file:
+      path: '/var/lib/open-integration-engine'
+      state: 'directory'
+      owner: '65532'
+      group: '65532'
+      mode: 0o700
+
+  # The server reads all passwords from this file only, so it is a systemd credential instead of
+  # a file below /etc: encrypted with systemd 251 and newer, see the systemd_credential module.
+  - name: 'Store mirth.properties as the systemd credential open-integration-engine-mirth.properties'
+    linuxfabrik.lfops.systemd_credential:
+      name: 'open-integration-engine-mirth.properties'
+      content: '{{ lookup("ansible.builtin.template", "etc/credstore/open-integration-engine-mirth.properties.j2") }}'
+    notify: 'open_integration_engine: systemctl restart open-integration-engine-container.service'
+
+  - name: 'Deploy /usr/local/libexec/open-integration-engine-properties'
+    ansible.builtin.template:
+      backup: true
+      src: 'usr/local/libexec/open-integration-engine-properties.j2'
+      dest: '/usr/local/libexec/open-integration-engine-properties'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
+  - name: 'Deploy /etc/open-integration-engine/custom.vmoptions'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/open-integration-engine/custom.vmoptions.j2'
+      dest: '/etc/open-integration-engine/custom.vmoptions'
+      owner: 'root'
+      group: '65532'
+      mode: 0o640
+    notify: 'open_integration_engine: systemctl restart open-integration-engine-container.service'
+
+  # Copies instead of mounts of the files themselves: the container only reads files that carry
+  # its SELinux label, which /etc/open-integration-engine gets as a whole (Volume=...:Z), and
+  # relabelling a file other services read, such as /etc/ipa/ca.crt, would lock them out.
+  - name: 'cp {{ open_integration_engine__database_ca_file }} /etc/open-integration-engine/database-ca.crt'
+    ansible.builtin.copy:
+      src: '{{ open_integration_engine__database_ca_file }}'
+      dest: '/etc/open-integration-engine/database-ca.crt'
+      remote_src: true
+      owner: 'root'
+      group: '65532'
+      mode: 0o640
+    when:
+      - 'open_integration_engine__database_ca_file | length > 0'
+    notify: 'open_integration_engine: systemctl restart open-integration-engine-container.service'
+
+  - name: 'rm -f /etc/open-integration-engine/database-ca.crt'
+    ansible.builtin.file:
+      path: '/etc/open-integration-engine/database-ca.crt'
+      state: 'absent'
+    when:
+      - 'open_integration_engine__database_ca_file | length == 0'
+
+  # the image only imports files named *crt
+  - name: 'cp <ca_file> /etc/open-integration-engine/certificates/'
+    ansible.builtin.copy:
+      src: '{{ item }}'
+      dest: '/etc/open-integration-engine/certificates/{{ item | basename }}.crt'
+      remote_src: true
+      owner: 'root'
+      group: '65532'
+      mode: 0o640
+    loop: '{{ open_integration_engine__ca_files }}'
+    notify: 'open_integration_engine: systemctl restart open-integration-engine-container.service'
+
+  - name: 'ls /etc/open-integration-engine/certificates'
+    ansible.builtin.find:
+      paths: '/etc/open-integration-engine'
+      patterns: '*.crt'
+      recurse: true
+    register: '__open_integration_engine__certificates_result'
+
+  - name: 'rm -f /etc/open-integration-engine/certificates/<no longer listed>'
+    ansible.builtin.file:
+      path: '{{ item }}'
+      state: 'absent'
+    loop: '{{ __open_integration_engine__certificates_result["files"]
+        | map(attribute="path")
+        | select("match", "^/etc/open-integration-engine/certificates/")
+        | reject("in", __open_integration_engine__certificates_wanted)
+        | list
+      }}'
+    vars:
+      __open_integration_engine__certificates_wanted: '{{ open_integration_engine__ca_files
+          | map("basename")
+          | map("regex_replace", "^(.*)$", "/etc/open-integration-engine/certificates/\1.crt")
+          | list
+        }}'
+    notify: 'open_integration_engine: systemctl restart open-integration-engine-container.service'
+
+  tags:
+    - 'open_integration_engine'
+    - 'open_integration_engine:configure'
+
+
+# Now, not at the end of the play: if the version changes as well, podman_containers restarts the
+# container with the new release next, and a restart after that would interrupt the migration of
+# the database.
+- name: 'Restart the container now if its configuration changed'
+  ansible.builtin.meta: 'flush_handlers'
