@@ -49,6 +49,19 @@
           username: '{{ keycloak__admin_login["username"] }}'
         status_code: 200
 
+    # With skip_name_resolve, MariaDB matches a TCP connection against accounts bound to an IP
+    # address only, so the token request above also proves that Keycloak logs in without the
+    # name resolution.
+    - name: 'mariadb --execute="SELECT @@skip_name_resolve"'
+      ansible.builtin.command: 'mariadb --user={{ mariadb_server__admin_user["username"] }} --password={{ mariadb_server__admin_user["password"] }} --host=127.0.0.1 --batch --skip-column-names --execute="SELECT @@skip_name_resolve"'
+      changed_when: false
+      register: '__molecule__skip_name_resolve_result'
+
+    - name: 'Assert that MariaDB does not resolve host names'
+      ansible.builtin.assert:
+        that: '__molecule__skip_name_resolve_result["stdout"] == "1"'
+        fail_msg: '{{ __molecule__skip_name_resolve_result["stdout"] }}'
+
     # keycloak__expose_healthcheck_endpoints and keycloak__expose_metrics_endpoints are
     # build-time options: reaching them proves kc.sh build ran with what the scenario set.
     # The first request after a start can return 503: the cluster health check starts
