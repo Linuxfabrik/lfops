@@ -51,7 +51,7 @@ No `kvm_vm__ssh_authorized_keys` and no cloud-init here: the [Linuxfabrik Kickst
 
 For a static address, append the installer's own syntax to `kvm_vm__install_extra_args`, for example `ip=192.0.2.5::192.0.2.1:255.255.255.0:vm1:enp1s0:none nameserver=192.0.2.53` for Anaconda.
 
-**3. Build a cloud image.** Scenario 2 plus three variables, so that the VM is never started and `virt-sysprep` runs once the installation has finished. The resulting boot disk is the artifact, to be shrunk and compressed afterwards.
+**3. Build a cloud image.** Scenario 2 plus three variables, so that the VM is never started and `virt-sysprep` runs once the installation has finished. The resulting boot disk is the artifact, to be shrunk and compressed afterwards. Its `/etc/machine-id` is empty, so that every VM created from the image generates its own ID on first boot.
 
 ```yaml
 kvm_vm__autostart: false

@@ -312,9 +312,15 @@
 
   # the installer path only has a populated disk once virt-install returned, so
   # the counterpart of the sysprep above runs here instead
+  #
+  # virt-sysprep writes a random ID into an empty /etc/machine-id. the disk built here becomes an
+  # image, so every VM created from it would get the same ID. an empty file makes systemd generate
+  # one on first boot. verified with guestfs-tools 1.56.1 on Fedora 44: --truncate runs after the
+  # ID is set.
   - name: >
       virt-sysprep
       --selinux-relabel
+      --truncate /etc/machine-id
       {% if kvm_vm__root_password is defined and kvm_vm__root_password | length %}
       --root-password password:{{ kvm_vm__root_password | quote }}
       {% endif %}
@@ -322,6 +328,7 @@
     ansible.builtin.command: >
       virt-sysprep
       --selinux-relabel
+      --truncate /etc/machine-id
       {% if kvm_vm__root_password is defined and kvm_vm__root_password | length %}
       --root-password password:{{ kvm_vm__root_password | quote }}
       {% endif %}
