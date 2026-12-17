@@ -486,6 +486,71 @@
           - '"Throttled to 1 instead of" in __molecule__duba_backup_small_tmp_result["stderr"]'
         fail_msg: '{{ __molecule__duba_backup_small_tmp_result | to_json }}'
 
+    # gpg looks for the socket of its keyboxd daemon in /run/user/0 if that directory exists, else
+    # in ~/.gnupg. A keyboxd started before the directory appeared is out of reach for gpg, but
+    # keeps the key database locked, so every encryption fails. duba has to stop it. Only RHEL 10
+    # uses keyboxd by default.
+    - name: 'Gather the distribution facts'
+      ansible.builtin.setup:
+        gather_subset:
+          - '!all'
+
+    - name: 'Check the backup with a keyboxd that gpg cannot reach'
+      when: 'ansible_facts["os_family"] == "RedHat" and ansible_facts["distribution_major_version"] is version("10", ">=")'
+      block:
+
+        # /run/user is hidden in a mount namespace of its own, so keyboxd starts as if
+        # /run/user/0 did not exist yet
+        - name: 'Start keyboxd with its socket in /root/.gnupg, while /run/user/0 exists'
+          ansible.builtin.shell: |
+            set -e
+            mkdir --parents --mode=0700 /run/user/0
+            pkill -x -u root keyboxd || true
+            sleep 1
+            unshare --mount sh -c 'mount -t tmpfs tmpfs /run/user && gpg --list-keys > /dev/null'
+            pgrep -x -u root keyboxd
+          changed_when: false
+          register: '__molecule__keyboxd_stale_result'
+
+        - name: 'gpg --list-keys # has to fail, else the test proves nothing'
+          ansible.builtin.command: 'gpg --list-keys'
+          changed_when: false
+          register: '__molecule__gpg_locked_result'
+          failed_when: '"Connection timed out" not in __molecule__gpg_locked_result["stderr"]'
+
+        - name: 'duba # with an unreachable keyboxd'
+          ansible.builtin.command: '/usr/local/bin/duba'
+          changed_when: false
+          failed_when: false
+          register: '__molecule__duba_keyboxd_stale_result'
+
+        - name: 'pgrep -x -u root keyboxd'
+          ansible.builtin.command: 'pgrep -x -u root keyboxd'
+          changed_when: false
+          register: '__molecule__keyboxd_reachable_result'
+
+        # gpg reaches the keyboxd duplicity has just started, so this run has to leave it alone
+        - name: 'duba # with a reachable keyboxd'
+          ansible.builtin.command: '/usr/local/bin/duba'
+          changed_when: false
+          failed_when: false
+          register: '__molecule__duba_keyboxd_reachable_result'
+
+        - name: 'pgrep -x -u root keyboxd'
+          ansible.builtin.command: 'pgrep -x -u root keyboxd'
+          changed_when: false
+          register: '__molecule__keyboxd_after_result'
+
+        - name: 'Assert that duba stops an unreachable keyboxd only, and both backups succeed'
+          ansible.builtin.assert:
+            that:
+              - '__molecule__duba_keyboxd_stale_result["rc"] == 0'
+              - '"Stopping keyboxd (PID " ~ __molecule__keyboxd_stale_result["stdout"] ~ ")" in __molecule__duba_keyboxd_stale_result["stderr"]'
+              - '__molecule__duba_keyboxd_reachable_result["rc"] == 0'
+              - '"Stopping keyboxd" not in __molecule__duba_keyboxd_reachable_result["stderr"]'
+              - '__molecule__keyboxd_after_result["stdout"] == __molecule__keyboxd_reachable_result["stdout"]'
+            fail_msg: '{{ [__molecule__duba_keyboxd_stale_result, __molecule__duba_keyboxd_reachable_result] | to_json }}'
+
     # a divided source is one backup per entry, duba refuses to restore it as a whole (212)
     - name: 'duba restore /srv/duba-molecule/divided'
       ansible.builtin.command: '/usr/local/bin/duba restore /srv/duba-molecule/divided'

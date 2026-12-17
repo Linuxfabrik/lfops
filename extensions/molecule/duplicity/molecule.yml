@@ -1,2 +1,8 @@
 # Molecule scenario marker for the 'duplicity' scenario, run with
 # `molecule test --scenario-name duplicity`.
+#
+# It overrides the prepare step (see prepare.yml), which leaves a keyboxd behind that gpg cannot
+# reach, so that the role has to cope with it.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'

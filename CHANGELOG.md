@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:duplicity**: On RHEL 10, backups no longer fail with `keydb_search failed: Connection timed out` (exit code 31), and the role no longer aborts with `Failed to list current keys.`, when a GnuPG daemon left running blocks the key database.
 * **plugin:bitwarden_item**: `'create': false` inside a lookup term is honoured, so a missing item fails the lookup instead of being created with a random password that gets deployed.
 * **role:docker**: On RHEL 10, docker.service starts with docker-ce 29.10.1 and later, instead of failing with `iptables not found` or a missing `addrtype` kernel module.
 * **plugin:uptimerobot_mwindow, role:uptimerobot**: A maintenance window with `state: 'absent'` and no `friendly_name` is deleted instead of silently skipped, and an entry of `uptimerobot__mwindows` that only has `friendly_name` and `state` no longer aborts the role.
