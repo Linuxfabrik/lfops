@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:open_integration_engine, playbook:open_integration_engine**: Runs Open Integration Engine, the community fork of Mirth Connect for HL7, CDA and FHIR interfaces, in a Podman container against a PostgreSQL database.
 * **role:duplicati, playbook:duplicati**: Encrypted daily backup of Windows Server with Duplicati, to Swift or an SMB share.
 * **role:timezone**: Sets the timezone on Windows Server.
 * **role:uptimerobot**: At the end of a run the role reports the monitors of the UptimeRobot account that are missing in the inventory, and the maintenance windows no monitor uses. It only reports; switch it off with `uptimerobot__report_drift: false`.

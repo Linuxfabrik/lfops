@@ -1,0 +1,148 @@
+# verify.yml runs after converge and again after the idempotence step. It asserts the observable
+# end state: the container runs with its restrictions, and the server uses what the inventory
+# asked for.
+- name: 'Verify Open Integration Engine'
+  hosts: 'systems_under_test'
+  gather_facts: true
+  become: true
+
+  vars:
+
+    __molecule__api: 'https://127.0.0.1:{{ open_integration_engine__https_port }}/api'
+    __molecule__unit: 'open-integration-engine-container.service'
+
+  tasks:
+
+    - name: 'Get the service facts'
+      ansible.builtin.service_facts:  # yamllint disable-line rule:empty-values
+
+    - name: 'Assert the container service is running'
+      ansible.builtin.assert:
+        that:
+          - 'ansible_facts["services"][__molecule__unit]["state"] == "running"'
+        fail_msg: '{{ __molecule__unit }} is {{ ansible_facts["services"][__molecule__unit] | d("absent") }}'
+
+    # Quadlet units are generated, so `systemctl is-enabled` cannot tell; the [Install] section
+    # the generator turned into a symlink can.
+    - name: 'systemctl show --property=WantedBy --value {{ __molecule__unit }}'
+      ansible.builtin.command: 'systemctl show --property=WantedBy --value {{ __molecule__unit }}'  # noqa command-instead-of-module (no module returns unit properties)
+      register: '__molecule__wanted_by_result'
+      changed_when: false
+      failed_when: '"multi-user.target" not in __molecule__wanted_by_result["stdout"]'
+
+    # the command of HealthCmd=
+    - name: 'podman healthcheck run open-integration-engine'
+      ansible.builtin.command: 'podman healthcheck run open-integration-engine'
+      changed_when: false
+
+    # proves the admin password, with all its special characters
+    - name: 'Log in as admin'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api }}/users/_login'
+        method: 'POST'
+        body_format: 'form-urlencoded'
+        body:
+          username: 'admin'
+          password: '{{ open_integration_engine__admin_password }}'
+        headers:
+          X-Requested-With: 'molecule'
+        validate_certs: false
+      register: '__molecule__login_result'
+
+    - name: 'Ask the server for its settings'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api }}/{{ item }}'
+        headers:
+          Accept: 'application/xml'
+          Cookie: '{{ __molecule__login_result["cookies_string"] }}'
+          X-Requested-With: 'molecule'
+        return_content: true
+        validate_certs: false
+      loop:
+        - 'server/passwordRequirements'
+        - 'system/stats'
+        - 'server/configuration'
+      register: '__molecule__settings_result'
+
+    - name: 'Assert the server uses the configured property and heap size'
+      ansible.builtin.assert:
+        that:
+          - '"<minLength>17</minLength>" in __molecule__settings_result["results"][0]["content"]'
+          - '"<maxMemoryBytes>536870912</maxMemoryBytes>" in __molecule__settings_result["results"][1]["content"]'
+        fail_msg: '{{ __molecule__settings_result["results"][0:2] | map(attribute="content") | list }}'
+
+    - name: 'Assert the API refuses requests without a login'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api }}/channels'
+        headers:
+          X-Requested-With: 'molecule'
+        status_code: 401
+        validate_certs: false
+
+    - name: 'ss --listening --numeric --processes --tcp'
+      ansible.builtin.command: 'ss --listening --numeric --processes --tcp'
+      register: '__molecule__ss_result'
+      changed_when: false
+
+    - name: 'Assert the server listens on no other port'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__ss_result["stdout_lines"] | select("search", "\"java\"") | list | length == 1'
+        fail_msg: '{{ __molecule__ss_result["stdout_lines"] }}'
+
+    - name: 'Assert the connections of the server to the database are encrypted'
+      ansible.builtin.command: >-
+        /usr/pgsql-{{ postgresql_server__version }}/bin/psql --no-align --tuples-only --no-psqlrc
+        --dbname=open_integration_engine
+        --command="SELECT count(*) FILTER (WHERE s.ssl), count(*) FILTER (WHERE NOT s.ssl)
+        FROM pg_stat_activity a JOIN pg_stat_ssl s USING (pid) WHERE a.usename = 'open_integration_engine'"
+      become: true
+      become_user: 'postgres'
+      register: '__molecule__psql_ssl_result'
+      changed_when: false
+      failed_when: '__molecule__psql_ssl_result["stdout"] | trim is not match("^[1-9][0-9]*\\|0$")'
+
+    - name: 'podman inspect open-integration-engine'
+      ansible.builtin.command: >-
+        podman inspect open-integration-engine
+        --format '{{ "{{" }} .Config.User {{ "}}" }} {{ "{{" }} .HostConfig.ReadonlyRootfs {{ "}}" }} {{ "{{" }} .HostConfig.NetworkMode {{ "}}" }} {{ "{{" }} .EffectiveCaps {{ "}}" }}'
+      register: '__molecule__inspect_result'
+      changed_when: false
+      failed_when: '__molecule__inspect_result["stdout"] != "65532:65532 true host []"'
+
+    # the truststore the running server was started with
+    - name: 'keytool -list -keystore <truststore of the server>'
+      ansible.builtin.command:
+        argv:
+          - 'podman'
+          - 'exec'
+          - 'open-integration-engine'
+          - 'bash'
+          - '-c'
+          - >-
+            keytool -list -storepass changeit -alias localhost
+            -keystore "$(tr '\0' '\n' < /proc/1/environ
+            | sed --quiet 's/^JAVA_TOOL_OPTIONS=.*trustStore=\([^ ]*\).*/\1/p')"
+      changed_when: false
+
+    - name: 'Assert no password is in the journal or in the container configuration'
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          { journalctl --unit={{ __molecule__unit }}; podman inspect open-integration-engine; } \
+              | grep --count --fixed-strings --regexp='linux"fabrik' --regexp='linux\"fabrik' --regexp='Initial admin'
+        executable: '/bin/bash'
+      register: '__molecule__leak_result'
+      changed_when: false
+      failed_when: '__molecule__leak_result["stdout"] | trim != "0"'
+
+    - name: 'stat /etc/credstore.encrypted/open-integration-engine-mirth.properties'
+      ansible.builtin.stat:
+        path: '/etc/credstore.encrypted/open-integration-engine-mirth.properties'
+      register: '__molecule__credential_stat_result'
+
+    # systemd 251 and newer encrypt the credential, RHEL 8 has systemd 239
+    - name: 'Assert the passwords are encrypted where systemd supports it'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__credential_stat_result["stat"]["exists"] == (ansible_facts["distribution_major_version"] | int >= 9)'
