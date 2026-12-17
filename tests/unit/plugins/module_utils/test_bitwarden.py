@@ -404,6 +404,25 @@ class TestGetItemsElsewhere(unittest.TestCase):
         self.assertNotIn('linuxfabrik', message)
 
 
+class TestIsCollectionMissing(unittest.TestCase):
+    def test_only_an_organization_needs_a_collection(self):
+        for organization_id, collection_id, missing in (
+            ('o1', None, True),
+            ('o1', '', True),
+            ('o1', ' ', True),
+            ('o1', 'c1', False),
+            (None, None, False),
+            ('', None, False),
+        ):
+            with self.subTest(organization=organization_id, collection=collection_id):
+                self.assertIs(
+                    bitwarden.Bitwarden.is_collection_missing(
+                        organization_id, collection_id
+                    ),
+                    missing,
+                )
+
+
 class TestGetTemplateItem(unittest.TestCase):
     def setUp(self):
         self.bw = _make_bitwarden()

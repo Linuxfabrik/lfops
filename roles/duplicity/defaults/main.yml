@@ -33,12 +33,14 @@ duplicity__backup_sources__role_var:
   - path: '/home'
     divide: false
     state: 'present'
-  # bitwarden_server: the live database files (the dump is in /backup) and the container images
+  # bitwarden_server: the live database files (the dump is in /backup) and the container images.
+  # open_integration_engine: the unpacked release, which the role downloads again.
   - path: '/opt'
     divide: false
     excludes:
       - '/opt/bitwarden-server/.local/share/containers'
       - '/opt/bitwarden-server/mssql/data'
+      - '/opt/open-integration-engine-*'
     state: 'present'
   - path: '/root'
     divide: false
@@ -57,6 +59,10 @@ duplicity__backup_sources__role_var:
     state: 'present'
   # the Icinga2 CA and the node certificates
   - path: '/var/lib/icinga2'
+    divide: false
+    state: 'present'
+  # the keystore with the encryption key, the configuration map and the server ID
+  - path: '/var/lib/open-integration-engine'
     divide: false
     state: 'present'
   - path: '/var/lib/shiny-server'

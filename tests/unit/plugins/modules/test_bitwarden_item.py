@@ -133,6 +133,12 @@ class _FakeBitwarden:
     def get_elsewhere_message(self, *_args):
         return 'the organization has it elsewhere'
 
+    def is_collection_missing(self, organization_id, collection_id):
+        return bool(organization_id) and not collection_id
+
+    def get_collection_missing_message(self, _name):
+        return 'not creating it without a collection'
+
     def get_item_by_id(self, item_id):
         return None
 
@@ -272,6 +278,21 @@ class TestMain(unittest.TestCase):
         _FakeBitwarden.items_elsewhere = [{'id': 'abc'}]
         self._run({'name': 'host - db', 'allow_duplicate': True})
         self.assertEqual(len(_FakeBitwarden.created), 1)
+
+    def test_item_of_an_organization_is_not_created_without_collection(self):
+        for check_mode in (False, True):
+            with self.subTest(check_mode=check_mode):
+                ansible_harness.set_module_args(
+                    {
+                        'name': 'host - db',
+                        'organization_id': 'o1',
+                        '_ansible_check_mode': check_mode,
+                    }
+                )
+                with self.assertRaises(ansible_harness.AnsibleFailJson) as ctx:
+                    mod.run_module()
+                self.assertIn('without a collection', ctx.exception.args[0]['msg'])
+                self.assertEqual(_FakeBitwarden.created, [])
 
     def test_check_mode_create_does_not_write(self):
         _FakeBitwarden.items = []  # nothing exists -> would create

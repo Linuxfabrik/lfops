@@ -1,0 +1,47 @@
+# Variables the playbooks under test need, applied to every system under test.
+#
+# Where a value is compared in verify.yml, it deliberately differs from the role default, so the
+# check can tell "the running server uses what the inventory asked for" apart from "the running
+# server happens to use its own default".
+#
+# The passwords contain the characters that are special in a properties file, in a JDBC URL or in
+# a shell, since they pass through all of these.
+open_integration_engine__admin_password: 'linux"fabrik & \f ü,#=$1/'
+# the self-signed certificate of prepare.yml, which is its own certificate authority
+open_integration_engine__ca_files:
+  - '/etc/pki/tls/certs/molecule.crt'
+open_integration_engine__database_ca_file: '/etc/pki/tls/certs/molecule.crt'
+open_integration_engine__database_host: '127.0.0.1'
+open_integration_engine__database_login:
+  username: 'open_integration_engine'
+  password: 'linux"fabrik&\f,#=$1/'
+# UBI 9: the image based on UBI 10 needs a CPU with x86-64-v3, which the VMs may not have
+open_integration_engine__java_image_tag: '21-jre-ubi9-minimal'
+open_integration_engine__https_port: 8444
+open_integration_engine__java_max_heap: '512m'
+open_integration_engine__keystore_password: 'linux"fabrik&\f,#=$1/'
+open_integration_engine__properties__group_var:
+  - name: 'password.minlength'
+    value: '17'
+open_integration_engine__version: '4.7.0'
+
+postgresql_server__conf_ssl_cert_file: '/etc/pki/tls/certs/molecule.crt'
+postgresql_server__conf_ssl_key_file: '/etc/pki/tls/private/molecule.key'
+postgresql_server__databases__group_var:
+  - name: 'open_integration_engine'
+    owner: 'open_integration_engine'
+# TLS only for 127.0.0.1, so an unencrypted connection of the server would be refused
+postgresql_server__pg_hba_host_entries__group_var:
+  - type: 'host'
+    database: 'all'
+    user: 'all'
+    address: '127.0.0.1/32'
+    state: 'absent'
+  - type: 'hostssl'
+    database: 'all'
+    user: 'all'
+    address: '127.0.0.1/32'
+postgresql_server__users__group_var:
+  - username: 'open_integration_engine'
+    password: 'linux"fabrik&\f,#=$1/'
+postgresql_server__version: '18'

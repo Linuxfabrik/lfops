@@ -808,6 +808,16 @@ Calls the following roles (in order):
 * [nodejs](https://github.com/Linuxfabrik/lfops/tree/main/roles/nodejs)
 
 
+## open_integration_engine.yml
+
+Calls the following roles (in order):
+
+* [open_integration_engine](https://github.com/Linuxfabrik/lfops/tree/main/roles/open_integration_engine)
+* [podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers): `open_integration_engine__skip_podman_containers`
+
+After `podman_containers` has started the container, the playbook waits until the server is up and then removes the files of the previous release.
+
+
 ## open_vm_tools.yml
 
 Calls the following roles (in order):

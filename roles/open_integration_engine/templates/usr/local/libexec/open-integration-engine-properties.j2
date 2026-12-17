@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# 2026121601
+
+# Run by open-integration-engine-container.service before the container starts (ExecStartPre=).
+# Puts mirth.properties into the runtime directory of the service (tmpfs, removed when the
+# service stops), from where it is mounted into the container.
+#
+# The service does not load the credential with LoadCredentialEncrypted=: the server runs as an
+# unprivileged user in the container and could not read the root-only credentials directory.
+#
+# $1 is the version of the engine in the container. The server migrates the file if it finds
+# another version in it, which would replace settings.
+
+set -o errexit -o nounset -o pipefail
+
+readonly NAME='open-integration-engine-mirth.properties'
+readonly VERSION="${1:?version missing}"
+
+if [ -z "${RUNTIME_DIRECTORY:-}" ]; then
+    echo 'RUNTIME_DIRECTORY is not set. Run "systemctl start open-integration-engine-container.service".' >&2
+    exit 1
+fi
+
+umask 0077
+readonly FILE="${RUNTIME_DIRECTORY}/mirth.properties"
+if [ -e "/etc/credstore.encrypted/${NAME}" ]; then
+    # systemd 251 and newer
+    systemd-creds decrypt --name="${NAME}" "/etc/credstore.encrypted/${NAME}" - > "${FILE}"
+else
+    cat "/etc/credstore/${NAME}" > "${FILE}"
+fi
+printf '\nversion = %s\n' "${VERSION}" >> "${FILE}"

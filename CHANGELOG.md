@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Breaking Changes
 
 * **playbook:setup_keycloak**: MariaDB runs with `skip_name_resolve = ON`, so accounts bound to a host name no longer log in over the network. Move them to an IP address, or set `mariadb_server__cnf_skip_name_resolve__host_var: 'OFF'`.
+* **plugin:bitwarden_item, module:bitwarden_item**: A run aborts instead of creating an item with `organization_id` but without `collection_id`, since such an item is not found again and every run created another one. Set `collection_id`.
 * **plugin:bitwarden_item, module:bitwarden_item**: A run aborts instead of creating an item with another password if the organization already has an item with the same name and username in another collection or folder. Correct the collection or folder ID, or set `allow_duplicate: true` if a second item is intended.
 * **all playbooks**: On a host with AIDE, a playbook stops before it changes anything if the last AIDE check reported changes, and otherwise has the AIDE database updated in the background after the run. Run the `aide` playbook first, since hosts without its `aide-update.service` stop on a finding, but get no update. Review a pending finding and accept it with `--tags aide:update_db_force` before the next run, or set `lfops__skip_aide_check_before_run: true` to deploy anyway. `journalctl --identifier=aide-update` lists the changes an update accepted; set `lfops__skip_aide_update_db_after_run: true` to leave the database alone ([#419](https://github.com/Linuxfabrik/lfops/pull/419)).
 * **role:apache_httpd**: TLS connections no longer use X25519 or P-256 for the key exchange, only P-384 and, with OpenSSL 3.5 or later, the post-quantum hybrids `X25519MLKEM768` and `SecP384r1MLKEM1024`. Clients that support none of them can no longer connect. Set `apache_httpd__mod_ssl_ssl_openssl_conf_cmd_groups: 'X25519MLKEM768:X25519:secp256r1:secp384r1'` to let them in again, without `X25519MLKEM768` where OpenSSL is older than 3.5.
@@ -29,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:open_integration_engine, playbook:open_integration_engine**: Runs Open Integration Engine, the community fork of Mirth Connect for HL7, CDA and FHIR interfaces, in a Podman container against a PostgreSQL database.
 * **role:duplicati, playbook:duplicati**: Encrypted daily backup of Windows Server with Duplicati, to Swift or an SMB share.
 * **role:timezone**: Sets the timezone on Windows Server.
 * **role:uptimerobot**: At the end of a run the role reports the monitors of the UptimeRobot account that are missing in the inventory, and the maintenance windows no monitor uses. It only reports; switch it off with `uptimerobot__report_drift: false`.
@@ -68,6 +70,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:duplicity**: On RHEL 10, backups no longer fail with `keydb_search failed: Connection timed out` (exit code 31), and the role no longer aborts with `Failed to list current keys.`, when a GnuPG daemon left running blocks the key database.
 * **plugin:bitwarden_item**: `'create': false` inside a lookup term is honoured, so a missing item fails the lookup instead of being created with a random password that gets deployed.
 * **role:docker**: On RHEL 10, docker.service starts with docker-ce 29.10.1 and later, instead of failing with `iptables not found` or a missing `addrtype` kernel module.
 * **plugin:uptimerobot_mwindow, role:uptimerobot**: A maintenance window with `state: 'absent'` and no `friendly_name` is deleted instead of silently skipped, and an entry of `uptimerobot__mwindows` that only has `friendly_name` and `state` no longer aborts the role.

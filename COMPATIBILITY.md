@@ -125,6 +125,7 @@ Which Ansible role is proven to run on which OS?
 | nfs_client                            |  (x)   |  (x)   |   x    |   x    |   (x)   |    (x)    |    (x)    |    (x)    |                                              |
 | nfs_server                            |  (x)   |  (x)   |   x    |  (x)   |   (x)   |    (x)    |    (x)    |    (x)    |                                              |
 | nodejs                                |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
+| open_integration_engine               |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | open_vm_tools                         |        |        |   x    |   x    |   (x)   |           |           |           |                                              |
 | opensearch                            |        |        |   x    |   x    |    x    |           |           |           | OpenSearch 2.x not on RHEL 10                |
 | openvpn_server                        |   -    |   -    |   x    |   x    |    x    |     -     |     -     |     -     |                                              |

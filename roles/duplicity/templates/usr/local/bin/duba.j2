@@ -16,6 +16,7 @@ import logging  # pylint: disable=C0413
 import os  # pylint: disable=C0413
 import re  # pylint: disable=C0413
 import shutil  # pylint: disable=C0413
+import signal  # pylint: disable=C0413
 import subprocess  # pylint: disable=C0413
 import sys  # pylint: disable=C0413
 import tempfile  # pylint: disable=C0413
@@ -23,7 +24,7 @@ import time  # pylint: disable=C0413
 from traceback import format_exc  # pylint: disable=C0413
 
 __author__ = 'Linuxfabrik GmbH, Zurich/Switzerland'
-__version__ = '2026112501'
+__version__ = '2026121601'
 
 DESCRIPTION = 'Do a massive parallel backup to a Swift storage backend with duplicity.'
 
@@ -304,6 +305,60 @@ class Duba:
         return env
 
 
+    def stop_unreachable_keyboxd(self, env):
+        """Stop the keyboxd that locks the GnuPG key database if gpg cannot reach it.
+
+        keyboxd is the GnuPG daemon that holds the public keys, the default for new GnuPG
+        home directories on RHEL 10. gpg looks for its socket in /run/user/<uid>/gnupg if
+        /run/user/<uid> exists, else in the GnuPG home directory. If /run/user/<uid> appears
+        after keyboxd started, gpg no longer finds the daemon and starts a second one, which
+        waits in vain for the lock of the first. Every encryption then fails with
+        "keydb_search failed: Connection timed out", duplicity with exit code 31.
+        A keyboxd that gpg reaches is left alone, another gpg may be using it. Verified with
+        GnuPG 2.4.5 on Rocky 10 (_gnupg_socketdir_internal() in common/homedir.c).
+        """
+        try:
+            homedir = subprocess.run(
+                ['gpgconf', '--list-dirs', 'homedir'],
+                env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30,
+            ).stdout.decode('utf-8', 'replace').strip()
+            # the first line of the lock file is the PID of the process that holds the lock
+            with open(os.path.join(homedir, 'public-keys.d', 'pubring.db.lock'), 'r') as f:
+                pid = int(f.readline())
+            with open(f'/proc/{pid}/comm', 'r') as f:
+                if f.read().strip() != 'keyboxd':
+                    return
+            if os.stat(f'/proc/{pid}').st_uid != os.getuid():
+                return
+            # answers "D <PID>", and exits with 0 even if there is no keyboxd to connect to
+            answer = subprocess.run(
+                ['gpg-connect-agent', '--keyboxd', '--no-autostart', 'GETINFO pid', '/bye'],
+                env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30,
+            ).stdout.decode('utf-8', 'replace')
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            # no keyboxd in use, no lock, or the lock is left over from a dead process, which
+            # GnuPG handles itself
+            return
+        if f'D {pid}' in answer.splitlines():
+            return
+
+        self.logger.info(
+            f'Stopping keyboxd (PID {pid}): it locks the key database in {homedir}, but gpg'
+            f' cannot reach it'
+        )
+        try:
+            os.kill(pid, signal.SIGTERM)
+            for _ in range(20):
+                time.sleep(0.5)
+                os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        except OSError as e:
+            self.logger.warning(f'Cannot stop keyboxd (PID {pid}): {e.strerror}')
+            return
+        self.logger.warning(f'keyboxd (PID {pid}) is still running, gpg will probably fail')
+
+
     def archive_dir_options(self):
         # duplicity appends a hash of the backup URL to the archive dir, so all calls can share it.
         # Backup and cleanup have to use the same dir, otherwise the cleanup works on another cache.
@@ -515,6 +570,7 @@ class Duba:
         # count the number of logical processors to limit number of processes (code taken from psutil)
         cpu_count = min(os.sysconf('SC_NPROCESSORS_ONLN'), 6)
         env = self.set_env(self.config.get('env', {}))
+        self.stop_unreachable_keyboxd(env)
         backup_procs = self.backup_procs_fitting_temp_dir(env, cpu_count + 1)
         backup_failed_retcs = []
         backup_failed_paths = set()
@@ -595,6 +651,7 @@ class Duba:
         # duplicity accepts options in front of the action
         cmd = ['duplicity'] + self.archive_dir_options() + duplicity_args
         env = self.set_env(self.config.get('env', {}))
+        self.stop_unreachable_keyboxd(env)
         try:
             os.execvpe(cmd[0], cmd, env)
         except OSError as e:
@@ -780,6 +837,7 @@ class Duba:
         cmd += [restore_path]
 
         env = self.set_env(self.config.get('env', {}))
+        self.stop_unreachable_keyboxd(env)
         backup_sets = self.plan_restore(cmd, env)
         tempdir = self.temp_dir(env)
         need_mb = self.temp_space_mb(backup_sets)

@@ -1,0 +1,23 @@
+# the address under which the host itself reaches the web server
+__open_integration_engine__connect_host: '{{
+    "127.0.0.1" if open_integration_engine__https_host == "0.0.0.0" else open_integration_engine__https_host
+  }}'
+
+# set by the template from variables of their own. A second value for the same property would not
+# replace the first one: the server joins them to a list.
+__open_integration_engine__reserved_properties:
+  - 'database'
+  - 'database.password'
+  - 'database.url'
+  - 'database.username'
+  - 'dir.appdata'
+  - 'dir.tempdata'
+  - 'http.host'
+  - 'https.host'
+  - 'https.port'
+  - 'keystore.keypass'
+  - 'keystore.path'
+  - 'keystore.storepass'
+  - 'keystore.type'
+  - 'server.initialadminpassword'
+  - 'version'
