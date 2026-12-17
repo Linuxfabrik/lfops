@@ -1,3 +1,5 @@
+# Always the host itself, as the reverse proxy usually does not publish the Admin REST API.
+__keycloak__base_url: '{{ (keycloak__https_certificate_file | length > 0) | ternary("https", "http") }}://127.0.0.1:{{ __keycloak__listen_port }}'
 __keycloak__download_url: 'https://github.com/keycloak/keycloak/releases/download/{{ keycloak__version }}/keycloak-{{ keycloak__version }}.tar.gz'
 __keycloak__install_dir: '/opt/keycloak'
 # The Java runtime Keycloak needs, per Keycloak major version.
@@ -7,4 +9,5 @@ __keycloak__java_package:
   '24': 'java-17-openjdk-headless'
   '25': 'java-21-openjdk-headless'
   '26': 'java-21-openjdk-headless'
+__keycloak__listen_port: '{{ (keycloak__https_certificate_file | length > 0) | ternary(8443, 8080) }}'
 __keycloak__sysconfig_path: '/etc/sysconfig/keycloak'

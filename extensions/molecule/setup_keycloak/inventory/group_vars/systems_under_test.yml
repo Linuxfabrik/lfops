@@ -6,6 +6,35 @@ keycloak__admin_login:
   username: 'keycloak-admin-temp'
   password: 'linuxfabrik'
 
+# Does not exist on a fresh host, so the role has to create it with keycloak__admin_login.
+keycloak__api_login:
+  username: 'lfops'
+  password: 'linuxfabrik-api'
+
+# One client per login flow: a service account, and a browser application without a secret.
+keycloak__clients__group_var:
+  - realm: 'example'
+    client_id: 'example-backend'
+    secret: 'linuxfabrik-backend'
+    service_accounts_enabled: true
+    service_account_roles:
+      - 'example-reader'
+  - realm: 'example'
+    client_id: 'example-web'
+    public_client: true
+    standard_flow_enabled: true
+    redirect_uris:
+      - 'https://www.example.com/callback'
+      - 'https://app.example.com/callback'
+      - 'http://localhost:3000/callback'
+    web_origins:
+      - 'https://www.example.com'
+      - 'https://app.example.com'
+      - 'http://localhost:3000'
+  - realm: 'example'
+    client_id: 'example-removed'
+    state: 'absent'
+
 keycloak__db_login:
   username: 'keycloak'
   password: 'linuxfabrik'
@@ -16,7 +45,7 @@ keycloak__hostname: 'keycloak.example.com'
 
 # 26.6.0 and newer, so the scenario covers the transaction-* options in keycloak.conf
 # and the ExecStart without the Quarkus property.
-keycloak__version: '26.8.0'
+keycloak__version: '26.8.3'
 
 # Optional values whose runtime effect verify.yml checks: the two endpoints on the
 # management interface, and the log handler writing to keycloak__log_file.
@@ -25,6 +54,18 @@ keycloak__expose_metrics_endpoints: true
 keycloak__log:
   - 'file'
 keycloak__log_file: '/var/log/keycloak/keycloak.log'
+
+keycloak__realm_roles__group_var:
+  - realm: 'example'
+    name: 'example-reader'
+    description: 'May read'
+
+keycloak__realms__group_var:
+  - name: 'example'
+    settings:
+      accessTokenLifespan: 600
+      defaultSignatureAlgorithm: 'RS256'
+      registrationAllowed: false
 
 mariadb_server__admin_user:
   username: 'mariadb-admin'
