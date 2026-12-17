@@ -1,0 +1,2 @@
+- name: 'Converge w32time playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.w32time'

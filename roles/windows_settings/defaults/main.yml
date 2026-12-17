@@ -1,0 +1,24 @@
+windows_settings__background_color: ''
+windows_settings__cdrom_drive_letter: 'Z'  # upstream default: the first free letter
+windows_settings__disable_netbios: true  # upstream default: false
+windows_settings__disable_visual_effects: true  # upstream default: false
+windows_settings__disabled_services__combined_var: '{{ (
+      windows_settings__disabled_services__role_var +
+      windows_settings__disabled_services__dependent_var +
+      windows_settings__disabled_services__group_var +
+      windows_settings__disabled_services__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+windows_settings__disabled_services__dependent_var: []
+windows_settings__disabled_services__group_var: []
+windows_settings__disabled_services__host_var: []
+windows_settings__disabled_services__role_var:  # upstream default: both start automatically
+  # Connected User Experiences and Telemetry
+  - name: 'DiagTrack'
+    state: 'present'
+  # formerly Superfetch
+  - name: 'SysMain'
+    state: 'present'
+windows_settings__kms_server: ''
+windows_settings__pagefile_drive_letter: 'C'
+windows_settings__pagefile_size: 8192  # upstream default: managed by Windows

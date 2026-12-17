@@ -1,0 +1,25 @@
+- name: 'Verify the time source'
+  hosts: 'systems_under_test'
+  gather_facts: false
+
+  tasks:
+
+    # The service asks the NTP servers some seconds after its start.
+    - name: 'w32tm /query /source'
+      ansible.windows.win_command: 'w32tm /query /source'
+      changed_when: false
+      register: '__molecule__source_result'
+      until: '"linuxfabrik.pool.ntp.org" in __molecule__source_result["stdout"]'
+      retries: 24
+      delay: 5
+
+    - name: 'Get-Service w32time'
+      ansible.windows.win_service_info:
+        name: 'w32time'
+      register: '__molecule__service_result'
+
+    - name: 'Assert that the service runs and starts at boot'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__service_result["services"][0]["state"] == "started"'
+          - '__molecule__service_result["services"][0]["start_mode"] == "auto"'

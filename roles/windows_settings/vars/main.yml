@@ -1,0 +1,49 @@
+__windows_settings__pagefile: '{{ windows_settings__pagefile_drive_letter | upper }}:\pagefile.sys {{ windows_settings__pagefile_size }} {{ windows_settings__pagefile_size }}'
+__windows_settings__pagefile_message: 'windows_settings: {{ inventory_hostname }} has to be rebooted, the changed paging file takes effect then.'
+# What "Adjust for best performance" in the performance options sets. VisualFXSetting alone only
+# selects the radio button.
+__windows_settings__visual_effects:
+  - path: 'HKCU:\Control Panel\Desktop'
+    name: 'DragFullWindows'
+    data: '0'
+    type: 'string'
+  - path: 'HKCU:\Control Panel\Desktop'
+    name: 'FontSmoothing'
+    data: '0'
+    type: 'string'
+  - path: 'HKCU:\Control Panel\Desktop'
+    name: 'UserPreferencesMask'
+    data: 'hex:90,12,03,80,10,00,00,00'
+    type: 'binary'
+  - path: 'HKCU:\Control Panel\Desktop\WindowMetrics'
+    name: 'MinAnimate'
+    data: '0'
+    type: 'string'
+  - path: 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+    name: 'IconsOnly'
+    data: 1
+    type: 'dword'
+  - path: 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+    name: 'ListviewAlphaSelect'
+    data: 0
+    type: 'dword'
+  - path: 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+    name: 'ListviewShadow'
+    data: 0
+    type: 'dword'
+  - path: 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+    name: 'TaskbarAnimations'
+    data: 0
+    type: 'dword'
+  - path: 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects'
+    name: 'VisualFXSetting'
+    data: 2
+    type: 'dword'
+  - path: 'HKCU:\Software\Microsoft\Windows\DWM'
+    name: 'AlwaysHibernateThumbnails'
+    data: 0
+    type: 'dword'
+  - path: 'HKCU:\Software\Microsoft\Windows\DWM'
+    name: 'EnableAeroPeek'
+    data: 0
+    type: 'dword'

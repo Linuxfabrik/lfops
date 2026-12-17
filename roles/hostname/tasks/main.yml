@@ -35,5 +35,13 @@
       - 'hostname__manage_etc_hosts | bool'
       - 'hostname__etc_hosts_ip | length > 0'
 
+  when: 'ansible_facts["os_family"] != "Windows"'
+  tags:
+    - 'hostname'
+
+
+- name: 'Perform Windows tasks'
+  ansible.builtin.import_tasks: 'Windows.yml'
+  when: 'ansible_facts["os_family"] == "Windows"'
   tags:
     - 'hostname'

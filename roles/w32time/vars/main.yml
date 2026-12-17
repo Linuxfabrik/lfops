@@ -1,0 +1,8 @@
+# The roles of ansible_facts["windows_domain_role"] that take their time from the domain. Missing
+# is the "Primary domain controller", which is the PDC emulator, the one time source of the domain.
+__w32time__domain_roles:
+  - 'Backup domain controller'
+  - 'Member server'
+  - 'Member workstation'
+# 0x8: send client requests, since an NTP server does not have to answer the symmetric active mode
+__w32time__ntp_server: '{{ w32time__ntp_servers | map("regex_replace", "$", ",0x8") | join(" ") }}'

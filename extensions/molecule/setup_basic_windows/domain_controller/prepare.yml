@@ -1,0 +1,57 @@
+# Wait for the systems under test and gather their facts, exactly as every other scenario does.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../../playbooks/vm-prepare.yml'
+
+
+- name: 'Promote the hosts to domain controllers'
+  hosts: 'systems_under_test'
+
+  vars:
+    __molecule__safe_mode_password: '{{ ansible_password }}'
+
+  tasks:
+
+    # the role does not rename a domain controller
+    - name: 'Rename-Computer -NewName {{ inventory_hostname }}'
+      ansible.windows.win_hostname:
+        name: '{{ inventory_hostname }}'
+
+    - name: 'Install-WindowsFeature -Name AD-Domain-Services'
+      ansible.windows.win_feature:
+        name: 'AD-Domain-Services'
+        include_management_tools: true
+
+    - name: 'Reboot, so that the computer name takes effect'
+      ansible.windows.win_reboot: {}
+
+    # The promotion replaces the local accounts, so from here on Windows rejects the login until it has
+    # rebooted. The script therefore triggers the reboot itself.
+    - name: 'Install-ADDSForest -DomainName lab.example'
+      ansible.windows.win_powershell:
+        error_action: 'stop'
+        script: |
+          param ([string]$Password)
+          $secure = ConvertTo-SecureString -String $Password -AsPlainText -Force
+          Install-ADDSForest -DomainName 'lab.example' -DomainNetbiosName 'LAB' -InstallDns -SafeModeAdministratorPassword $secure -NoRebootOnCompletion -Force -WarningAction SilentlyContinue | Out-Null
+          shutdown.exe /r /t 15
+        parameters:
+          Password: '{{ __molecule__safe_mode_password }}'
+
+    - name: 'Wait for the domain controller'
+      ansible.builtin.wait_for_connection:
+        delay: 60
+        timeout: 1800
+
+    - name: 'Get-ADDomain'
+      ansible.windows.win_powershell:
+        error_action: 'stop'
+        script: |
+          $Ansible.Changed = $false
+          (Get-ADDomain).DNSRoot
+      register: '__molecule__domain_result'
+      until: '__molecule__domain_result is success'
+      retries: 60
+      delay: 10
+
+    - name: 'Refresh the facts'
+      ansible.builtin.setup: {}

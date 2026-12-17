@@ -30,6 +30,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **playbook:setup_basic_windows**: Basic setup of Windows Server with the roles `hostname`, `timezone`, `w32time` and `windows_settings`.
+* **role:windows_settings, playbook:windows_settings**: Basic settings of Windows Server: services, paging file, NetBIOS, CD-ROM drive letter, desktop and KMS activation.
+* **role:w32time, playbook:w32time**: Sets the time source of Windows Server. Domain members keep taking their time from the domain.
+* **role:hostname**: Sets the computer name of Windows Server outside of a domain.
 * **role:open_integration_engine, playbook:open_integration_engine**: Runs Open Integration Engine, the community fork of Mirth Connect for HL7, CDA and FHIR interfaces, in a Podman container against a PostgreSQL database.
 * **role:duplicati, playbook:duplicati**: Encrypted daily backup of Windows Server with Duplicati, to Swift or an SMB share.
 * **role:timezone**: Sets the timezone on Windows Server.

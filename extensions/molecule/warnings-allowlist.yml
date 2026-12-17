@@ -10,4 +10,5 @@
 # Example:
 # - pattern: '^Collection hetzner\.hcloud does not support Ansible version'
 #   reason: 'hcloud requires ansible-core 2.17+, LFOps still supports 2.16; the scenarios do not use it'
-[]
+- pattern: '^Failed to cleanup running WinRM command, resources might still be in use on the target server$'
+  reason: 'the connection plugin reports it when ansible.windows.win_reboot shuts Windows down before the command that triggers the reboot is cleaned up'

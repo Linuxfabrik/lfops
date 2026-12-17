@@ -1,0 +1,3 @@
+w32time__ntp_servers:  # upstream default: time.windows.com
+  - 'linuxfabrik.pool.ntp.org'
+w32time__type: '{{ (ansible_facts["windows_domain_role"] | d("") in __w32time__domain_roles) | ternary("NT5DS", "NTP") }}'

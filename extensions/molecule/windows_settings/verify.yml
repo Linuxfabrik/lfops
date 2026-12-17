@@ -1,0 +1,35 @@
+- name: 'Verify the Windows settings'
+  hosts: 'systems_under_test'
+  gather_facts: false
+
+  tasks:
+
+    - name: 'Reboot, so that the paging file takes effect'
+      ansible.windows.win_reboot: {}
+
+    - name: 'Read the settings'
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $services = @{}
+          Get-Service -Name 'DiagTrack', 'Spooler', 'SysMain' | ForEach-Object { $services[$_.Name] = "$($_.StartType)/$($_.Status)" }
+          @{
+              background = (Get-ItemProperty -Path 'HKCU:\Control Panel\Colors').Background
+              netbios = @(Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=true' | ForEach-Object { [int]$_.TcpipNetbiosOptions })
+              paging_files = @(Get-CimInstance -ClassName Win32_PageFileUsage | ForEach-Object { "$($_.Name) $($_.AllocatedBaseSize)" })
+              services = $services
+          }
+      register: '__molecule__settings_result'
+
+    - name: 'Assert that Windows uses the settings'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__settings["background"] == "232 17 35"'
+          - '__molecule__settings["netbios"] | unique == [2]'
+          - '__molecule__settings["paging_files"] == ["C:\\pagefile.sys 3072"]'
+          - '__molecule__settings["services"]["DiagTrack"] == "Disabled/Stopped"'
+          - '__molecule__settings["services"]["Spooler"] == "Disabled/Stopped"'
+          - '__molecule__settings["services"]["SysMain"] is match("Automatic/")'
+        fail_msg: 'Got {{ __molecule__settings }}'
+      vars:
+        __molecule__settings: '{{ __molecule__settings_result["output"][0] }}'
