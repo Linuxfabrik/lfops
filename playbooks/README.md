@@ -1643,6 +1643,13 @@ Calls the following roles (in order):
 * [vsftpd](https://github.com/Linuxfabrik/lfops/tree/main/roles/vsftpd)
 
 
+## w32time.yml
+
+Calls the following roles (in order):
+
+* [w32time](https://github.com/Linuxfabrik/lfops/tree/main/roles/w32time)
+
+
 ## yum_utils.yml
 
 Calls the following roles (in order):

@@ -1,0 +1,7 @@
+# `w32tm /config /update` reads the new values, but keeps the old source. Verified on Windows
+# Server 2019, 2022 and 2025. This also restarts a service the role has just started: win_service
+# reports the changed start mode of a running service the same way, and that one needs the restart.
+- name: 'w32time: restart w32time'
+  ansible.windows.win_service:
+    name: 'w32time'
+    state: 'restarted'
