@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+# 2026121701
+
+# zypper does not replace a package by one of another vendor. Icinga renamed the vendor of
+# its packages, so without this equivalence zypper skips the updates of older packages.
+[main]
+vendors=Icinga.com,Icinga GmbH
