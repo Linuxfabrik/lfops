@@ -58,7 +58,7 @@ options:
         type: bool
         version_added: "11.0.0"
     collection_id:
-        description: Bitwarden collection ID the item belongs to. Used both as a search filter and, if the item has to be created, as the target collection.
+        description: Bitwarden collection ID the item belongs to. Used both as a search filter and, if the item has to be created, as the target collection. Creating an item in an organization requires it, because Bitwarden does not list an item without a collection, so it would be created again on every run.
         required: False
         type: str
     create:
@@ -530,6 +530,8 @@ class LookupModule(LookupBase):
                     f'Bitwarden item "{name}" not found, and item creation is disabled '
                     f'({disabled_by}). Aborting'
                 )
+            elif bw.is_collection_missing(organization_id, collection_id):
+                raise AnsibleError(bw.get_collection_missing_message(name))
             else:
                 display.vvv('lfbwlp - run - no item found. generating new one')
                 # generate a new one

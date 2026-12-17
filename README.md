@@ -581,6 +581,8 @@ The lookup then aborts as soon as an item does not exist. The same switch is ava
 
 If the organization already has an item with the same name and username in another collection or folder, the lookup and the `bitwarden_item` module abort instead of creating a second one with another password. The usual cause is a run with several inventories that each set `lfops__bitwarden_collection_id` in `group_vars/all`: the last inventory wins for all hosts. Run the playbook once per inventory, or set the variable in a group of its own per inventory. Set `allow_duplicate` to `true` if a second item is intended.
 
+Both also abort instead of creating an item with an `organization_id` but without a `collection_id`. Bitwarden does not list such an item, so every run would create another one.
+
 A TCP port on loopback is open to every user and process on the controller. Where that matters, for example on a controller that runs unattended, let `bw serve` listen on a Unix socket, whose file permissions decide who reaches the vault, and point the lookup at it:
 
 ```bash

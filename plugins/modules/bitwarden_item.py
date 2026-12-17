@@ -63,7 +63,7 @@ options:
         required: False
         type: list
     collection_id:
-        description: Bitwarden collection ID the item belongs to. Used both as a search filter and, if the item has to be created, as the target collection.
+        description: Bitwarden collection ID the item belongs to. Used both as a search filter and, if the item has to be created, as the target collection. Creating an item in an organization requires it, because Bitwarden does not list an item without a collection, so it would be created again on every run.
         required: False
         type: str
     folder_id:
@@ -405,6 +405,11 @@ def run_module():
                             name, username, folder_id, collection_id, elsewhere
                         )
                     )
+
+            if not current_items and bw.is_collection_missing(
+                organization_id, collection_id
+            ):
+                module.fail_json(msg=bw.get_collection_missing_message(name))
 
             current_item = current_items[0] if current_items else None
 
