@@ -1,0 +1,11 @@
+# Molecule scenario marker for the 'repo_icinga' scenario, run with
+# `molecule test --scenario-name repo_icinga`.
+#
+# The target is a Podman container, as there is no openSUSE VM in the shared inventory and the
+# role manages no service. The prepare playbook is overridden to install Icinga packages of the
+# former vendor; see the scenario-local prepare.yml.
+provisioner:
+  playbooks:
+    create: '${MOLECULE_PROJECT_DIRECTORY}/extensions/molecule/playbooks/container-create.yml'
+    destroy: '${MOLECULE_PROJECT_DIRECTORY}/extensions/molecule/playbooks/container-destroy.yml'
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'

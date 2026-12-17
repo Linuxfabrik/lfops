@@ -6,6 +6,11 @@ This role deploys the [Icinga Package Repository](https://packages.icinga.com/).
 *Available since LFOps `2.0.0`.*
 
 
+## How the Role Behaves
+
+* On openSUSE and SLES, the role declares the package vendors `Icinga.com` and `Icinga GmbH` as equivalent in `/etc/zypp/vendors.d/icinga.conf`. Icinga renamed the vendor of its packages, and zypper otherwise skips updates from one to the other. The vendor check stays in place for all other packages.
+
+
 ## Requirements
 
 * For RHEL (and compatible) hosts an [Icinga Repo Subscription](https://www.linuxfabrik.ch/en/products/icinga-subscriptions) is required: set `repo_icinga__basic_auth_login`, or `repo_icinga__mirror_url` for a mirror that provides the repository. Without either, the role aborts on these hosts. Fedora hosts use the public repository.
@@ -16,6 +21,7 @@ This role deploys the [Icinga Package Repository](https://packages.icinga.com/).
 `repo_icinga`
 
 * Deploys the Icinga Package Repository.
+* On openSUSE and SLES, deploys `/etc/zypp/vendors.d/icinga.conf`.
 * Triggers: none.
 
 
