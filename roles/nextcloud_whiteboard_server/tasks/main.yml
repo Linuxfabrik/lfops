@@ -19,6 +19,20 @@
     when:
       - 'ansible_facts["getent_passwd"]["nextcloud-whiteboard"] | d(none) is not none'
 
+  # Otherwise the first module that runs as the user creates its remote_tmp and warns that it did
+  # so with a mode of 0700.
+  # As root, like the podman_containers role does.
+  - name: 'mkdir -p ~nextcloud-whiteboard/.ansible/tmp'
+    ansible.builtin.file:
+      path: '{{ nextcloud_whiteboard_server__user_home_directory }}/{{ item }}'
+      state: 'directory'
+      owner: 'nextcloud-whiteboard'
+      group: 'nextcloud-whiteboard'
+      mode: 0o700
+    loop:
+      - '.ansible'
+      - '.ansible/tmp'
+
   # The content is the bare secret, not a template with the usual header and version line: the
   # server takes the whole file as the key.
   - name: 'Store the JWT secret as the user-scoped systemd credential jwt-secret-key'
