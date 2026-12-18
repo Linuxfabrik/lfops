@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **playbook:setup_mastodon**: The Mastodon containers are deployed by `--tags podman_containers`, which used to skip them, and no longer by `--tags mastodon` or `--tags mastodon:containers`, which is gone. Use `--tags mastodon,podman_containers` to update configuration and containers together; `setup_mastodon__skip_podman_containers` leaves the containers alone.
 * **role:freeipa_server**: The tags of the resources are in the plural like `freeipa_server:users` and the `freeipa_server__limit_*` variables: `freeipa_server:groups`, `:hbacrules`, `:hostgroups`, `:pwpolicies`, `:sudocmds` and `:sudorules`. A run with one of the former singular tags skips the tasks without a warning, so change the tags in scripts and notes.
 * **playbook:setup_keycloak**: MariaDB runs with `skip_name_resolve = ON`, so accounts bound to a host name no longer log in over the network. Move them to an IP address, or set `mariadb_server__cnf_skip_name_resolve__host_var: 'OFF'`.
 * **plugin:bitwarden_item, module:bitwarden_item**: A run aborts instead of creating an item with `organization_id` but without `collection_id`, since such an item is not found again and every run created another one. Set `collection_id`.
