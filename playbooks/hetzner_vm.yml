@@ -4,6 +4,11 @@
   gather_facts: false
   force_handlers: true
 
+  # hetzner.hcloud.primary_ip imports a whole module_utils file (`from ..module_utils import
+  # _primary_ip`), which Mitogen does not ship to the module: `ImportError: attempted relative
+  # import with no known parent package`. Verified with hetzner.hcloud 7.2.0 and Mitogen 0.3.44.
+  strategy: 'linear'
+
   roles:
 
     - role: 'linuxfabrik.lfops.hetzner_vm'
