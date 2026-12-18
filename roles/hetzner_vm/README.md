@@ -12,6 +12,7 @@ This role creates and manages servers (virtual machines) and volumes at the [Het
 * Upgrades disks
 * Manages additional volumes (just attaches/removes them to/from the VM, but does not mount/unmount them in any way)
 * Manages networks, subnets and routes
+* Manages primary IPs that outlive the VM
 * Manages firewall rules
 
 This role does not configure the VM's network interfaces.
@@ -20,7 +21,16 @@ This role does not configure the VM's network interfaces.
 *Available since LFOps `2.0.0`.*
 
 
+## How the Role Behaves
+
+Without `hetzner_vm__primary_ipv4` / `hetzner_vm__primary_ipv6`, Hetzner creates the public addresses together with the server and deletes them with it, so a server that is removed and created again comes back with other addresses. With these variables, the role creates each address as a primary IP of its own, in `hetzner_vm__location` and without "Auto Delete", and assigns it to the server. `hetzner_vm__state: 'absent'` removes the server only, and the next server with the same variables gets the same address.
+
+On an existing server, setting these variables replaces its current address by the named one. Hetzner only changes the primary IP of a stopped server, so run the role with `hetzner_vm__state: 'stopped'` or `hetzner_vm__force: true`. The former address stays in the project if "Auto Delete" is off, otherwise Hetzner deletes it once the server is gone. To keep the current address of a server instead, rename its primary IP in Hetzner (your project > Primary IPs, or `hcloud primary-ip update --name`) to the name given in the variable before the run; the role then only switches off "Auto Delete".
+
+
 ## Known Limitations
+
+The role must be run with Ansible's `linear` strategy (the default) as soon as `hetzner_vm__primary_ipv4` or `hetzner_vm__primary_ipv6` is set. With Mitogen's `mitogen_linear`, the `hetzner.hcloud.primary_ip` module fails with `ImportError: attempted relative import with no known parent package`. The bundled `playbooks/hetzner_vm.yml` sets `strategy: 'linear'` explicitly.
 
 The `hetzner.hcloud` collection declares ansible-core 2.19 or newer as a requirement. With an older ansible-core, Ansible prints the warning `Collection hetzner.hcloud does not support Ansible version ...` on every run; the modules this role uses work regardless.
 
@@ -37,6 +47,7 @@ Manual steps:
 
 * Install the Python libraries `python-dateutil` and `requests` on the Ansible control node (use `pip install --user --upgrade python-dateutil requests`). The `hetzner.hcloud` collection ships its own copy of the `hcloud` library.
 * Import your public SSH-key into Hetzner (your project > Security > SSH Keys).
+* Optional: for `hetzner_vm__primary_ipv4` / `hetzner_vm__primary_ipv6`, use `hetzner.hcloud` 6.4.0 or newer.
 * Optional: install the [hcloud command line tool](https://github.com/hetznercloud/cli/releases).
 
 
@@ -195,6 +206,18 @@ hetzner_vm__networks:
 * Type: String.
 * Default: `'{{ inventory_hostname }}'`
 
+`hetzner_vm__primary_ipv4`
+
+* Name of the primary IPv4 address of the server. The role creates it if it does not exist, and never deletes it (see "How the Role Behaves"). Needs `hetzner_vm__enable_public_ipv4: true`.
+* Type: String.
+* Default: `''`
+
+`hetzner_vm__primary_ipv6`
+
+* Name of the primary IPv6 address of the server. The role creates it if it does not exist, and never deletes it (see "How the Role Behaves"). Needs `hetzner_vm__enable_public_ipv6: true`.
+* Type: String.
+* Default: `''`
+
 `hetzner_vm__ssh_keys`
 
 * List of SSH-key names that should be placed on the server. The names have to match the SSH-keys deposited in Hetzner.
@@ -261,6 +284,8 @@ hetzner_vm__firewall_rules:
       - ::/0
 hetzner_vm__force: false
 hetzner_vm__name: '{{ inventory_hostname }}'
+hetzner_vm__primary_ipv4: '{{ inventory_hostname }}-ipv4'
+hetzner_vm__primary_ipv6: '{{ inventory_hostname }}-ipv6'
 hetzner_vm__ssh_keys:
   - 'alice'
   - 'bob'
