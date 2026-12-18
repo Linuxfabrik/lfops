@@ -1,0 +1,228 @@
+- name: 'Run the preflight checks'
+  ansible.builtin.import_tasks: 'preflight.yml'
+
+
+- block:
+
+  - name: 'Assert that the platform is supported'
+    ansible.builtin.assert:
+      that:
+        - 'ansible_facts["os_family"] == "RedHat"'
+        - 'ansible_facts["distribution_major_version"] | int in [9, 10]'
+      quiet: true
+      fail_msg: >-
+        regula_document_reader supports RHEL 9 and 10 and their rebuilds only: Regula publishes RPM packages
+        built for RHEL 9, and the role is not verified on other releases.
+
+  tags:
+    - 'always'
+
+
+# The configuration is deployed before the package: the package starts the service on its
+# installation and restarts it on an update, and the service then migrates its database.
+# A restart by this role in the middle of that leaves the migration half done, after which
+# the service no longer starts (MariaDB cannot roll back DDL statements). So the first start
+# has to find its final configuration, and a pending restart happens before an update.
+# Verified with face-rec-service-cpu 8.5 on Rocky 9.
+- block:
+
+  - name: 'stat /usr/lib/systemd/system/regula-document-reader-webapi.service'
+    ansible.builtin.stat:
+      path: '/usr/lib/systemd/system/regula-document-reader-webapi.service'
+    register: '__regula_document_reader__unit_stat_result'
+
+  # the same user and groups the package creates if they are missing
+  - name: 'groupadd --system regula; groupadd --system plugdev'
+    ansible.builtin.group:
+      name: '{{ item }}'
+      state: 'present'
+      system: true
+    loop:
+      - 'plugdev'
+      - 'regula'
+
+  - name: 'useradd --system --gid regula --groups plugdev --home-dir /home/regula --shell /sbin/nologin regula'
+    ansible.builtin.user:
+      name: 'regula'
+      comment: 'Regula service user'
+      group: 'regula'
+      groups:
+        - 'plugdev'
+      append: true
+      home: '/home/regula'
+      shell: '/sbin/nologin'
+      system: true
+      state: 'present'
+
+  - name: 'mkdir -p /opt/regula'
+    ansible.builtin.file:
+      path: '/opt/regula'
+      state: 'directory'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
+  - name: 'mkdir -p {{ __regula_document_reader__home }}/extBin/unix'
+    ansible.builtin.file:
+      path: '{{ item }}'
+      state: 'directory'
+      owner: 'regula'
+      group: 'regula'
+      mode: 0o775
+    loop:
+      - '{{ __regula_document_reader__home }}'
+      - '{{ __regula_document_reader__home }}/extBin'
+      - '{{ __regula_document_reader__home }}/extBin/unix'
+
+  tags:
+    - 'regula_document_reader'
+    - 'regula_document_reader:configure'
+
+
+- block:
+
+  - name: 'base64 {{ __regula_document_reader__home }}/extBin/unix/regula.license'
+    ansible.builtin.slurp:
+      src: '{{ __regula_document_reader__home }}/extBin/unix/regula.license'
+    register: '__regula_document_reader__license_result'
+    failed_when: false # a missing file means that there is no license yet
+
+  # the license is binary, which neither `template` nor `copy` with `content` can write
+  - name: 'base64 --decode > {{ __regula_document_reader__home }}/extBin/unix/regula.license'
+    ansible.builtin.shell:
+      cmd: 'umask 0077 && base64 --decode > {{ __regula_document_reader__home }}/extBin/unix/regula.license'
+      executable: '/bin/bash'
+      stdin: '{{ regula_document_reader__license_b64 }}'
+    changed_when: true # only runs if the license on the host differs
+    when:
+      - '__regula_document_reader__license_result["content"] | d("") | replace("\n", "")
+        != regula_document_reader__license_b64 | replace("\n", "") | trim'
+    no_log: true
+    notify: 'regula_document_reader: restart regula-document-reader-webapi.service'
+
+  - name: 'chown regula:regula {{ __regula_document_reader__home }}/extBin/unix/regula.license; chmod 0640'
+    ansible.builtin.file:
+      path: '{{ __regula_document_reader__home }}/extBin/unix/regula.license'
+      owner: 'regula'
+      group: 'regula'
+      mode: 0o640
+
+  when:
+    - 'regula_document_reader__license_b64 is defined and regula_document_reader__license_b64 | length > 0'
+    - 'not ansible_check_mode'
+  tags:
+    - 'regula_document_reader'
+    - 'regula_document_reader:configure'
+
+
+- block:
+
+  # the package hands the whole tree to the service user on every installation and update
+  # (`chown -R regula:regula`), so the file is owned by that user instead of root.
+  - name: 'Deploy {{ __regula_document_reader__home }}/config.yaml'
+    ansible.builtin.template:
+      backup: false # the copy would keep the database password
+      src: 'opt/regula/document-reader-webapi/config.yaml.j2'
+      dest: '{{ __regula_document_reader__home }}/config.yaml'
+      owner: 'regula'
+      group: 'regula'
+      mode: 0o640 # contains secrets
+    notify: 'regula_document_reader: restart regula-document-reader-webapi.service'
+
+  tags:
+    - 'regula_document_reader'
+    - 'regula_document_reader:configure'
+
+
+- block:
+
+  - name: 'Flush handlers so that a pending restart is over before the package is updated'
+    ansible.builtin.meta: 'flush_handlers'
+
+  tags:
+    - 'regula_document_reader'
+    - 'regula_document_reader:configure'
+
+
+- block:
+
+  # Regula's installation guide asks for libxcrypt-compat on RHEL 9 and newer, the package
+  # does not require it itself.
+  - name: 'dnf install libxcrypt-compat regula-document-reader-webapi-{{ regula_document_reader__version }}'
+    ansible.builtin.package:
+      name:
+        - 'libxcrypt-compat'
+        - 'regula-document-reader-webapi-{{ regula_document_reader__version }}'
+      state: 'present'
+    retries: 3 # ride out a brief outage of the package repository
+    delay: 10
+
+  tags:
+    - 'regula_document_reader'
+
+
+- block:
+
+  - name: 'systemctl {{ regula_document_reader__service_enabled | bool | ternary("enable", "disable") }} regula-document-reader-webapi.service'
+    ansible.builtin.service:
+      name: 'regula-document-reader-webapi.service'
+      enabled: '{{ regula_document_reader__service_enabled | bool }}'
+
+  - name: 'systemctl {{ regula_document_reader__service_state | regex_replace("p?ed$", "") }} regula-document-reader-webapi.service'
+    ansible.builtin.service:
+      name: 'regula-document-reader-webapi.service'
+      state: '{{ regula_document_reader__service_state }}'
+    register: '__regula_document_reader__service_state_result'
+
+  tags:
+    - 'regula_document_reader'
+    - 'regula_document_reader:state'
+
+
+- block:
+
+  - name: 'Flush handlers so that the checks below see the restarted service'
+    ansible.builtin.meta: 'flush_handlers'
+
+  - name: 'curl http://127.0.0.1:{{ regula_document_reader__port }}/api/healthz'
+    ansible.builtin.uri:
+      url: 'http://127.0.0.1:{{ regula_document_reader__port }}/api/healthz'
+      status_code: 200
+    register: '__regula_document_reader__healthz_result'
+    until: '__regula_document_reader__healthz_result is successful'
+    retries: 30
+    delay: 5
+    check_mode: false
+
+  # /api/readyz answers 200 for a valid license and 400 otherwise
+  - name: 'curl http://127.0.0.1:{{ regula_document_reader__port }}/api/readyz'
+    ansible.builtin.uri:
+      url: 'http://127.0.0.1:{{ regula_document_reader__port }}/api/readyz'
+      status_code:
+        - 200
+        - 400
+    register: '__regula_document_reader__readyz_result'
+    check_mode: false
+    when:
+      - 'regula_document_reader__license_b64 is defined and regula_document_reader__license_b64 | length > 0'
+
+  - name: 'Assert that the service accepts the license'
+    ansible.builtin.assert:
+      that:
+        - '__regula_document_reader__readyz_result["status"] == 200'
+      quiet: true
+      fail_msg: >-
+        The service runs, but rejects the license in regula_document_reader__license_b64
+        and /api/readyz answers 400. The reason is in
+        {{ __regula_document_reader__home }}/logs/app/docreader-app.log. The host also has to
+        reach lic.regulaforensics.com and lic2.regulaforensics.com on port 443.
+    when:
+      - 'regula_document_reader__license_b64 is defined and regula_document_reader__license_b64 | length > 0'
+
+  when:
+    - 'regula_document_reader__service_state != "stopped"'
+    - 'not ansible_check_mode'
+  tags:
+    - 'regula_document_reader'
+    - 'regula_document_reader:configure'
+    - 'regula_document_reader:state'

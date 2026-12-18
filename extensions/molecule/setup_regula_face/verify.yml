@@ -1,0 +1,83 @@
+# verify.yml checks what only the running system can confirm: the service runs in the
+# pinned version, listens where the scenario told it to, has its tables in MariaDB and its
+# index in OpenSearch, and does not serve the demo application.
+- name: 'Verify the Regula Face SDK'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+  tasks:
+
+    - name: 'Gather the service facts'
+      ansible.builtin.service_facts:  # yamllint disable-line rule:empty-values
+
+    - name: 'Assert that face-rec-service.service is running and enabled'
+      ansible.builtin.assert:
+        that:
+          - 'ansible_facts["services"]["face-rec-service.service"]["state"] == "running"'
+          - 'ansible_facts["services"]["face-rec-service.service"]["status"] == "enabled"'
+
+    # The port comes from config.yaml, the version from the package the role pinned. The
+    # service answers before its core library has reported the version.
+    - name: 'curl http://127.0.0.1:{{ regula_face__port }}/api/healthz'
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ regula_face__port }}/api/healthz'
+        status_code: 200
+      register: '__molecule__healthz_result'
+      until: '__molecule__healthz_result["json"]["version"] | d("") == regula_face__version'
+      retries: 12
+      delay: 5
+
+    - name: 'Assert that the running service is the pinned version'
+      ansible.builtin.assert:
+        that: '__molecule__healthz_result["json"]["version"] == regula_face__version'
+        fail_msg: '{{ __molecule__healthz_result["json"] | to_json }}'
+
+    - name: 'curl http://127.0.0.1:{{ regula_face__port }}/'
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ regula_face__port }}/'
+        status_code:
+          - 200
+          - 404
+      register: '__molecule__demo_app_result'
+
+    - name: 'Assert that the demo application is off'
+      ansible.builtin.assert:
+        that: '__molecule__demo_app_result["status"] == 404'
+        fail_msg: 'The demo application answers with {{ __molecule__demo_app_result["status"] }}.'
+
+    # The tables prove that the service logged in with the connection string of the role.
+    - name: 'mariadb --execute="SELECT COUNT(*) FROM information_schema.tables"'
+      ansible.builtin.command: >-
+        mariadb --user={{ mariadb_server__admin_user["username"] }}
+        --password={{ mariadb_server__admin_user["password"] }}
+        --batch --skip-column-names
+        --execute="SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'regula_faceapi_db'"
+      register: '__molecule__tables_result'
+      changed_when: false
+
+    - name: 'Assert that the service created its tables in MariaDB'
+      ansible.builtin.assert:
+        that: '__molecule__tables_result["stdout"] | int > 0'
+        fail_msg: 'No tables in regula_faceapi_db.'
+
+    # The index proves that the identification reaches OpenSearch.
+    - name: 'curl http://127.0.0.1:9200/_cat/indices/persons_*?format=json'
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:9200/_cat/indices/persons_*?format=json'
+        status_code: 200
+      register: '__molecule__indices_result'
+
+    - name: 'Assert that the service created its index in OpenSearch'
+      ansible.builtin.assert:
+        that: '__molecule__indices_result["json"] | length > 0'
+        fail_msg: 'No persons_* index in OpenSearch.'
+
+    - name: 'dnf versionlock list'
+      ansible.builtin.command: 'dnf versionlock list'
+      register: '__molecule__versionlock_result'
+      changed_when: false
+
+    - name: 'Assert that the package is locked to the pinned version'
+      ansible.builtin.assert:
+        that: '("face-rec-service-cpu-0:" ~ regula_face__version) in __molecule__versionlock_result["stdout"]'
+        fail_msg: '{{ __molecule__versionlock_result["stdout"] }}'

@@ -381,6 +381,29 @@
   last_result: >
     Unchanged: issue open.
 
+- id: 'regula-repo-rhel9-only'
+  what: >
+    repo_regula uses the Regula repository for RHEL 9 on every release of the Red Hat
+    family, as Regula publishes none for RHEL 10.
+  where:
+    - 'roles/repo_regula/README.md'
+    - 'roles/repo_regula/tasks/RedHat.yml'
+    - 'roles/regula_document_reader/README.md'
+    - 'roles/regula_face/README.md'
+  done_when: >
+    Regula publishes a repository for RHEL 10.
+  check: >
+    curl --silent --output /dev/null --write-out '%{http_code}'
+    https://downloads.regulaforensics.com/repo/rhel/10/x86_64/stable/repodata/repomd.xml
+    returns 200 instead of 404.
+  action: >
+    Derive the release in the repository URL from the major version of the distribution,
+    and adjust "Known Limitations" in the three READMEs.
+  interval: 'quarterly'
+  last_checked: '2026-12-18'
+  last_result: >
+    404 for rhel/10, 200 for rhel/9.
+
 - id: 'reload-changed-timers'
   what: >
     `shared/tasks/reload-changed-timers.yml` unloads changed calendar timers, so a moved

@@ -1,0 +1,135 @@
+- name: 'Playbook linuxfabrik.lfops.setup_regula_document_reader'
+  hosts:
+    - 'lfops_setup_regula_document_reader'
+  force_handlers: true
+
+  vars:
+
+    setup_regula_document_reader__dnf_versionlock__skip_injections__internal_var: '{{ setup_regula_document_reader__dnf_versionlock__skip_injections | d(setup_regula_document_reader__dnf_versionlock__skip_role__internal_var) }}'
+    setup_regula_document_reader__dnf_versionlock__skip_role__internal_var: '{{ setup_regula_document_reader__dnf_versionlock__skip_role | d(false) }}'
+    setup_regula_document_reader__mariadb_server__skip_injections__internal_var: '{{ setup_regula_document_reader__mariadb_server__skip_injections | d(setup_regula_document_reader__mariadb_server__skip_role__internal_var) }}'
+    setup_regula_document_reader__mariadb_server__skip_role__internal_var: '{{ setup_regula_document_reader__mariadb_server__skip_role | d(false) }}'
+
+  pre_tasks:
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'log-start.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'global-variables.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-check-before-run.yml'
+      tags:
+        - 'always'
+
+    # before MariaDB and the other roles change the host
+    - name: 'Run the preflight checks of the regula_document_reader role'
+      ansible.builtin.include_role:
+        name: 'linuxfabrik.lfops.regula_document_reader'
+        tasks_from: 'preflight.yml'
+      tags:
+        - 'regula_document_reader'
+
+
+  roles:
+
+    # === Repositories ===
+    - role: 'linuxfabrik.lfops.repo_baseos'
+      repo_baseos__crb_repo_enabled__dependent_var: '{{
+          repo_epel__repo_baseos__crb_repo_enabled__dependent_var
+        }}'
+      # CRB is shipped in the Rocky default repo file (Rocky 9+, formerly from EPEL), so enable it there only.
+      when:
+        - 'ansible_facts["distribution"] == "Rocky" and ansible_facts["distribution_major_version"] | int >= 9'
+        - 'not setup_regula_document_reader__mariadb_server__skip_role__internal_var'
+        - 'not setup_regula_document_reader__skip_repo_baseos | d(false)'
+
+    # mydumper needs EPEL, so both only run together with mariadb_server
+    - role: 'linuxfabrik.lfops.repo_epel'
+      when:
+        - 'not setup_regula_document_reader__mariadb_server__skip_role__internal_var'
+        - 'not setup_regula_document_reader__skip_repo_epel | d(false)'
+
+    - role: 'linuxfabrik.lfops.repo_mydumper'
+      when:
+        - 'not setup_regula_document_reader__mariadb_server__skip_role__internal_var'
+        - 'not setup_regula_document_reader__skip_repo_mydumper | d(false)'
+
+    - role: 'linuxfabrik.lfops.repo_mariadb'
+      when:
+        - 'not setup_regula_document_reader__mariadb_server__skip_role__internal_var'
+        - 'not setup_regula_document_reader__skip_repo_mariadb | d(false)'
+
+    - role: 'linuxfabrik.lfops.repo_regula'
+      when:
+        - 'not setup_regula_document_reader__skip_repo_regula | d(false)'
+
+    # before the package is installed, so that no update in between moves it to another version
+    - role: 'linuxfabrik.lfops.dnf_versionlock'
+      dnf_versionlock__versionlocks__dependent_var: '{{
+          (not setup_regula_document_reader__dnf_versionlock__skip_injections__internal_var) | ternary(regula_document_reader__dnf_versionlock__versionlocks__dependent_var, [])
+        }}'
+      when:
+        - 'not setup_regula_document_reader__dnf_versionlock__skip_role__internal_var'
+
+    # === Database ===
+    - role: 'linuxfabrik.lfops.python'
+      python__modules__dependent_var: '{{
+          mariadb_server__python__modules__dependent_var
+        }}'
+      when:
+        - 'not setup_regula_document_reader__mariadb_server__skip_role__internal_var'
+        - 'not setup_regula_document_reader__skip_python | d(false)'
+
+    - role: 'linuxfabrik.lfops.kernel_settings'
+      kernel_settings__sysctl__dependent_var: '{{
+          mariadb_server__kernel_settings__sysctl__dependent_var | d([])
+        }}'
+      when:
+        - 'not setup_regula_document_reader__mariadb_server__skip_role__internal_var'
+        - 'not setup_regula_document_reader__skip_kernel_settings | d(false)'
+
+    - role: 'linuxfabrik.lfops.policycoreutils'
+      when:
+        - 'not setup_regula_document_reader__mariadb_server__skip_role__internal_var'
+        - 'not setup_regula_document_reader__skip_policycoreutils | d(false)'
+
+    - role: 'linuxfabrik.lfops.mariadb_server'
+      mariadb_server__databases__dependent_var: '{{
+          (not setup_regula_document_reader__mariadb_server__skip_injections__internal_var) | ternary(regula_document_reader__mariadb_server__databases__dependent_var, [])
+        }}'
+      mariadb_server__users__dependent_var: '{{
+          (not setup_regula_document_reader__mariadb_server__skip_injections__internal_var) | ternary(regula_document_reader__mariadb_server__users__dependent_var, [])
+        }}'
+      when:
+        - 'not setup_regula_document_reader__mariadb_server__skip_role__internal_var'
+
+    # === Application ===
+    - role: 'linuxfabrik.lfops.regula_document_reader'
+
+
+  post_tasks:
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-update-db-after-run.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'log-end.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'print-messages.yml'
+      tags:
+        - 'always'

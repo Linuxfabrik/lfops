@@ -1107,6 +1107,13 @@ Calls the following roles (in order):
 * [repo_redis](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_redis)
 
 
+## repo_regula.yml
+
+Calls the following roles (in order):
+
+* [repo_regula](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_regula)
+
+
 ## repo_remi.yml
 
 Calls the following roles (in order):
@@ -1494,6 +1501,42 @@ Calls the following roles (in order):
 * [coturn](https://github.com/Linuxfabrik/lfops/tree/main/roles/coturn): `setup_nextcloud__skip_coturn`
 * [icinga2_agent](https://github.com/Linuxfabrik/lfops/tree/main/roles/icinga2_agent)
 * [acme_sh](https://github.com/Linuxfabrik/lfops/tree/main/roles/acme_sh): `setup_nextcloud__skip_acme_sh` (default: `true`)
+
+
+## setup_regula_document_reader.yml
+
+Calls the following roles (in order):
+
+* [repo_baseos](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_baseos): `setup_regula_document_reader__skip_repo_baseos`. Only runs together with `mariadb_server`.
+* [repo_epel](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_epel): `setup_regula_document_reader__skip_repo_epel`. Only runs together with `mariadb_server`.
+* [repo_mydumper](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_mydumper): `setup_regula_document_reader__skip_repo_mydumper`. Only runs together with `mariadb_server`.
+* [repo_mariadb](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_mariadb): `setup_regula_document_reader__skip_repo_mariadb`. Only runs together with `mariadb_server`.
+* [repo_regula](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_regula): `setup_regula_document_reader__skip_repo_regula`
+* [dnf_versionlock](https://github.com/Linuxfabrik/lfops/tree/main/roles/dnf_versionlock): `setup_regula_document_reader__dnf_versionlock__skip_role`, `setup_regula_document_reader__dnf_versionlock__skip_injections`
+* [python](https://github.com/Linuxfabrik/lfops/tree/main/roles/python): `setup_regula_document_reader__skip_python`. Only runs together with `mariadb_server`.
+* [kernel_settings](https://github.com/Linuxfabrik/lfops/tree/main/roles/kernel_settings): `setup_regula_document_reader__skip_kernel_settings`. Only runs together with `mariadb_server`.
+* [policycoreutils](https://github.com/Linuxfabrik/lfops/tree/main/roles/policycoreutils): `setup_regula_document_reader__skip_policycoreutils`. Only runs together with `mariadb_server`.
+* [mariadb_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/mariadb_server): `setup_regula_document_reader__mariadb_server__skip_role`, `setup_regula_document_reader__mariadb_server__skip_injections`
+* [regula_document_reader](https://github.com/Linuxfabrik/lfops/tree/main/roles/regula_document_reader)
+
+
+## setup_regula_face.yml
+
+Calls the following roles (in order):
+
+* [repo_baseos](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_baseos): `setup_regula_face__skip_repo_baseos`. Only runs together with `mariadb_server`.
+* [repo_epel](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_epel): `setup_regula_face__skip_repo_epel`. Only runs together with `mariadb_server`.
+* [repo_mydumper](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_mydumper): `setup_regula_face__skip_repo_mydumper`. Only runs together with `mariadb_server`.
+* [repo_mariadb](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_mariadb): `setup_regula_face__skip_repo_mariadb`. Only runs together with `mariadb_server`.
+* [repo_opensearch](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_opensearch): `setup_regula_face__skip_repo_opensearch` (default: the value of `setup_regula_face__skip_opensearch`)
+* [repo_regula](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_regula): `setup_regula_face__skip_repo_regula`
+* [dnf_versionlock](https://github.com/Linuxfabrik/lfops/tree/main/roles/dnf_versionlock): `setup_regula_face__dnf_versionlock__skip_role`, `setup_regula_face__dnf_versionlock__skip_injections`
+* [python](https://github.com/Linuxfabrik/lfops/tree/main/roles/python): `setup_regula_face__skip_python`. Only runs together with `mariadb_server`.
+* [kernel_settings](https://github.com/Linuxfabrik/lfops/tree/main/roles/kernel_settings): `setup_regula_face__skip_kernel_settings`. Only runs together with `mariadb_server`.
+* [policycoreutils](https://github.com/Linuxfabrik/lfops/tree/main/roles/policycoreutils): `setup_regula_face__skip_policycoreutils`. Only runs together with `mariadb_server`.
+* [mariadb_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/mariadb_server): `setup_regula_face__mariadb_server__skip_role`, `setup_regula_face__mariadb_server__skip_injections`
+* [opensearch](https://github.com/Linuxfabrik/lfops/tree/main/roles/opensearch): `setup_regula_face__skip_opensearch` (default: `true` unless `regula_face__search_enabled` is set)
+* [regula_face](https://github.com/Linuxfabrik/lfops/tree/main/roles/regula_face)
 
 
 ## setup_rocketchat.yml

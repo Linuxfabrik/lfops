@@ -1,0 +1,2 @@
+# one worker of the Face SDK takes 4.5 GB, next to MariaDB and OpenSearch
+kvm_vm__memory: 8192

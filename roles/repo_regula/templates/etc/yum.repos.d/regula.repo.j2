@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+# 2026121801
+
+[RegulaForensics]
+name=Regula Forensics Stable - $basearch
+{% if repo_regula__mirror_url is defined and repo_regula__mirror_url | length %}
+baseurl={{ repo_regula__mirror_url }}/regula/repo/rhel/{{ __repo_regula__releasever }}/$basearch/stable
+{% else %}
+baseurl=https://downloads.regulaforensics.com/repo/rhel/{{ __repo_regula__releasever }}/$basearch/stable
+{% endif %}
+enabled=1
+gpgcheck=1
+# gpgkey=https://downloads.regulaforensics.com/repo/rhel/{{ __repo_regula__releasever }}/regula.gpg
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-regula
+{% if repo_regula__mirror_url is defined and repo_regula__mirror_url | length and repo_regula__basic_auth_login is defined and repo_regula__basic_auth_login | length %}
+username={{ repo_regula__basic_auth_login["username"] }}
+password={{ repo_regula__basic_auth_login["password"] }}
+{% endif %}

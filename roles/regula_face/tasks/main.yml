@@ -1,0 +1,271 @@
+- name: 'Run the preflight checks'
+  ansible.builtin.import_tasks: 'preflight.yml'
+
+
+- block:
+
+  - name: 'Assert that the platform is supported'
+    ansible.builtin.assert:
+      that:
+        - 'ansible_facts["os_family"] == "RedHat"'
+        - 'ansible_facts["distribution_major_version"] | int in [9, 10]'
+      quiet: true
+      fail_msg: >-
+        regula_face supports RHEL 9 and 10 and their rebuilds only: Regula publishes RPM packages
+        built for RHEL 9, and the role is not verified on other releases.
+
+  # The service hands the connection string to its database migrations through Python's
+  # configparser, which takes `%` for its own syntax and aborts the start. Percent-encoding
+  # is therefore not possible, and characters that would need it cannot be used.
+  # Verified with face-rec-service-cpu 8.5 on Rocky 9.
+  - name: 'Assert that the database login fits into the connection string'
+    ansible.builtin.assert:
+      that:
+        - 'regula_face__database_login["username"] is match("^[A-Za-z0-9._~-]+$")'
+        - 'regula_face__database_login["password"] is match("^[A-Za-z0-9._~-]+$")'
+      quiet: true
+      fail_msg: >-
+        Username and password in regula_face__database_login may only consist of letters,
+        digits and the characters `.`, `_`, `~` and `-`: the service cannot read a connection
+        string with percent-encoded characters.
+    no_log: true
+
+  - name: 'Assert that the identification has an OpenSearch login'
+    ansible.builtin.assert:
+      that:
+        - 'regula_face__opensearch_login["username"] | d("") | length > 0'
+        - 'regula_face__opensearch_login["password"] | d("") | length > 0'
+      quiet: true
+      fail_msg: 'regula_face__search_enabled needs regula_face__opensearch_login with `username` and `password`.'
+    when:
+      - 'regula_face__search_enabled | bool'
+
+  tags:
+    - 'always'
+
+
+# The configuration is deployed before the package: the package starts the service on its
+# installation and restarts it on an update, and the service then migrates its database.
+# A restart by this role in the middle of that leaves the migration half done, after which
+# the service no longer starts (MariaDB cannot roll back DDL statements). So the first start
+# has to find its final configuration, and a pending restart happens before an update.
+# Verified with face-rec-service-cpu 8.5 on Rocky 9.
+- block:
+
+  - name: 'stat /usr/lib/systemd/system/face-rec-service.service'
+    ansible.builtin.stat:
+      path: '/usr/lib/systemd/system/face-rec-service.service'
+    register: '__regula_face__unit_stat_result'
+
+  # the same user and groups the package creates if they are missing
+  - name: 'groupadd --system regula; groupadd --system plugdev'
+    ansible.builtin.group:
+      name: '{{ item }}'
+      state: 'present'
+      system: true
+    loop:
+      - 'plugdev'
+      - 'regula'
+
+  - name: 'useradd --system --gid regula --groups plugdev --home-dir /home/regula --shell /sbin/nologin regula'
+    ansible.builtin.user:
+      name: 'regula'
+      comment: 'Regula service user'
+      group: 'regula'
+      groups:
+        - 'plugdev'
+      append: true
+      home: '/home/regula'
+      shell: '/sbin/nologin'
+      system: true
+      state: 'present'
+
+  - name: 'mkdir -p /opt/regula'
+    ansible.builtin.file:
+      path: '/opt/regula'
+      state: 'directory'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
+  - name: 'mkdir -p {{ __regula_face__home }}/extBin/unix'
+    ansible.builtin.file:
+      path: '{{ item }}'
+      state: 'directory'
+      owner: 'regula'
+      group: 'regula'
+      mode: 0o775
+    loop:
+      - '{{ __regula_face__home }}'
+      - '{{ __regula_face__home }}/extBin'
+      - '{{ __regula_face__home }}/extBin/unix'
+
+  tags:
+    - 'regula_face'
+    - 'regula_face:configure'
+
+
+- block:
+
+  - name: 'base64 {{ __regula_face__home }}/extBin/unix/regula.license'
+    ansible.builtin.slurp:
+      src: '{{ __regula_face__home }}/extBin/unix/regula.license'
+    register: '__regula_face__license_result'
+    failed_when: false # a missing file means that there is no license yet
+
+  # the license is binary, which neither `template` nor `copy` with `content` can write
+  - name: 'base64 --decode > {{ __regula_face__home }}/extBin/unix/regula.license'
+    ansible.builtin.shell:
+      cmd: 'umask 0077 && base64 --decode > {{ __regula_face__home }}/extBin/unix/regula.license'
+      executable: '/bin/bash'
+      stdin: '{{ regula_face__license_b64 }}'
+    changed_when: true # only runs if the license on the host differs
+    when:
+      - '__regula_face__license_result["content"] | d("") | replace("\n", "")
+        != regula_face__license_b64 | replace("\n", "") | trim'
+    no_log: true
+    notify: 'regula_face: restart face-rec-service.service'
+
+  - name: 'chown regula:regula {{ __regula_face__home }}/extBin/unix/regula.license; chmod 0640'
+    ansible.builtin.file:
+      path: '{{ __regula_face__home }}/extBin/unix/regula.license'
+      owner: 'regula'
+      group: 'regula'
+      mode: 0o640
+
+  when:
+    - 'regula_face__license_b64 is defined and regula_face__license_b64 | length > 0'
+    - 'not ansible_check_mode'
+  tags:
+    - 'regula_face'
+    - 'regula_face:configure'
+
+
+- block:
+
+  # the package hands the whole tree to the service user on every installation and update
+  # (`chown -R regula:regula`), so the file is owned by that user instead of root.
+  - name: 'Deploy {{ __regula_face__home }}/config.yaml'
+    ansible.builtin.template:
+      backup: false # the copy would keep the database password
+      src: 'opt/regula/face-rec-service/config.yaml.j2'
+      dest: '{{ __regula_face__home }}/config.yaml'
+      owner: 'regula'
+      group: 'regula'
+      mode: 0o640 # contains secrets
+    notify: 'regula_face: restart face-rec-service.service'
+
+  # The package ships a .env that points the storage to S3 with example credentials, and the
+  # service takes from it whatever config.yaml does not set. The role deploys it empty, so
+  # that config.yaml is the only source of settings.
+  - name: 'Deploy {{ __regula_face__home }}/.env'
+    ansible.builtin.template:
+      backup: true
+      src: 'opt/regula/face-rec-service/.env.j2'
+      dest: '{{ __regula_face__home }}/.env'
+      owner: 'regula'
+      group: 'regula'
+      mode: 0o640
+    notify: 'regula_face: restart face-rec-service.service'
+
+  tags:
+    - 'regula_face'
+    - 'regula_face:configure'
+
+
+- block:
+
+  - name: 'Flush handlers so that a pending restart is over before the package is updated'
+    ansible.builtin.meta: 'flush_handlers'
+
+  tags:
+    - 'regula_face'
+    - 'regula_face:configure'
+
+
+- block:
+
+  - name: 'dnf install face-rec-service-cpu-{{ regula_face__version }}'
+    ansible.builtin.package:
+      name: 'face-rec-service-cpu-{{ regula_face__version }}'
+      state: 'present'
+    retries: 3 # ride out a brief outage of the package repository
+    delay: 10
+
+  # the package keeps the .env of the role and puts its own next to it
+  - name: 'Remove rpmnew / rpmsave (and Debian equivalents)'
+    ansible.builtin.include_role:
+      name: 'shared'
+      tasks_from: 'remove-rpmnew-rpmsave.yml'
+    vars:
+      shared__remove_rpmnew_rpmsave_config_file: '{{ __regula_face__home }}/.env'
+
+  tags:
+    - 'regula_face'
+
+
+- block:
+
+  - name: 'systemctl {{ regula_face__service_enabled | bool | ternary("enable", "disable") }} face-rec-service.service'
+    ansible.builtin.service:
+      name: 'face-rec-service.service'
+      enabled: '{{ regula_face__service_enabled | bool }}'
+
+  - name: 'systemctl {{ regula_face__service_state | regex_replace("p?ed$", "") }} face-rec-service.service'
+    ansible.builtin.service:
+      name: 'face-rec-service.service'
+      state: '{{ regula_face__service_state }}'
+    register: '__regula_face__service_state_result'
+
+  tags:
+    - 'regula_face'
+    - 'regula_face:state'
+
+
+- block:
+
+  - name: 'Flush handlers so that the checks below see the restarted service'
+    ansible.builtin.meta: 'flush_handlers'
+
+  - name: 'curl http://127.0.0.1:{{ regula_face__port }}/api/healthz'
+    ansible.builtin.uri:
+      url: 'http://127.0.0.1:{{ regula_face__port }}/api/healthz'
+      status_code: 200
+    register: '__regula_face__healthz_result'
+    until: '__regula_face__healthz_result is successful'
+    retries: 30
+    delay: 5
+    check_mode: false
+
+  # /api/readyz answers 200 for a valid license and 400 otherwise
+  - name: 'curl http://127.0.0.1:{{ regula_face__port }}/api/readyz'
+    ansible.builtin.uri:
+      url: 'http://127.0.0.1:{{ regula_face__port }}/api/readyz'
+      status_code:
+        - 200
+        - 400
+    register: '__regula_face__readyz_result'
+    check_mode: false
+    when:
+      - 'regula_face__license_b64 is defined and regula_face__license_b64 | length > 0'
+
+  - name: 'Assert that the service accepts the license'
+    ansible.builtin.assert:
+      that:
+        - '__regula_face__readyz_result["status"] == 200'
+      quiet: true
+      fail_msg: >-
+        The service runs, but rejects the license in regula_face__license_b64
+        and /api/readyz answers 400. The reason is in
+        {{ __regula_face__home }}/logs/app/facesdk-reader-app.log. The host also has to
+        reach lic.regulaforensics.com and lic2.regulaforensics.com on port 443.
+    when:
+      - 'regula_face__license_b64 is defined and regula_face__license_b64 | length > 0'
+
+  when:
+    - 'regula_face__service_state != "stopped"'
+    - 'not ansible_check_mode'
+  tags:
+    - 'regula_face'
+    - 'regula_face:configure'
+    - 'regula_face:state'

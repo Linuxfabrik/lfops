@@ -1,0 +1,36 @@
+# {{ ansible_managed }}
+# 2026121801
+
+{# What the role sets. The service takes its built-in default for every key that is missing.
+   Built here and not in vars/, where Ansible would turn the numbers into strings.
+   User and password are percent-encoded, since the service parses the connection string as
+   a URL. #}
+{% set __config = {
+  'service': {
+    'database': {
+      'connectionString': 'mysql+pymysql://'
+        ~ (regula_document_reader__database_login['username'] | urlencode | replace('/', '%2F'))
+        ~ ':' ~ (regula_document_reader__database_login['password'] | urlencode | replace('/', '%2F'))
+        ~ '@' ~ regula_document_reader__database_host ~ ':' ~ regula_document_reader__database_port
+        ~ '/' ~ regula_document_reader__database_name,
+    },
+    'sessionApi': {
+      'enabled': regula_document_reader__session_api_enabled | bool,
+    },
+    'webServer': {
+      'demoApp': {
+        'enabled': regula_document_reader__demo_app_enabled | bool,
+      },
+      'logging': {
+        'level': regula_document_reader__logging_level,
+      },
+      'metrics': {
+        'enabled': regula_document_reader__metrics_enabled | bool,
+      },
+      'port': regula_document_reader__port | int,
+      'timeout': regula_document_reader__timeout | int,
+      'workers': regula_document_reader__workers | int,
+    },
+  },
+} %}
+{{ __config | combine(regula_document_reader__raw, recursive=true) | to_nice_yaml(indent=2) }}

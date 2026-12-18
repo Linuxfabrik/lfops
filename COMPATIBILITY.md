@@ -140,6 +140,8 @@ Which Ansible role is proven to run on which OS?
 | qemu_guest_agent                      |  (x)   |  (x)   |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    |                                              |
 | r                                     |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | redis                                 |   x    |   x    |   x    |   x    |         |    (x)    |    (x)    |    (x)    | RHEL 10: no Redis, use the `valkey` role     |
+| regula_document_reader                |        |        |        |   x    |    x    |           |           |           |                                              |
+| regula_face                           |        |        |        |   x    |    x    |           |           |           |                                              |
 | repo_baseos                           |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | repo_collabora                        |  (x)   |  (x)   |   x    |  (x)   |   (x)   |    (x)    |    (x)    |    (x)    |                                              |
 | repo_collabora_code                   |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
@@ -163,6 +165,7 @@ Which Ansible role is proven to run on which OS?
 | repo_postgresql                       |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | repo_proxysql                         |  (x)   |  (x)   |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    | RHEL 10: ProxySQL 3.0 only                   |
 | repo_redis                            |   x    |   x    |        |        |         |    (x)    |    (x)    |    (x)    |                                              |
+| repo_regula                           |        |        |        |   x    |    x    |           |           |           |                                              |
 | repo_remi                             |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | repo_rpmfusion                        |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | repo_sury                             |   x    |   x    |   -    |   -    |         |    (x)    |    (x)    |    (x)    |                                              |

@@ -36,6 +36,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:regula_face, playbook:setup_regula_face**: Regula Face SDK web service from its RPM package, with MariaDB and optionally OpenSearch.
+* **role:regula_document_reader, playbook:setup_regula_document_reader**: Regula Document Reader SDK web service from its RPM package, with MariaDB.
+* **role:repo_regula**: Package repository of Regula.
 * **role:snmp**: `snmp__extends__host_var` / `snmp__extends__group_var` publish commands via `extend`, e.g. for the OS and hardware detection of LibreNMS.
 * **role:snmp**: `snmp__rocommunity_source` limits where the read-only community is accepted from.
 * **role:hetzner_vm**: `hetzner_vm__primary_ipv4` and `hetzner_vm__primary_ipv6` give a server a named primary IP that outlives it, so a server that is deleted and created again keeps its public address.
