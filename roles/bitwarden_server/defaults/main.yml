@@ -152,8 +152,6 @@ bitwarden_server__podman_containers__containers__dependent_var:
   - name: 'bitwarden-web'
     raw_container: |-
       ContainerName=bitwarden-web
-      # restarts the container when its input changes, see tasks/main.yml
-      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints["web/app-id.json"] | d("") }}
       {{ __bitwarden_server__environment_global }}
       {{ __bitwarden_server__quadlet_common }}
       Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}11
@@ -188,8 +186,6 @@ bitwarden_server__podman_containers__containers__dependent_var:
   - name: 'bitwarden-api'
     raw_container: |-
       ContainerName=bitwarden-api
-      # restarts the container when its input changes, see tasks/main.yml
-      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}
       {{ __bitwarden_server__environment_global }}
       {{ __bitwarden_server__environment_override }}
       {{ __bitwarden_server__quadlet_common }}
@@ -220,8 +216,6 @@ bitwarden_server__podman_containers__containers__dependent_var:
   - name: 'bitwarden-identity'
     raw_container: |-
       ContainerName=bitwarden-identity
-      # restarts the container when its input changes, see tasks/main.yml
-      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}-{{ __bitwarden_server__fingerprints["identity/identity.pfx"] | d("") }}
       {{ __bitwarden_server__environment_global }}
       {{ __bitwarden_server__environment_override }}
       {{ __bitwarden_server__quadlet_common }}
@@ -253,8 +247,6 @@ bitwarden_server__podman_containers__containers__dependent_var:
   - name: 'bitwarden-sso'
     raw_container: |-
       ContainerName=bitwarden-sso
-      # restarts the container when its input changes, see tasks/main.yml
-      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}-{{ __bitwarden_server__fingerprints["identity/identity.pfx"] | d("") }}
       {{ __bitwarden_server__environment_global }}
       {{ __bitwarden_server__environment_override }}
       {{ __bitwarden_server__quadlet_common }}
@@ -287,8 +279,6 @@ bitwarden_server__podman_containers__containers__dependent_var:
   - name: 'bitwarden-admin'
     raw_container: |-
       ContainerName=bitwarden-admin
-      # restarts the container when its input changes, see tasks/main.yml
-      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}
       {{ __bitwarden_server__environment_global }}
       {{ __bitwarden_server__environment_override }}
       {{ __bitwarden_server__quadlet_common }}
@@ -338,8 +328,6 @@ bitwarden_server__podman_containers__containers__dependent_var:
   - name: 'bitwarden-notifications'
     raw_container: |-
       ContainerName=bitwarden-notifications
-      # restarts the container when its input changes, see tasks/main.yml
-      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}
       {{ __bitwarden_server__environment_global }}
       {{ __bitwarden_server__environment_override }}
       {{ __bitwarden_server__quadlet_common }}
@@ -369,8 +357,6 @@ bitwarden_server__podman_containers__containers__dependent_var:
   - name: 'bitwarden-events'
     raw_container: |-
       ContainerName=bitwarden-events
-      # restarts the container when its input changes, see tasks/main.yml
-      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}
       {{ __bitwarden_server__environment_global }}
       {{ __bitwarden_server__environment_override }}
       {{ __bitwarden_server__quadlet_common }}
@@ -401,8 +387,6 @@ bitwarden_server__podman_containers__containers__dependent_var:
   - name: 'bitwarden-scim'
     raw_container: |-
       ContainerName=bitwarden-scim
-      # restarts the container when its input changes, see tasks/main.yml
-      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints[".config/credstore.encrypted/bitwarden-server.env"] | d("") }}
       {{ __bitwarden_server__environment_global }}
       {{ __bitwarden_server__environment_override }}
       {{ __bitwarden_server__quadlet_common }}
@@ -444,8 +428,6 @@ bitwarden_server__podman_containers__containers__dependent_var:
       AddHost=sso:{{ __bitwarden_server__internal_ip }}15
       AddHost=web:{{ __bitwarden_server__internal_ip }}11
       ContainerName=bitwarden-nginx
-      # restarts the container when its input changes, see tasks/main.yml
-      Label=lfops.bitwarden-server.fingerprint={{ __bitwarden_server__fingerprints["nginx/default.conf"] | d("") }}
       {{ __bitwarden_server__quadlet_common }}
       Network=bitwarden-server-internal.network:ip={{ __bitwarden_server__internal_ip }}20
       Network=bitwarden-server-public.network:ip={{ __bitwarden_server__public_ip }}20

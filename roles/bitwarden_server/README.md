@@ -19,7 +19,7 @@ This role runs a self-hosted [Bitwarden](https://bitwarden.com/) server, the Sta
 * Bitwarden switches its own rate limit off on self-hosted servers, so nginx limits the logins and token refreshes per client address, see `bitwarden_server__login_rate_limit`. A client above the limit gets the status 429.
 * New accounts can only be created by invitation from an organization, see `bitwarden_server__disable_user_registration`. The first account therefore needs one run with registration open, see "Post-Installation Steps".
 * On the first installation, the role ends with a message on how to create the first account.
-* A change to the configuration or the secrets restarts the affected containers, through the [podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers) role: their Quadlets carry a checksum of what they read at start.
+* A change to the configuration or the secrets restarts the affected containers.
 
 
 ## Known Limitations
@@ -180,7 +180,7 @@ apache_httpd__mod_remoteip_internal_proxy:
 * Stops the SCIM container if `bitwarden_server__scim_enabled` has been turned off; the `podman_containers` role then removes it.
 * Deploys `/usr/local/libexec/bitwarden-server-dump`, `/usr/local/libexec/bitwarden-server-update`, their services and timers, and creates `/backup/bitwarden-server`.
 * Enables the timers while `bitwarden_server__container_state` is `started`, otherwise disables them.
-* Triggers: the end-of-play message about the first account, on the first installation. The `podman_containers` role restarts the containers whose configuration or secrets changed.
+* Triggers: the end-of-play message about the first account, on the first installation. `systemctl --user restart` of the containers whose configuration or secrets changed.
 
 `bitwarden_server:configure`
 
@@ -188,7 +188,7 @@ apache_httpd__mod_remoteip_internal_proxy:
 * Creates the directories below the home, the identity certificate, the nginx configuration and `app-id.json`.
 * Stores the secrets as user-scoped systemd credentials.
 * Deploys `/usr/local/libexec/bitwarden-server-update`, `bitwarden-server-update.service` and `bitwarden-server-update.timer`.
-* Triggers: the end-of-play message about the first account, on the first installation.
+* Triggers: the end-of-play message about the first account, on the first installation. `systemctl --user restart` of the containers whose configuration or secrets changed.
 
 `bitwarden_server:containers`
 

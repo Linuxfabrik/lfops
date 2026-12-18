@@ -66,6 +66,18 @@
 
 - block:
 
+  # The restart handlers only restart containers whose Quadlet existed when the role started, see
+  # handlers/main.yml.
+  - name: 'stat /etc/containers/systemd/users/{{ __bitwarden_server__uid }}/bitwarden-*-container.container'
+    ansible.builtin.stat:
+      path: '/etc/containers/systemd/users/{{ __bitwarden_server__uid }}/bitwarden-{{ item["name"] }}-container.container'
+    loop: '{{ __bitwarden_server__enabled_containers }}'
+    loop_control:
+      label: 'bitwarden-{{ item["name"] }}'
+    register: '__bitwarden_server__quadlet_stat_result'
+    when:
+      - '__bitwarden_server__uid is defined'
+
   - name: 'Install curl jq openssl'
     ansible.builtin.package:
       name:
@@ -128,7 +140,9 @@
     become_user: 'bitwarden-server'
     no_log: true # the module arguments hold the password
     # the identity certificate is created on the first run only, so this marks a new installation
-    notify: 'bitwarden_server: report the new installation'
+    notify:
+      - 'bitwarden_server: report the new installation'
+      - 'bitwarden_server: systemctl --user restart the containers that read identity.pfx'
 
   - name: 'Deploy ~bitwarden-server/nginx/default.conf'
     ansible.builtin.template:
@@ -140,6 +154,7 @@
       mode: 0o640
     become: true
     become_user: 'bitwarden-server'
+    notify: 'bitwarden_server: systemctl --user restart bitwarden-nginx-container.service'
 
   - name: 'Deploy ~bitwarden-server/web/app-id.json'
     ansible.builtin.template:
@@ -151,6 +166,7 @@
       mode: 0o640
     become: true
     become_user: 'bitwarden-server'
+    notify: 'bitwarden_server: systemctl --user restart bitwarden-web-container.service'
 
   # The content is the bare password, not a template with the usual header: the image reads the
   # whole file as the password (SA_PASSWORD_FILE).
@@ -169,49 +185,13 @@
       scope: 'user'
     become: true
     become_user: 'bitwarden-server'
+    notify: 'bitwarden_server: systemctl --user restart the containers that read bitwarden-server.env'
 
   when:
     - 'not (ansible_check_mode and __bitwarden_server__uid is not defined)'
   tags:
     - 'bitwarden_server'
     - 'bitwarden_server:configure'
-
-
-- block:
-
-  # A checksum of what the containers read only at their start goes into a label of their Quadlet
-  # (see bitwarden_server__podman_containers__containers__dependent_var), so that the
-  # podman_containers role restarts exactly the containers whose input changed, and only starts
-  # them on the first run. The credentials are encrypted anew only when their content changes, so
-  # their checksum changes only then and tells nothing about the secret.
-  - name: 'stat the files the containers read at their start'
-    ansible.builtin.stat:
-      path: '{{ bitwarden_server__user_home_directory }}/{{ item }}'
-      get_checksum: true
-      checksum_algorithm: 'sha256'
-    loop:
-      - '.config/credstore.encrypted/bitwarden-server.env'
-      - 'identity/identity.pfx'
-      - 'nginx/default.conf'
-      - 'web/app-id.json'
-    become: true
-    become_user: 'bitwarden-server'
-    register: '__bitwarden_server__fingerprint_stat_result'
-
-  - name: 'Set the fingerprints of the container inputs'
-    ansible.builtin.set_fact:
-      __bitwarden_server__fingerprints: '{{
-          dict(__bitwarden_server__fingerprint_stat_result["results"]
-            | map(attribute="item")
-            | zip(__bitwarden_server__fingerprint_stat_result["results"]
-              | map(attribute="stat")
-              | map(attribute="checksum", default="")))
-        }}'
-
-  when:
-    - '__bitwarden_server__uid is defined'
-  tags:
-    - 'always'
 
 
 - block:
