@@ -301,7 +301,7 @@
   tags:
     - 'freeipa_server'
     - 'freeipa_server:configure'
-    - 'freeipa_server:group'
+    - 'freeipa_server:groups'
 
 
 # host group management
@@ -346,7 +346,7 @@
   tags:
     - 'freeipa_server'
     - 'freeipa_server:configure'
-    - 'freeipa_server:hostgroup'
+    - 'freeipa_server:hostgroups'
 
 
 # user management
@@ -488,7 +488,7 @@
   tags:
     - 'freeipa_server'
     - 'freeipa_server:configure'
-    - 'freeipa_server:hbacrule'
+    - 'freeipa_server:hbacrules'
 
 
 # password policy management
@@ -539,7 +539,7 @@
   tags:
     - 'freeipa_server'
     - 'freeipa_server:configure'
-    - 'freeipa_server:pwpolicy'
+    - 'freeipa_server:pwpolicies'
 
 
 # sudo command and command group management
@@ -617,7 +617,7 @@
   tags:
     - 'freeipa_server'
     - 'freeipa_server:configure'
-    - 'freeipa_server:sudocmd'
+    - 'freeipa_server:sudocmds'
 
 
 # sudo rule management
@@ -700,4 +700,4 @@
   tags:
     - 'freeipa_server'
     - 'freeipa_server:configure'
-    - 'freeipa_server:sudorule'
+    - 'freeipa_server:sudorules'

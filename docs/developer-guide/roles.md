@@ -150,6 +150,7 @@ Known limitation: `post_tasks` do not run when the play fails (`force_handlers` 
 
 * Naming scheme: `role_name` and `role_name:section`, e.g. `apache_httpd:vhosts`.
 * A tag does only what its name says: `mariadb:users` only manages MariaDB users.
+* A section that manages a list of resources is named in the plural, like the variable holding the list: `freeipa_server:hbacrules` for `freeipa_server__hbacrules__*_var`. A tag that matches no task is skipped without a warning, so a mix of singular and plural lets a run end green without having done anything.
 * The README lists the tags and what they do. A tag whose tasks also carry `never` starts its entry with `* Not run by default, only when the tag is given explicitly.`; if only part of it does, that bullet names the part (see `php:update`).
 * Set tags in the role, not in the playbook.
 * Base package installation needs no tag like `apache:install`.
