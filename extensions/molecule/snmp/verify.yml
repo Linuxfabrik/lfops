@@ -1,0 +1,77 @@
+- name: 'Verify the snmp role configured snmpd'
+  hosts: 'systems_under_test'
+  gather_facts: true
+  tasks:
+
+    - name: 'Gather the service facts'
+      ansible.builtin.service_facts:  # yamllint disable-line rule:empty-values
+
+    - name: 'Assert that snmpd.service is running and enabled'
+      ansible.builtin.assert:
+        that:
+          - 'ansible_facts["services"]["snmpd.service"]["state"] == "running"'
+          - 'ansible_facts["services"]["snmpd.service"]["status"] == "enabled"'
+
+    # Ask snmpd instead of reading snmpd.conf: only an answer proves that it accepts the
+    # community and serves the values from the inventory.
+    - name: 'snmpget -v2c -c linuxfabrik 127.0.0.1 SNMPv2-MIB::sysLocation.0'
+      ansible.builtin.command: >-
+        snmpget -v2c -c linuxfabrik -t 1 -r 0 -Oqv
+        udp:127.0.0.1:161 SNMPv2-MIB::sysLocation.0
+      changed_when: false
+      register: '__molecule__snmp_syslocation_result'
+
+    - name: 'Assert that snmpd answers the configured community with the configured location'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__snmp_syslocation_result["stdout"] | trim(" \"") == "Molecule Lab"'
+        fail_msg: '{{ __molecule__snmp_syslocation_result["stdout"] }}'
+
+    # Before, RHEL 8 and 9 answered the community public for the system subtree.
+    - name: 'snmpget -v2c -c public 127.0.0.1 SNMPv2-MIB::sysDescr.0'
+      ansible.builtin.command: >-
+        snmpget -v2c -c public -t 1 -r 0
+        udp:127.0.0.1:161 SNMPv2-MIB::sysDescr.0
+      changed_when: false
+      failed_when: false
+      register: '__molecule__snmp_public_result'
+
+    - name: 'Assert that snmpd does not answer the community public'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__snmp_public_result["rc"] != 0'
+          - '"Timeout" in __molecule__snmp_public_result["stderr"]'
+        fail_msg: 'rc={{ __molecule__snmp_public_result["rc"] }} stdout={{ __molecule__snmp_public_result["stdout"] }} stderr={{ __molecule__snmp_public_result["stderr"] }}'
+
+    # A query to another address of the host leaves from that address, which is not the
+    # source snmp__rocommunity_source allows.
+    - name: 'snmpget -v2c -c linuxfabrik <default IPv4 address> SNMPv2-MIB::sysDescr.0'
+      ansible.builtin.command: >-
+        snmpget -v2c -c linuxfabrik -t 1 -r 0
+        udp:{{ ansible_facts["default_ipv4"]["address"] }}:161 SNMPv2-MIB::sysDescr.0
+      changed_when: false
+      failed_when: false
+      register: '__molecule__snmp_other_source_result'
+
+    - name: 'Assert that snmpd does not answer the community from another source'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__snmp_other_source_result["rc"] != 0'
+          - '"Timeout" in __molecule__snmp_other_source_result["stderr"]'
+        fail_msg: 'rc={{ __molecule__snmp_other_source_result["rc"] }} stdout={{ __molecule__snmp_other_source_result["stdout"] }} stderr={{ __molecule__snmp_other_source_result["stderr"] }}'
+
+    - name: 'snmpwalk -v2c -c linuxfabrik 127.0.0.1 NET-SNMP-EXTEND-MIB::nsExtendOutput1Line'
+      ansible.builtin.command: >-
+        snmpwalk -v2c -c linuxfabrik -t 1 -r 0
+        udp:127.0.0.1:161 NET-SNMP-EXTEND-MIB::nsExtendOutput1Line
+      changed_when: false
+      register: '__molecule__snmp_extend_result'
+
+    - name: 'Assert that snmpd publishes the present extend entry and not the absent one'
+      ansible.builtin.assert:
+        that:
+          - >-
+            'nsExtendOutput1Line."lfops-molecule" = STRING: linuxfabrik'
+            in __molecule__snmp_extend_result["stdout"]
+          - '"lfops-molecule-absent" not in __molecule__snmp_extend_result["stdout"]'
+        fail_msg: '{{ __molecule__snmp_extend_result["stdout_lines"] }}'

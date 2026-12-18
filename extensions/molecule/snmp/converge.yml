@@ -1,0 +1,2 @@
+- name: 'Converge snmp playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.snmp'

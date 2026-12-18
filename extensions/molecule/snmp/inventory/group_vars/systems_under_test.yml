@@ -1,0 +1,11 @@
+# Accept the community from the loopback address only, so verify.yml can check that a query
+# over another address of the host is not answered.
+snmp__rocommunity: 'linuxfabrik'
+snmp__rocommunity_source: '127.0.0.1'
+# One entry snmpd has to publish, and one that state: absent keeps out of snmpd.conf.
+snmp__extends__group_var:
+  - name: 'lfops-molecule'
+    command: '/bin/echo linuxfabrik'
+  - name: 'lfops-molecule-absent'
+    state: 'absent'
+snmp__syslocation: 'Molecule Lab'

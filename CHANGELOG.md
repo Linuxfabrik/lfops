@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **role:snmp**: `snmp__rocommunity` is mandatory, and `public` and `private` are refused. Inventories that relied on the default `mypublic` have to set a community, and pollers have to use it. snmpd no longer answers `public`, so monitoring that queries with `public` (e.g. uptime checks) has to switch to the configured community.
 * **role:uptimerobot**: The tags of the resources are in the plural like the `uptimerobot__*` variables: `uptimerobot:alert_contacts`, `:monitors`, `:mwindows` and `:psps`. A run with one of the former singular tags skips the tasks without a warning, so change the tags in scripts and notes.
 * **role:lvm**: The tags of the resources are in the plural like the `lvm__*` variables: `lvm:filesystems`, `:lvs`, `:mounts` and `:vgs`. A run with one of the former singular tags skips the tasks without a warning, so change the tags in scripts and notes.
 * **role:freeipa_server**: The role removes the HBAC rule `allow_all`, which lets every user log in to every host. Before the next run, make sure `freeipa_server__hbacrules__*_var` or FreeIPA itself holds the HBAC rules your users need, otherwise they can no longer log in to enrolled hosts. To keep the rule, add `- name: 'allow_all'` with `state: 'enabled'` to `freeipa_server__hbacrules__host_var` or `freeipa_server__hbacrules__group_var`.
@@ -35,6 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:snmp**: `snmp__extends__host_var` / `snmp__extends__group_var` publish commands via `extend`, e.g. for the OS and hardware detection of LibreNMS.
+* **role:snmp**: `snmp__rocommunity_source` limits where the read-only community is accepted from.
 * **role:hetzner_vm**: `hetzner_vm__primary_ipv4` and `hetzner_vm__primary_ipv6` give a server a named primary IP that outlives it, so a server that is deleted and created again keeps its public address.
 * **role:hetzner_vm**: `hetzner_vm__user_data` hands user data such as a cloud-init configuration to a new server, for example to create an unprivileged user with sudo, so that the first Ansible run does not have to log in as root.
 * **role:keycloak, plugin:keycloak_object**: Manages realms, clients and realm roles from the inventory instead of by hand in the admin console.
