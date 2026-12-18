@@ -114,6 +114,7 @@ mastodon__login__users__dependent_var:
     linger: true
 
 # Adapted from https://github.com/mastodon/mastodon/blob/main/docker-compose.yml
+# The fingerprint label restarts the containers when mastodon.env changes, see tasks/main.yml.
 mastodon__podman_containers__containers__dependent_var:
   - name: 'mastodon-sidekiq'
     raw_container: |
@@ -129,6 +130,7 @@ mastodon__podman_containers__containers__dependent_var:
       HealthStartPeriod=5s
       HealthTimeout=10s
       Image=ghcr.io/mastodon/mastodon:{{ mastodon__version }}
+      Label=lfops.mastodon.fingerprint={{ __mastodon__fingerprint | d("") }}
       LogDriver=journald
       Network=mastodon.network
       User=mastodon
@@ -153,6 +155,7 @@ mastodon__podman_containers__containers__dependent_var:
       HealthStartPeriod=5s
       HealthTimeout=10s
       Image=ghcr.io/mastodon/mastodon-streaming:{{ mastodon__version }}
+      Label=lfops.mastodon.fingerprint={{ __mastodon__fingerprint | d("") }}
       LogDriver=journald
       Network=mastodon.network
       PublishPort={{ mastodon__streaming_port }}:{{ mastodon__streaming_port }}/tcp
@@ -177,6 +180,7 @@ mastodon__podman_containers__containers__dependent_var:
       HealthStartPeriod=5s
       HealthTimeout=10s
       Image=ghcr.io/mastodon/mastodon:{{ mastodon__version }}
+      Label=lfops.mastodon.fingerprint={{ __mastodon__fingerprint | d("") }}
       LogDriver=journald
       Network=mastodon.network
       PublishPort={{ mastodon__web_port }}:{{ mastodon__web_port }}/tcp

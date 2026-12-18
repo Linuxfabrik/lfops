@@ -79,6 +79,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:mastodon**: The containers restart when `mastodon.env` changes, so that configuration changes take effect; this restarts them once on the first run after the update.
 * **role:aide**: On a host the role is deployed to for the first time, the jobs of the system_update role no longer mail that the AIDE check could not run because the database is missing.
 * **role:aide**: The check no longer reports `/root/.gnupg/random_seed`, which appears with the first backup of the duplicity role on a new host.
 * **role:repo_icinga**: On openSUSE and SLES, `zypper update` no longer skips older Icinga packages because their vendor changed from `Icinga.com` to `Icinga GmbH`.
