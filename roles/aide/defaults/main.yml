@@ -150,6 +150,13 @@ aide__rules__role_var:
     type: 'negative'
   - path: '/root/\.gnupg/(.*/)?\.#lk'
     type: 'negative'
+  # Not in the shipped list. gpg registers this file as the seed file of Libgcrypt and has it
+  # written when it exits (g10/gpg.c), so it appears with the first run of gpg that needs random
+  # numbers, the first backup of the duplicity role for example, and its content changes with
+  # every further one. It holds a seed for the random pool only, no key material.
+  # Verified with GnuPG 2.4 and aide 0.19.2 on Rocky 10.
+  - path: '/root/\.gnupg/random_seed$'
+    type: 'negative'
   # Not in the shipped list. Glances keeps its log file here and rotates it, whenever an admin
   # runs it as root: in `$XDG_CACHE_HOME/glances` if that variable is set, else here
   # (glances/logger.py). The glances role creates the directory, so that its parents are part
