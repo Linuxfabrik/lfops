@@ -78,9 +78,14 @@ Manual steps:
 * Manages all FreeIPA resources (everything except installation), and sets the number of KDC worker processes to the number of CPUs.
 * Triggers: `systemctl restart krb5kdc`.
 
-`freeipa_server:group`
+`freeipa_server:groups`
 
 * Manages FreeIPA groups.
+* Triggers: none.
+
+`freeipa_server:hbacrules`
+
+* Manages FreeIPA HBAC rules.
 * Triggers: none.
 
 `freeipa_server:healthcheck`
@@ -89,17 +94,12 @@ Manual steps:
 * Runs the healthcheck once if `/var/log/ipa/healthcheck/healthcheck.log` does not exist yet, so the monitoring has a report before the timer first runs.
 * Triggers: none.
 
-`freeipa_server:hbacrule`
-
-* Manages FreeIPA HBAC rules.
-* Triggers: none.
-
-`freeipa_server:hostgroup`
+`freeipa_server:hostgroups`
 
 * Manages FreeIPA host groups.
 * Triggers: none.
 
-`freeipa_server:pwpolicy`
+`freeipa_server:pwpolicies`
 
 * Manages FreeIPA password policies.
 * Triggers: none.
@@ -109,12 +109,12 @@ Manual steps:
 * Manages the state of `ipa-healthcheck.timer` (start, stop, enable, disable).
 * Triggers: none.
 
-`freeipa_server:sudocmd`
+`freeipa_server:sudocmds`
 
 * Manages FreeIPA sudo commands and sudo command groups.
 * Triggers: none.
 
-`freeipa_server:sudorule`
+`freeipa_server:sudorules`
 
 * Manages FreeIPA sudo rules.
 * Triggers: none.
