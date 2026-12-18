@@ -41,12 +41,16 @@
     # the resources go to the server running with the configuration of this run
     - name: 'Restart the container now if its configuration changed'
       ansible.builtin.meta: 'flush_handlers'
+      tags:
+        - 'always'
 
     # imported, not included, so that the tags set in the role apply
     - name: 'Create, update or delete the FHIR resources'
       ansible.builtin.import_role:
         name: 'linuxfabrik.lfops.hapi_fhir'
         tasks_from: 'after-podman-containers.yml'
+      when:
+        - 'not hapi_fhir__skip_podman_containers | d(false)'
 
 
   post_tasks:

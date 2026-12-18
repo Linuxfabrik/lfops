@@ -38,11 +38,19 @@
 
   tasks:
 
+    # waits for the server restarted with the configuration of this run
+    - name: 'Restart the container now if its configuration changed'
+      ansible.builtin.meta: 'flush_handlers'
+      tags:
+        - 'always'
+
     # imported, not included, so that the tags set in the role apply
     - name: 'Wait for the server and remove the previous release'
       ansible.builtin.import_role:
         name: 'linuxfabrik.lfops.open_integration_engine'
         tasks_from: 'after-podman-containers.yml'
+      when:
+        - 'not open_integration_engine__skip_podman_containers | d(false)'
 
 
   post_tasks:
