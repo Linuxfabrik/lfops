@@ -40,7 +40,7 @@
 
   tags:
     - 'uptimerobot'
-    - 'uptimerobot:alert_contact'
+    - 'uptimerobot:alert_contacts'
 
 
 - block:
@@ -70,7 +70,7 @@
 
   tags:
     - 'uptimerobot'
-    - 'uptimerobot:mwindow'
+    - 'uptimerobot:mwindows'
 
 
 - block:
@@ -116,7 +116,7 @@
 
   tags:
     - 'uptimerobot'
-    - 'uptimerobot:monitor'
+    - 'uptimerobot:monitors'
 
 
 - block:
@@ -140,7 +140,7 @@
 
   tags:
     - 'uptimerobot'
-    - 'uptimerobot:provider'
+    - 'uptimerobot:providers'
 
 
 - block:
@@ -164,7 +164,7 @@
 
   tags:
     - 'uptimerobot'
-    - 'uptimerobot:psp'
+    - 'uptimerobot:psps'
 
 
 - block:

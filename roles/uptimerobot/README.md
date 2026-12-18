@@ -84,23 +84,23 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
 * Runs everything: alert contacts, then maintenance windows, then monitors, then providers, then public status pages.
 * Triggers: none.
 
-`uptimerobot:mwindow`
+`uptimerobot:mwindows`
 
 * Apply maintenance windows only.
 
-`uptimerobot:monitor`
+`uptimerobot:monitors`
 
 * Apply monitors only. Alert contacts and maintenance windows referenced by name must already exist.
 
-`uptimerobot:provider`
+`uptimerobot:providers`
 
 * Apply providers only.
 
-`uptimerobot:psp`
+`uptimerobot:psps`
 
 * Apply public status pages only. Monitors referenced by name must already exist.
 
-`uptimerobot:alert_contact`
+`uptimerobot:alert_contacts`
 
 * Apply alert contacts only.
 
@@ -613,7 +613,7 @@ The shipped playbook already targets `hosts: lfops_uptimerobot` internally, so p
 ansible-playbook --inventory path/to/inventory linuxfabrik.lfops.uptimerobot
 
 # Only push maintenance windows:
-ansible-playbook --inventory path/to/inventory linuxfabrik.lfops.uptimerobot --tags uptimerobot:mwindow
+ansible-playbook --inventory path/to/inventory linuxfabrik.lfops.uptimerobot --tags uptimerobot:mwindows
 
 # Dry-run with per-resource diff output:
 ansible-playbook --inventory path/to/inventory linuxfabrik.lfops.uptimerobot --check --diff
