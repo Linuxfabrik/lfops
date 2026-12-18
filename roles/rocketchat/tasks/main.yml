@@ -1,5 +1,20 @@
 - block:
 
+  # The restart handler needs to know whether the container existed when the role started, see
+  # handlers/main.yml. The Quadlet directory is named after the UID.
+  - name: 'getent passwd rocketchat'
+    ansible.builtin.getent:
+      database: 'passwd'
+      key: 'rocketchat'
+      fail_key: false
+
+  - name: 'stat /etc/containers/systemd/users/$UID/rocketchat-container.container'
+    ansible.builtin.stat:
+      path: '/etc/containers/systemd/users/{{ ansible_facts["getent_passwd"]["rocketchat"][1] }}/rocketchat-container.container'
+    register: '__rocketchat__quadlet_stat_result'
+    when:
+      - 'ansible_facts["getent_passwd"]["rocketchat"] | d(none) is not none'
+
   - name: 'Deploy {{ rocketchat__user_home_directory }}/rocketchat.env'
     ansible.builtin.template:
       backup: true

@@ -4,6 +4,21 @@
 
 - block:
 
+  # The restart handler needs to know whether the container existed when the role started, see
+  # handlers/main.yml. The Quadlet directory is named after the UID.
+  - name: 'getent passwd nextcloud-whiteboard'
+    ansible.builtin.getent:
+      database: 'passwd'
+      key: 'nextcloud-whiteboard'
+      fail_key: false
+
+  - name: 'stat /etc/containers/systemd/users/$UID/nextcloud-whiteboard-server-container.container'
+    ansible.builtin.stat:
+      path: '/etc/containers/systemd/users/{{ ansible_facts["getent_passwd"]["nextcloud-whiteboard"][1] }}/nextcloud-whiteboard-server-container.container'
+    register: '__nextcloud_whiteboard_server__quadlet_stat_result'
+    when:
+      - 'ansible_facts["getent_passwd"]["nextcloud-whiteboard"] | d(none) is not none'
+
   # The content is the bare secret, not a template with the usual header and version line: the
   # server takes the whole file as the key.
   - name: 'Store the JWT secret as the user-scoped systemd credential jwt-secret-key'
