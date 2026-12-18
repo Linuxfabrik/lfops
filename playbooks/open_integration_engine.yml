@@ -42,7 +42,7 @@
     - name: 'Wait for the server and remove the previous release'
       ansible.builtin.import_role:
         name: 'linuxfabrik.lfops.open_integration_engine'
-        tasks_from: 'finish.yml'
+        tasks_from: 'after-podman-containers.yml'
 
 
   post_tasks:

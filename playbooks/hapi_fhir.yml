@@ -46,7 +46,7 @@
     - name: 'Create, update or delete the FHIR resources'
       ansible.builtin.import_role:
         name: 'linuxfabrik.lfops.hapi_fhir'
-        tasks_from: 'resources.yml'
+        tasks_from: 'after-podman-containers.yml'
 
 
   post_tasks:
