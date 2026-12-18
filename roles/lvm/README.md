@@ -13,7 +13,7 @@ This role manages LVM (Logical Volume Manager) including partitions, physical vo
 * Runs all LVM tasks.
 * Triggers: none.
 
-`lvm:filesystem`
+`lvm:filesystems`
 
 * Installs the tools for the file systems in use, creates filesystems on logical volumes.
 * Triggers: none.
@@ -24,17 +24,17 @@ This role manages LVM (Logical Volume Manager) including partitions, physical vo
 * Displays current LVM state (lsblk, df, pvs, vgs, lvs).
 * Triggers: none.
 
-`lvm:lv`
+`lvm:lvs`
 
 * Creates/extends/removes logical volumes.
 * Triggers: none.
 
-`lvm:mount`
+`lvm:mounts`
 
 * Mounts volumes, sets owner and mode of their mount directories, restorecon.
 * Triggers: none.
 
-`lvm:vg`
+`lvm:vgs`
 
 * Installs lvm2 and growpart, runs growpart (if enabled), creates/resizes PVs, creates/extends/removes VGs.
 * Triggers: none.

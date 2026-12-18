@@ -112,7 +112,7 @@
   when: 'lvm__vgs__combined_var | length > 0'
   tags:
     - 'lvm'
-    - 'lvm:vg'
+    - 'lvm:vgs'
 
 
 - block:
@@ -162,7 +162,7 @@
   when: 'lvm__lvs__combined_var | length > 0'
   tags:
     - 'lvm'
-    - 'lvm:lv'
+    - 'lvm:lvs'
 
 
 - block:
@@ -195,7 +195,7 @@
   when: 'lvm__lvs__combined_var | length > 0'
   tags:
     - 'lvm'
-    - 'lvm:filesystem'
+    - 'lvm:filesystems'
 
 
 - block:
@@ -246,4 +246,4 @@
 
   tags:
     - 'lvm'
-    - 'lvm:mount'
+    - 'lvm:mounts'
