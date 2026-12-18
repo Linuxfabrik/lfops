@@ -82,6 +82,16 @@ __bitwarden_server__enabled_containers: '{{
     | list
   }}'
 
+# The containers whose Quadlet existed when the role started, for the restart handlers. Empty on
+# the first installation, when podman_containers starts them with the configuration in place.
+__bitwarden_server__existing_containers: '{{
+    __bitwarden_server__quadlet_stat_result["results"] | d([])
+    | selectattr("stat", "defined")
+    | selectattr("stat.exists")
+    | map(attribute="item")
+    | list
+  }}'
+
 # Below the home of the service user, mirroring the upstream `bwdata` directory.
 __bitwarden_server__directories:
   - 'ca-certificates'
