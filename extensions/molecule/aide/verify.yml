@@ -9,7 +9,8 @@
 # in the report with all its attributes (report level added_removed_entries), while files below
 # its negative rules (one in the rule list, one in aide__conf_raw) do not, and neither does a file
 # below /opt, whose default rule the scenario removes, nor the sockets and locks of gpg-agent and
-# keyboxd or a new LVM metadata archive, while a new file next to the sockets is. A content
+# keyboxd, a new LVM metadata archive or a new backup of the LVM devices file, while a new file
+# next to the sockets is. The LVM devices file with another SELinux user is not reported either. A content
 # change of /root/.lfops-molecule is reported, which only its own rule does, not the default
 # '/root/\..* PERMS' of the same directory, and so is a content change of
 # /boot/efi/lfops-molecule, but not of a grubenv below /boot/efi/EFI. A certificate renewed in place is not reported, while a certificate
@@ -360,7 +361,7 @@
         - '/etc/lvm/archive'
         - '/root/.gnupg/public-keys.d'
 
-    - name: 'Create the sockets and locks of gpg-agent and keyboxd, the seed file of gpg, an LVM archive and a key'
+    - name: 'Create the sockets and locks of gpg-agent and keyboxd, the seed file of gpg, an LVM archive, a backup of the LVM devices file and a key'
       ansible.builtin.copy:
         content: 'lfops-molecule'
         dest: '{{ item }}'
@@ -369,6 +370,7 @@
         mode: 0o600
       loop:
         - '/etc/lvm/archive/lfops-molecule_00000-1.vg'
+        - '/etc/lvm/devices/backup/system.devices-lfops-molecule.0001'
         - '/root/.gnupg/S.gpg-agent'
         - '/root/.gnupg/lfops-molecule-key'
         - '/root/.gnupg/public-keys.d/.#lk0x0.lfops-molecule.1'
@@ -470,6 +472,13 @@
       when:
         - 'ansible_facts["selinux"]["status"] == "enabled"'
 
+    # what LVM does when a service rewrites the devices file an administrator wrote
+    - name: 'chcon --user system_u /etc/lvm/devices/system.devices'
+      ansible.builtin.command: 'chcon --user system_u /etc/lvm/devices/system.devices'
+      changed_when: true # the SELinux user changes on every run
+      when:
+        - 'ansible_facts["selinux"]["status"] == "enabled"'
+
     - name: 'chmod 0600 lfops-molecule.csr.conf'
       ansible.builtin.file:
         path: '/etc/acme.sh/certs/lfops-molecule_ecc/lfops-molecule.csr.conf'
@@ -506,6 +515,7 @@
           - '"/var/log/audit/audit.log.99" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/var/log/lfops-molecule" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/etc/lvm/archive/lfops-molecule" not in __molecule__aide_changed_log_result["stdout"]'
+          - '"/etc/lvm/devices" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/root/.gnupg/S.gpg-agent" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/root/.gnupg/public-keys.d/.#lk" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/root/.gnupg/public-keys.d/pubring.db.lock" not in __molecule__aide_changed_log_result["stdout"]'
@@ -569,6 +579,7 @@
         state: 'absent'
       loop:
         - '/etc/lvm/archive/lfops-molecule_00000-1.vg'
+        - '/etc/lvm/devices/backup/system.devices-lfops-molecule.0001'
         - '/opt/lfops-molecule-probe'
         - '/root/.gnupg/S.gpg-agent'
         - '/root/.gnupg/lfops-molecule-key'
@@ -630,6 +641,13 @@
       loop:
         - 'GeoLite2-City.mmdb'
         - 'GeoLite2-Country.mmdb'
+
+    - name: 'chcon --user unconfined_u /etc/lvm/devices/system.devices'
+      ansible.builtin.file:
+        path: '/etc/lvm/devices/system.devices'
+        seuser: 'unconfined_u'
+      when:
+        - 'ansible_facts["selinux"]["status"] == "enabled"'
 
     - name: 'Restore the probe acme.sh configs'
       ansible.builtin.copy:

@@ -145,6 +145,8 @@ This role is compatible with the following aide versions:
     * `/etc/fwupd/fwupd.conf` is checked without its mode, since fwupd sets the file to 0640 whenever its daemon starts.
     * `/var/log` itself is checked without its link count, which follows its subdirectories.
     * `/etc/lvm/archive` allows added and removed files, since LVM archives the metadata of a VG before every change and removes old archives itself.
+    * `/etc/lvm/devices/backup` allows added and removed files, since LVM keeps a copy of every version of its devices file there and removes old copies itself.
+    * `/etc/lvm/devices/system.devices` is checked without its SELinux context, since LVM replaces the file with every change, and each copy gets the SELinux user of whoever ran LVM, an administrator or a service.
     * `/var/log/audit` allows added and removed files, since auditd rotates its logs itself.
 
 * Subkeys:
