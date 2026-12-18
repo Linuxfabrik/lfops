@@ -71,6 +71,9 @@
       name: '{{ hetzner_vm__name }}'
       server_type: '{{ hetzner_vm__server_type }}'
       ssh_keys: '{{ hetzner_vm__ssh_keys }}'
+      # Only sent when a server is created or rebuilt; the module never compares it with an
+      # existing server (hetzner.hcloud 7.2.0, plugins/modules/server.py).
+      user_data: '{{ hetzner_vm__user_data | d(omit, true) }}'
       force: '{{ hetzner_vm__force }}'
       upgrade_disk: '{{ hetzner_vm__upgrade_disk }}'
       enable_ipv4: '{{ hetzner_vm__enable_public_ipv4 }}'

@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:hetzner_vm**: `hetzner_vm__user_data` hands user data such as a cloud-init configuration to a new server, for example to create an unprivileged user with sudo, so that the first Ansible run does not have to log in as root.
 * **role:keycloak, plugin:keycloak_object**: Manages realms, clients and realm roles from the inventory instead of by hand in the admin console.
 * **playbook:setup_basic_windows**: Basic setup of Windows Server with the roles `hostname`, `timezone`, `w32time` and `windows_settings`.
 * **role:windows_settings, playbook:windows_settings**: Basic settings of Windows Server: services, paging file, NetBIOS, CD-ROM drive letter, desktop and KMS activation.

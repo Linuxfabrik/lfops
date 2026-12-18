@@ -8,6 +8,7 @@ This role creates and manages servers (virtual machines) and volumes at the [Het
 * Selects the image to install
 * Selects the location
 * Deploys the SSH keys from the Hetzner portal
+* Hands user data, such as a cloud-init configuration, to a server on creation
 * Upgrades disks
 * Manages additional volumes (just attaches/removes them to/from the VM, but does not mount/unmount them in any way)
 * Manages networks, subnets and routes
@@ -212,6 +213,12 @@ hetzner_vm__networks:
 * Type: Bool.
 * Default: `false`
 
+`hetzner_vm__user_data`
+
+* User data for the server, typically a cloud-init configuration starting with `#cloud-config`. Use it to have the server come up with an unprivileged user with sudo, so that the first Ansible run does not have to log in as root, which the [sshd](https://github.com/Linuxfabrik/lfops/tree/main/roles/sshd) role refuses by default. Only applied when the server is created or rebuilt; a later change has no effect on an existing server.
+* Type: String.
+* Default: `''`
+
 `hetzner_vm__volumes`
 
 * Dictionary of volumes that should be managed and attached to this server.
@@ -259,6 +266,13 @@ hetzner_vm__ssh_keys:
   - 'bob'
 hetzner_vm__state: 'started'
 hetzner_vm__upgrade_disk: false
+hetzner_vm__user_data: |
+  #cloud-config
+  users:
+    - name: 'linuxfabrik'
+      ssh_authorized_keys:
+        - 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... alice@example.com'
+      sudo: 'ALL=(ALL) NOPASSWD:ALL'
 hetzner_vm__volumes:
   - name: '{{ inventory_hostname }}-data'
     size: '100'
