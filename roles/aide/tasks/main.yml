@@ -286,11 +286,6 @@
       enabled: '{{ aide__timer_enabled | bool }}'
     notify: 'aide: update database'
 
-  - name: 'systemctl {{ aide__timer_state | regex_replace("p?ed$", "") }} aidecheck.timer'
-    ansible.builtin.service:
-      name: 'aidecheck.timer'
-      state: '{{ aide__timer_state }}'
-
   when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
   tags:
     - 'aide'
@@ -350,6 +345,22 @@
   when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
   tags:
     - 'aide'
+
+
+- block:
+
+  # after `aide --init`, not next to the enable tasks above: the jobs of the system_update role
+  # run their AIDE check on every host with an active aidecheck.timer, and on a first deploy
+  # they would find no database yet and mail that the check could not run.
+  - name: 'systemctl {{ aide__timer_state | regex_replace("p?ed$", "") }} aidecheck.timer'
+    ansible.builtin.service:
+      name: 'aidecheck.timer'
+      state: '{{ aide__timer_state }}'
+
+  when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
+  tags:
+    - 'aide'
+    - 'aide:state'
 
 
 # in files of their own, so that the Molecule scenario can run exactly this code.
