@@ -188,6 +188,40 @@
         - 'lfops-molecule.csr.conf'
 
 
+# An LVM devices file that the database has to contain from the start, so that verify.yml can
+# change its SELinux user, as LVM does when a service rewrites a file an administrator wrote,
+# which the default rule '/etc/lvm/devices/system\.devices$ PERMS-selinux-xattrs' does not
+# report. A host that has the file keeps it.
+- name: 'Deploy the probe LVM devices file'
+  hosts: 'systems_under_test'
+
+  tasks:
+
+    - name: 'mkdir -p /etc/lvm/devices/backup'
+      ansible.builtin.file:
+        path: '/etc/lvm/devices/backup'
+        state: 'directory'
+        owner: 'root'
+        group: 'root'
+        mode: 0o700
+
+    - name: 'Deploy /etc/lvm/devices/system.devices'
+      ansible.builtin.copy:
+        content: "# lfops-molecule\n"
+        dest: '/etc/lvm/devices/system.devices'
+        force: false
+        owner: 'root'
+        group: 'root'
+        mode: 0o600
+
+    - name: 'chcon --user unconfined_u /etc/lvm/devices/system.devices'
+      ansible.builtin.file:
+        path: '/etc/lvm/devices/system.devices'
+        seuser: 'unconfined_u'
+      when:
+        - 'ansible_facts["selinux"]["status"] == "enabled"'
+
+
 # A file on the EFI system partition that the database has to contain from the start, so that
 # verify.yml can show that the default rule '/boot/efi DATAONLY' ignores the inode numbers vfat
 # hands out anew, but still reports a changed content, while a changed grubenv below

@@ -632,6 +632,18 @@ aide__rules__role_var:
   # added and removed files are allowed, as for /var/log/audit.
   - path: '/etc/lvm/archive'
     attributes: 'PERMS+ANF+ARF'
+  # Not in the shipped list. LVM keeps a copy of every version of its devices file here and
+  # removes the oldest ones itself (devices/devicesfile_backup_limit in lvm.conf,
+  # _devices_file_backup() in lib/device/device_id.c), so added and removed files are allowed.
+  - path: '/etc/lvm/devices/backup'
+    attributes: 'PERMS+ANF+ARF'
+  # Not in the shipped list. LVM replaces its devices file by a temporary file that it renames
+  # over it (device_ids_write()), and does so on its own, e.g. when a device name changed over a
+  # reboot. The new file gets the SELinux user of whoever runs LVM: `unconfined_u` from Ansible
+  # or an SSH session, `system_u` from a service or during boot. The default '/etc PERMS' would
+  # report every switch. Seen with lvm2 2.03.33 on Rocky 9.
+  - path: '/etc/lvm/devices/system\.devices$'
+    attributes: 'PERMS-selinux-xattrs'
 
   # Now everything else
   - path: '/etc'
