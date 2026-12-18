@@ -65,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:apache_httpd**: At the end of a run the role reports config, module and vHost files that the inventory does not define, for example ones created by hand. It only reports; switch it off with `apache_httpd__report_unmanaged: false`.
 * **role:postgresql_server**: The `contrib` package is installed alongside the server, so applications can create the extensions they expect (hstore, pgcrypto, pg_trgm and the rest). Existing hosts pick up one additional package on their next run. Nothing is enabled by installing it: an extension only becomes live once it is created inside a database, and those that reach outside the server stay superuser-only.
 * **plugin:uptimerobot_alert_contact, plugin:uptimerobot_psp, role:uptimerobot**: Alert contacts and public status pages are managed through API v3 of UptimeRobot. With that, the role no longer uses the legacy API v2 at all. `status: 'paused'` also works for a status page that is created in the same run.
 * **plugin:uptimerobot_mwindow, plugin:uptimerobot_mwindow_info, role:uptimerobot**: Maintenance windows are managed through API v3 of UptimeRobot. The whole schedule (type, days, start time, duration) is compared and changed in place, `status: 'paused'` also works for a window that is created in the same run, and `uptimerobot_mwindow_info` also returns the monitors that reference a window.

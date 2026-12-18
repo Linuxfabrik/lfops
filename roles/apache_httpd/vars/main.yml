@@ -18,3 +18,10 @@ __apache_httpd__mod_security_coreruleset_sha256:
   '4.30.0': 'a4bb3688ef6205b64471a9ccbf0d7b024eb8edf39b97c6f6c0006e7a948f8550'
 
 __apache_httpd__restart_for_hybrid_groups_message: 'apache_httpd: {{ __apache_httpd__service_name }} still runs with the OpenSSL from before its last update, so it only offers P-384 for the key exchange. To offer the post-quantum hybrids as well, run `systemctl restart {{ __apache_httpd__service_name }}`, then run the role again.'
+
+# printed inline and at the end of the play, see tasks/unmanaged.yml
+__apache_httpd__unmanaged_message: 'apache_httpd: These files are not defined in {{ __apache_httpd__unmanaged_variables[__apache_httpd__unmanaged_type] }}. Remove them, or add them to the inventory: {{ __apache_httpd__unmanaged | join(", ") }}'
+__apache_httpd__unmanaged_variables:
+  conf: 'apache_httpd__conf__*_var'
+  mods: 'apache_httpd__mods__*_var'
+  sites: 'apache_httpd__vhosts__*_var'

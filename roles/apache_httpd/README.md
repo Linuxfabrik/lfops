@@ -110,6 +110,7 @@ Manual steps:
 * Creates or updates the global Apache configuration (`httpd.conf`).
 * Removes rpmnew/rpmsave files (and Debian equivalents).
 * Removes, creates, disables, and enables conf-available configs.
+* Reports files in conf-available and conf-enabled that `apache_httpd__conf__*_var` does not define, without removing them (see `apache_httpd__report_unmanaged`).
 * Triggers: httpd.service reload, or a restart on Debian and Ubuntu where Apache still runs with the PID file of an earlier version of the role (`/run/apache2.pid`).
 
 `apache_httpd:htpasswd`
@@ -131,6 +132,7 @@ Manual steps:
 * Installs base packages and Apache packages/modules.
 * Creates the `conf-available/conf-enabled`, `mods-available/mods-enabled`, `sites-available/sites-enabled` directory structure.
 * Removes, creates, disables, and enables mods-available configs.
+* Reports files in mods-available and mods-enabled that `apache_httpd__mods__*_var` does not define, without removing them (see `apache_httpd__report_unmanaged`).
 * Triggers: httpd.service restart. A reload loads a newly enabled module but skips its initialization, leaving it loaded and inactive without an error.
 
 `apache_httpd:state`
@@ -145,6 +147,7 @@ Manual steps:
 * Creates DocumentRoot directories for all vHosts.
 * Creates and enables sites-available vHosts.
 * Supports `apache_httpd__limit_vhosts` to deploy only specific vHosts.
+* Reports vHost files in sites-available and sites-enabled that `apache_httpd__vhosts__*_var` does not define, without removing them (see `apache_httpd__report_unmanaged`).
 * Triggers: httpd.service reload.
 
 Tip:
@@ -445,6 +448,12 @@ apache_httpd__conf_trace_enable: 'Off'
         * Optional. `present` or `absent`. `absent` only stops the role from creating a placeholder, it does not remove any file.
         * Type: String.
         * Default: `'present'`
+
+`apache_httpd__report_unmanaged`
+
+* Report the files in conf-available/conf-enabled, mods-available/mods-enabled and sites-available/sites-enabled that `apache_httpd__conf__*_var`, `apache_httpd__mods__*_var` and `apache_httpd__vhosts__*_var` do not define, for example ones created by hand. The role lists them at the end of the run and leaves them in place. Remove them, or add them to the inventory. The vHosts are not checked while `apache_httpd__limit_vhosts` is set. A playbook that runs the role without the entries another playbook injects (for example `apache_httpd.yml` on a host set up with `setup_nextcloud.yml`) reports the files of these entries as well.
+* Type: Bool.
+* Default: `true`
 
 `apache_httpd__skip_php_fpm`
 

@@ -1,0 +1,48 @@
+# Report the files in <type>-available and <type>-enabled that the combined variable of the type
+# does not define, for example ones created by hand. They are only reported, never removed. As in
+# confs.yml, mods.yml and vhosts.yml, every entry not set to `state: absent` has a file in
+# <type>-available, and an enabled one also a link in <type>-enabled. Kept in a file of its own, so
+# that the Molecule scenario can run it alone.
+#
+# Input:
+# * __apache_httpd__unmanaged_entries: the combined variable of the type
+# * __apache_httpd__unmanaged_type: 'conf', 'mods' or 'sites'
+
+- name: 'find {{ __apache_httpd__config_path }}/{{ __apache_httpd__config_prefix }}{{ __apache_httpd__unmanaged_type }}-{available,enabled} -name "*.conf"'
+  ansible.builtin.find:
+    paths:
+      - '{{ __apache_httpd__config_path }}/{{ __apache_httpd__config_prefix }}{{ __apache_httpd__unmanaged_type }}-available'
+      - '{{ __apache_httpd__config_path }}/{{ __apache_httpd__config_prefix }}{{ __apache_httpd__unmanaged_type }}-enabled'
+    # httpd.conf only includes <type>-enabled/*.conf. The pattern also leaves out the backups that
+    # the template tasks keep next to the files.
+    patterns: '*.conf'
+    file_type: 'any' # <type>-enabled holds symlinks
+  register: '__apache_httpd__unmanaged_find_result'
+
+- name: 'Collect the files that are not in {{ __apache_httpd__unmanaged_variables[__apache_httpd__unmanaged_type] }}'
+  ansible.builtin.set_fact:
+    __apache_httpd__unmanaged: >-
+      {%- set expected = [] -%}
+      {%- set dir = __apache_httpd__config_path ~ "/" ~ __apache_httpd__config_prefix ~ __apache_httpd__unmanaged_type -%}
+      {%- for entry in __apache_httpd__unmanaged_entries if entry["state"] | d("present") != "absent" -%}
+      {#-   only vHosts may leave out `filename` -#}
+      {%-   set filename = entry["filename"] | d(entry["conf_server_name"] | d("") ~ "." ~ entry["virtualhost_port"] | d("")) ~ ".conf" -%}
+      {%-   set _ = expected.append(dir ~ "-available/" ~ filename) -%}
+      {%-   if entry["enabled"] | d(true) | bool -%}
+      {%-     set _ = expected.append(dir ~ "-enabled/" ~ filename) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ __apache_httpd__unmanaged_find_result["files"] | map(attribute="path") | reject("in", expected) | sort }}
+
+- name: 'Report the files that are not in {{ __apache_httpd__unmanaged_variables[__apache_httpd__unmanaged_type] }}'
+  ansible.builtin.debug:
+    msg: '{{ __apache_httpd__unmanaged_message }}'
+  when:
+    - '__apache_httpd__unmanaged | length > 0'
+
+# printed again as one block above the PLAY RECAP, see roles/shared/tasks/print-messages.yml
+- name: 'Collect the message for the end of the play'
+  ansible.builtin.set_fact:
+    __shared__end_of_play_messages: '{{ __shared__end_of_play_messages | d([]) + [__apache_httpd__unmanaged_message] }}'
+  when:
+    - '__apache_httpd__unmanaged | length > 0'
