@@ -1,5 +1,5 @@
 # Not part of tasks/main.yml: the resources go to the running server, which the podman_containers
-# role only starts after this role has deployed the configuration. The playbook includes this
+# role only starts after this role has deployed the configuration. The playbook imports this
 # file after podman_containers.
 - block:
 
