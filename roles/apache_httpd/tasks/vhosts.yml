@@ -76,3 +76,12 @@
     - 'item["state"] | d("present") != "absent"'
   notify:
     - 'apache_httpd: httpd -t; systemctl reload httpd'
+
+# with apache_httpd__limit_vhosts, the role only knows part of the vHosts and would report all others
+- ansible.builtin.import_tasks: 'unmanaged.yml'
+  vars:
+    __apache_httpd__unmanaged_entries: '{{ apache_httpd__vhosts__combined_var }}'
+    __apache_httpd__unmanaged_type: 'sites'
+  when:
+    - 'apache_httpd__report_unmanaged | bool'
+    - 'apache_httpd__limit_vhosts | d([]) | length == 0'

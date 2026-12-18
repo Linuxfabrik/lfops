@@ -1,0 +1,86 @@
+# Runs the report of the files the inventory does not define for one type of the apache_httpd role,
+# first on the converged host, then with a file created by hand in <type>-available and its link in
+# <type>-enabled. Input: __molecule__unmanaged_type ('conf', 'mods' or 'sites').
+
+- name: 'Set the paths and the combined variable of {{ __molecule__unmanaged_type }}'
+  ansible.builtin.set_fact:
+    __molecule__unmanaged_dir: '{{ (ansible_facts["os_family"] == "Debian") | ternary("/etc/apache2/lfops-", "/etc/httpd/") }}{{ __molecule__unmanaged_type }}'
+    __molecule__unmanaged_entries_var: 'apache_httpd__{{ (__molecule__unmanaged_type == "sites") | ternary("vhosts", __molecule__unmanaged_type) }}__combined_var'
+
+# The paths and the mods of the role are in vars/<platform>.yml, which a run of a single task file
+# does not load. Loaded per host, as roles/shared/tasks/platform-variables.yml does. `vars_from` of
+# include_role is no substitute: it replaces vars/main.yml and is evaluated once for all hosts.
+# Verified with ansible-core 2.16.
+- name: 'Load the platform variables of the apache_httpd role'
+  ansible.builtin.include_vars: '{{ __molecule__platform_vars_file }}'
+  loop:
+    - '{{ ansible_facts["os_family"] }}.yml'
+    - '{{ ansible_facts["distribution"] }}.yml'
+  vars:
+    __molecule__platform_vars_file: '{{ playbook_dir }}/../../../roles/apache_httpd/vars/{{ item }}'
+  when: '__molecule__platform_vars_file is file'
+
+- name: 'Reset the end-of-play messages ({{ __molecule__unmanaged_type }}, converged host)'
+  ansible.builtin.set_fact:
+    __shared__end_of_play_messages: []
+
+- name: 'Run the report of the apache_httpd role ({{ __molecule__unmanaged_type }}, converged host)'
+  ansible.builtin.include_role:
+    name: 'linuxfabrik.lfops.apache_httpd'
+    tasks_from: 'unmanaged.yml'
+  vars:
+    __apache_httpd__unmanaged_entries: '{{ lookup("ansible.builtin.vars", __molecule__unmanaged_entries_var) }}'
+    __apache_httpd__unmanaged_type: '{{ __molecule__unmanaged_type }}'
+
+- name: 'Assert that the converged host has no {{ __molecule__unmanaged_type }} files to report'
+  ansible.builtin.assert:
+    that:
+      - '__apache_httpd__unmanaged | length == 0'
+      - '__shared__end_of_play_messages | length == 0'
+    fail_msg: 'Reported although the inventory defines them: {{ __apache_httpd__unmanaged | join(", ") }}'
+
+
+- block:
+
+  - name: 'Create a file by hand in {{ __molecule__unmanaged_dir }}-available'
+    ansible.builtin.copy:
+      content: "# created by hand\n"
+      dest: '{{ __molecule__unmanaged_dir }}-available/manual-lfops-molecule.conf'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+
+  - name: 'Link it into {{ __molecule__unmanaged_dir }}-enabled'
+    ansible.builtin.file:
+      src: '../{{ __molecule__unmanaged_dir | basename }}-available/manual-lfops-molecule.conf'
+      path: '{{ __molecule__unmanaged_dir }}-enabled/manual-lfops-molecule.conf'
+      state: 'link'
+
+  - name: 'Reset the end-of-play messages ({{ __molecule__unmanaged_type }}, file created by hand)'
+    ansible.builtin.set_fact:
+      __shared__end_of_play_messages: []
+
+  - name: 'Run the report of the apache_httpd role ({{ __molecule__unmanaged_type }}, file created by hand)'
+    ansible.builtin.include_role:
+      name: 'linuxfabrik.lfops.apache_httpd'
+      tasks_from: 'unmanaged.yml'
+    vars:
+      __apache_httpd__unmanaged_entries: '{{ lookup("ansible.builtin.vars", __molecule__unmanaged_entries_var) }}'
+      __apache_httpd__unmanaged_type: '{{ __molecule__unmanaged_type }}'
+
+  - name: 'Assert that exactly the {{ __molecule__unmanaged_type }} files created by hand are reported, also at the end of the play'
+    ansible.builtin.assert:
+      that:
+        - '__apache_httpd__unmanaged == [__molecule__unmanaged_dir ~ "-available/manual-lfops-molecule.conf", __molecule__unmanaged_dir ~ "-enabled/manual-lfops-molecule.conf"]'
+        - '__shared__end_of_play_messages | select("match", "apache_httpd: ") | list | length == 1'
+      fail_msg: 'Reported: {{ __apache_httpd__unmanaged | join(", ") }}'
+
+  always:
+
+  - name: 'Remove the files created by hand'
+    ansible.builtin.file:
+      path: '{{ item }}'
+      state: 'absent'
+    loop:
+      - '{{ __molecule__unmanaged_dir }}-available/manual-lfops-molecule.conf'
+      - '{{ __molecule__unmanaged_dir }}-enabled/manual-lfops-molecule.conf'

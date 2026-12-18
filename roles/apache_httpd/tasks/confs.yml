@@ -115,3 +115,10 @@
     - 'item["state"] | d("present") != "absent"'
   notify:
     - 'apache_httpd: httpd -t; systemctl reload httpd'
+
+- ansible.builtin.import_tasks: 'unmanaged.yml'
+  vars:
+    __apache_httpd__unmanaged_entries: '{{ apache_httpd__conf__combined_var }}'
+    __apache_httpd__unmanaged_type: 'conf'
+  when:
+    - 'apache_httpd__report_unmanaged | bool'
