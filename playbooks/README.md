@@ -1182,6 +1182,13 @@ Calls the following roles (in order):
 
 Before the first role changes the host, the playbook validates the variables of every role it runs, checks that the Firewall Builder repository has a compiled firewall for the host, that the Icinga2 master is reachable, and that the new `sshd_config` still admits the user Ansible logs in as. A missing prerequisite aborts the run there, while the host is still reachable with the bootstrap user. On Red Hat-family hosts it first checks the RPM database, which every package task reads, see the [rpm](https://github.com/Linuxfabrik/lfops/tree/main/roles/rpm) role.
 
+A host that only admits root so far, such as a fresh cloud VM, therefore needs two runs, since `sshd__permit_root_login` defaults to `no`: the first as root with `--tags login`, which creates the users of the [login](https://github.com/Linuxfabrik/lfops/tree/main/roles/login) role, the second without tags as one of these users with sudo:
+
+```bash
+ansible-playbook linuxfabrik.lfops.setup_basic --limit myhost --tags login --extra-vars='ansible_user=root'
+ansible-playbook linuxfabrik.lfops.setup_basic --limit myhost
+```
+
 Calls the following roles (in order):
 
 * [rpm](https://github.com/Linuxfabrik/lfops/tree/main/roles/rpm): `setup_basic__skip_rpm`

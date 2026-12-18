@@ -27,8 +27,10 @@
       fail_msg: >-
         Ansible logs in to this host as root, but sshd__permit_root_login is
         '{{ sshd__permit_root_login }}', which would lock Ansible out once sshd reloads. Log in as
-        an unprivileged user with sudo instead (ansible_user, see the login role), or set
-        sshd__permit_root_login to 'prohibit-password' for this host.
+        an unprivileged user with sudo instead (ansible_user). If the host only has root so far,
+        create that user first by running the login role as root, for example with
+        `linuxfabrik.lfops.setup_basic --tags login`. Or set sshd__permit_root_login to
+        'prohibit-password' for this host.
 
   when:
     - 'ansible_connection | d("ssh") is search("ssh|paramiko|smart")'
