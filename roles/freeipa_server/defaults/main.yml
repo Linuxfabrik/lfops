@@ -24,7 +24,9 @@ freeipa_server__hbacrules__combined_var: '{{ (
 freeipa_server__hbacrules__dependent_var: []
 freeipa_server__hbacrules__group_var: []
 freeipa_server__hbacrules__host_var: []
-freeipa_server__hbacrules__role_var: []
+freeipa_server__hbacrules__role_var:
+  - name: 'allow_all' # upstream default: enabled
+    state: 'absent'
 freeipa_server__healthcheck_cert_expiration_days: 28
 freeipa_server__healthcheck_excludes__combined_var: '{{ (
       freeipa_server__healthcheck_excludes__role_var +

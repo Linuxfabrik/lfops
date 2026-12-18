@@ -149,3 +149,28 @@
             (__molecule__freeipa_server_cpus | int + 1)
             if __molecule__freeipa_server_cpus | int > 1 else 1
           }}'
+
+    # ipa-server-install creates the HBAC rule allow_all, which the role removes by default.
+    # `ipa hbacrule-find` exits with 1 if it finds no rule at all.
+    - name: 'kinit admin; ipa hbacrule-find --pkey-only'
+      ansible.builtin.shell:
+        cmd: |
+          set -o errexit -o nounset -o pipefail
+          KRB5CCNAME="$(mktemp)"
+          export KRB5CCNAME
+          trap 'rm --force "$KRB5CCNAME"' EXIT
+          kinit admin <<< "$IPA_ADMIN_PASSWORD" > /dev/null
+          ipa hbacrule-find --pkey-only
+        executable: '/bin/bash'
+      environment:
+        IPA_ADMIN_PASSWORD: '{{ freeipa_server__ipa_admin_password }}'
+      changed_when: false
+      failed_when: '__molecule__freeipa_server_hbacrules_result["rc"] not in [0, 1]'
+      register: '__molecule__freeipa_server_hbacrules_result'
+
+    - name: 'Assert that the HBAC rule allow_all is gone'
+      ansible.builtin.assert:
+        that:
+          - '"HBAC rule" in __molecule__freeipa_server_hbacrules_result["stdout"]'
+          - '"allow_all" not in __molecule__freeipa_server_hbacrules_result["stdout"]'
+        fail_msg: '{{ __molecule__freeipa_server_hbacrules_result["stdout_lines"] }}'
