@@ -1,0 +1,53 @@
+regula_face__database_host: '127.0.0.1'
+regula_face__database_name: 'regula_faceapi_db'
+regula_face__database_port: 3306
+regula_face__demo_app_enabled: false # upstream default: true
+regula_face__liveness_enabled: false
+regula_face__logging_level: 'INFO'
+regula_face__metrics_enabled: true
+regula_face__opensearch_host: '127.0.0.1'
+regula_face__opensearch_port: 9200
+regula_face__opensearch_use_ssl: true # upstream default: false
+regula_face__opensearch_verify_certs: true # upstream default: false
+regula_face__port: 41101
+regula_face__raw: {}
+regula_face__search_enabled: false
+regula_face__service_enabled: true
+regula_face__service_state: 'started'
+regula_face__timeout: 120
+regula_face__workers: 1
+
+# -----------------------------------------------------------------------------
+
+# injections for other roles
+
+# written verbatim (`raw`), so that the lock is in place before the package is installed
+# and an update finds the new version: dnf refuses every version of a locked package that
+# no entry of the lock list matches, and several entries add up (verified against dnf 4.14
+# on Rocky 9).
+regula_face__dnf_versionlock__versionlocks__dependent_var:
+  - name: 'face-rec-service-cpu-0:{{ regula_face__version }}-*'
+    raw: true
+    state: 'present'
+
+regula_face__mariadb_server__databases__dependent_var:
+  - name: '{{ regula_face__database_name }}'
+    collation: 'utf8mb4_unicode_ci'
+    encoding: 'utf8mb4'
+    state: 'present'
+
+# both hosts, since MariaDB matches a TCP connection from 127.0.0.1 against `localhost`
+# unless skip_name_resolve is on
+regula_face__mariadb_server__users__dependent_var:
+  - username: '{{ regula_face__database_login["username"] }}'
+    password: '{{ regula_face__database_login["password"] }}'
+    host: '127.0.0.1'
+    priv:
+      - '{{ regula_face__database_name }}.*:ALL'
+    state: 'present'
+  - username: '{{ regula_face__database_login["username"] }}'
+    password: '{{ regula_face__database_login["password"] }}'
+    host: 'localhost'
+    priv:
+      - '{{ regula_face__database_name }}.*:ALL'
+    state: 'present'

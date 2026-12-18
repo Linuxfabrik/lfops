@@ -1,0 +1,20 @@
+# Imported at the top of tasks/main.yml, and included by the setup_regula_document_reader playbook in its
+# pre_tasks, so that a host without enough disk space aborts before any role changes it.
+# Measured with regula-document-reader-webapi 9.5 on Rocky 9: the package unpacks to 0.8 GiB
+# below /opt, and dnf needs about the same again while it installs.
+- name: 'Check that there is enough disk space'
+  ansible.builtin.import_role:
+    name: 'shared'
+    tasks_from: 'assert-disk-space.yml'
+  vars:
+    shared__disk_space_requirements:
+      - name: 'regula_document_reader'
+        creates: '{{ __regula_document_reader__home }}/regdocreader'
+        path: '/opt'
+        required_mib: 1024
+      - name: 'regula_document_reader'
+        creates: '{{ __regula_document_reader__home }}/regdocreader'
+        path: '/var'
+        required_mib: 1024
+  tags:
+    - 'regula_document_reader'

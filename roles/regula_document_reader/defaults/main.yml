@@ -1,0 +1,48 @@
+regula_document_reader__database_host: '127.0.0.1'
+regula_document_reader__database_name: 'regula_docreader_db'
+regula_document_reader__database_port: 3306
+regula_document_reader__demo_app_enabled: false # upstream default: true
+regula_document_reader__logging_level: 'INFO'
+regula_document_reader__metrics_enabled: false
+regula_document_reader__port: 8080
+regula_document_reader__raw: {}
+regula_document_reader__service_enabled: true
+regula_document_reader__service_state: 'started'
+regula_document_reader__session_api_enabled: false
+regula_document_reader__timeout: 30
+regula_document_reader__workers: 1
+
+# -----------------------------------------------------------------------------
+
+# injections for other roles
+
+# written verbatim (`raw`), so that the lock is in place before the package is installed
+# and an update finds the new version: dnf refuses every version of a locked package that
+# no entry of the lock list matches, and several entries add up (verified against dnf 4.14
+# on Rocky 9).
+regula_document_reader__dnf_versionlock__versionlocks__dependent_var:
+  - name: 'regula-document-reader-webapi-0:{{ regula_document_reader__version }}-*'
+    raw: true
+    state: 'present'
+
+regula_document_reader__mariadb_server__databases__dependent_var:
+  - name: '{{ regula_document_reader__database_name }}'
+    collation: 'utf8mb4_unicode_ci'
+    encoding: 'utf8mb4'
+    state: 'present'
+
+# both hosts, since MariaDB matches a TCP connection from 127.0.0.1 against `localhost`
+# unless skip_name_resolve is on
+regula_document_reader__mariadb_server__users__dependent_var:
+  - username: '{{ regula_document_reader__database_login["username"] }}'
+    password: '{{ regula_document_reader__database_login["password"] }}'
+    host: '127.0.0.1'
+    priv:
+      - '{{ regula_document_reader__database_name }}.*:ALL'
+    state: 'present'
+  - username: '{{ regula_document_reader__database_login["username"] }}'
+    password: '{{ regula_document_reader__database_login["password"] }}'
+    host: 'localhost'
+    priv:
+      - '{{ regula_document_reader__database_name }}.*:ALL'
+    state: 'present'

@@ -1,0 +1,17 @@
+# The repository is only worth something if dnf can read it and trusts its key, so ask dnf
+# for a package it serves instead of looking at the repo file.
+- name: 'Verify that the Regula repository is usable'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+  tasks:
+
+    - name: 'dnf --assumeyes repoquery --repo RegulaForensics regula-document-reader-webapi'
+      ansible.builtin.command: 'dnf --assumeyes repoquery --repo RegulaForensics regula-document-reader-webapi'
+      register: '__molecule__repoquery_result'
+      changed_when: false
+
+    - name: 'Assert that the repository serves the Document Reader'
+      ansible.builtin.assert:
+        that: '"regula-document-reader-webapi" in __molecule__repoquery_result["stdout"]'
+        fail_msg: '{{ __molecule__repoquery_result["stdout"] }}'

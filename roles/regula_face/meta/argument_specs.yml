@@ -1,0 +1,145 @@
+argument_specs:
+  main:
+    options:
+
+      regula_face__database_host:
+        type: 'str'
+        required: false
+        default: '127.0.0.1'
+        description: 'Host of the MariaDB server.'
+
+      regula_face__database_login:
+        type: 'dict'
+        required: true
+        description: >-
+          The MariaDB account of the service, as a dict with `username` and
+          `password` keys.
+
+      regula_face__database_name:
+        type: 'str'
+        required: false
+        default: 'regula_faceapi_db'
+        description: 'Name of the MariaDB database.'
+
+      regula_face__database_port:
+        type: 'int'
+        required: false
+        default: 3306
+        description: 'Port of the MariaDB server.'
+
+      regula_face__demo_app_enabled:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Serves the demo web application at the root URL.'
+
+      regula_face__license_b64:
+        type: 'str'
+        required: false
+        description: 'The Base64-encoded content of the license file `regula.license`.'
+
+      regula_face__liveness_enabled:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Enables the liveness detection.'
+
+      regula_face__logging_level:
+        type: 'str'
+        required: false
+        default: 'INFO'
+        choices:
+          - 'CRITICAL'
+          - 'DEBUG'
+          - 'ERROR'
+          - 'INFO'
+          - 'WARNING'
+        description: 'Log level of the web server.'
+
+      regula_face__metrics_enabled:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Serves Prometheus metrics at `/metrics`.'
+
+      regula_face__opensearch_host:
+        type: 'str'
+        required: false
+        default: '127.0.0.1'
+        description: 'Host of the OpenSearch server.'
+
+      regula_face__opensearch_login:
+        type: 'dict'
+        required: false
+        description: >-
+          The OpenSearch account of the service, as a dict with `username` and
+          `password` keys. Mandatory if `regula_face__search_enabled` is set.
+
+      regula_face__opensearch_port:
+        type: 'int'
+        required: false
+        default: 9200
+        description: 'Port of the OpenSearch server.'
+
+      regula_face__opensearch_use_ssl:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Connects to OpenSearch over HTTPS.'
+
+      regula_face__opensearch_verify_certs:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Verifies the certificate of the OpenSearch server.'
+
+      regula_face__port:
+        type: 'int'
+        required: false
+        default: 41101
+        description: 'TCP port the service listens on.'
+
+      regula_face__raw:
+        type: 'dict'
+        required: false
+        default: {}
+        description: 'Settings for `config.yaml` the role has no variable for.'
+
+      regula_face__search_enabled:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Enables the identification (1:N search), which needs OpenSearch.'
+
+      regula_face__service_enabled:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Enables or disables the service.'
+
+      regula_face__service_state:
+        type: 'str'
+        required: false
+        default: 'started'
+        choices:
+          - 'restarted'
+          - 'started'
+          - 'stopped'
+        description: 'Desired state of the service.'
+
+      regula_face__timeout:
+        type: 'int'
+        required: false
+        default: 120
+        description: 'Seconds after which a worker that does not answer is restarted.'
+
+      regula_face__version:
+        type: 'str'
+        required: true
+        description: 'The version of face-rec-service-cpu to install.'
+
+      regula_face__workers:
+        type: 'int'
+        required: false
+        default: 1
+        description: 'Number of worker processes.'

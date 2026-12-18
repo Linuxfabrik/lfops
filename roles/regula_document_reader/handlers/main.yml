@@ -1,0 +1,10 @@
+- name: 'regula_document_reader: restart regula-document-reader-webapi.service'
+  ansible.builtin.service:
+    name: 'regula-document-reader-webapi.service'
+    state: 'restarted'
+  when:
+    # on the first run the package is not installed yet, and starts the service itself
+    - '__regula_document_reader__unit_stat_result["stat"]["exists"]'
+    - 'not (lfops__skip_restart_handlers | d(false) | bool)'
+    - '__regula_document_reader__service_state_result is not defined or __regula_document_reader__service_state_result is not changed'
+    - 'regula_document_reader__service_state != "stopped"'

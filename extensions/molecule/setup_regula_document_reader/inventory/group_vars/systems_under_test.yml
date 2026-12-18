@@ -1,0 +1,26 @@
+# Variables the playbook under test needs, applied to every system under test.
+
+mariadb_server__admin_user:
+  username: 'mariadb-admin'
+  password: 'linuxfabrik'
+
+# A password with characters that have a meaning in a URL, so that verify.yml proves the
+# percent-encoding of the connection string: the service only gets its tables with it.
+regula_document_reader__database_login:
+  username: 'regula_docreader'
+  password: 'linux/fabrik@1:2#3'
+
+# The license cannot be part of the repository. Without it the service starts and answers
+# /api/healthz, which is all this scenario needs. To test with a license:
+# export LFOPS_TEST_REGULA_LICENSE_B64="$(base64 --wrap=0 regula.license)"
+regula_document_reader__license_b64: '{{ lookup("ansible.builtin.env", "LFOPS_TEST_REGULA_LICENSE_B64") }}'
+
+# Not the default, so that verify.yml proves the service reads config.yaml.
+regula_document_reader__port: 8081
+
+# Makes the service use the database: it creates its tables on start.
+regula_document_reader__session_api_enabled: true
+
+regula_document_reader__version: '9.11.324220.2422'
+
+repo_mariadb__version: '11.4'

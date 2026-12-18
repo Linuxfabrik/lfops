@@ -1,0 +1,20 @@
+# Imported at the top of tasks/main.yml, and included by the setup_regula_face playbook in its
+# pre_tasks, so that a host without enough disk space aborts before any role changes it.
+# Measured with face-rec-service-cpu 8.2 on Rocky 9: the package unpacks to 1.2 GiB
+# below /opt, and dnf needs about the same again while it installs.
+- name: 'Check that there is enough disk space'
+  ansible.builtin.import_role:
+    name: 'shared'
+    tasks_from: 'assert-disk-space.yml'
+  vars:
+    shared__disk_space_requirements:
+      - name: 'regula_face'
+        creates: '{{ __regula_face__home }}/regface'
+        path: '/opt'
+        required_mib: 1536
+      - name: 'regula_face'
+        creates: '{{ __regula_face__home }}/regface'
+        path: '/var'
+        required_mib: 1536
+  tags:
+    - 'regula_face'

@@ -1,0 +1,108 @@
+argument_specs:
+  main:
+    options:
+
+      regula_document_reader__database_host:
+        type: 'str'
+        required: false
+        default: '127.0.0.1'
+        description: 'Host of the MariaDB server.'
+
+      regula_document_reader__database_login:
+        type: 'dict'
+        required: true
+        description: >-
+          The MariaDB account of the service, as a dict with `username` and
+          `password` keys.
+
+      regula_document_reader__database_name:
+        type: 'str'
+        required: false
+        default: 'regula_docreader_db'
+        description: 'Name of the MariaDB database.'
+
+      regula_document_reader__database_port:
+        type: 'int'
+        required: false
+        default: 3306
+        description: 'Port of the MariaDB server.'
+
+      regula_document_reader__demo_app_enabled:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Serves the demo web application at the root URL.'
+
+      regula_document_reader__license_b64:
+        type: 'str'
+        required: false
+        description: 'The Base64-encoded content of the license file `regula.license`.'
+
+      regula_document_reader__logging_level:
+        type: 'str'
+        required: false
+        default: 'INFO'
+        choices:
+          - 'CRITICAL'
+          - 'DEBUG'
+          - 'ERROR'
+          - 'INFO'
+          - 'WARNING'
+        description: 'Log level of the web server.'
+
+      regula_document_reader__metrics_enabled:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Serves Prometheus metrics at `/metrics`.'
+
+      regula_document_reader__port:
+        type: 'int'
+        required: false
+        default: 8080
+        description: 'TCP port the service listens on.'
+
+      regula_document_reader__raw:
+        type: 'dict'
+        required: false
+        default: {}
+        description: 'Settings for `config.yaml` the role has no variable for.'
+
+      regula_document_reader__service_enabled:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Enables or disables the service.'
+
+      regula_document_reader__service_state:
+        type: 'str'
+        required: false
+        default: 'started'
+        choices:
+          - 'restarted'
+          - 'started'
+          - 'stopped'
+        description: 'Desired state of the service.'
+
+      regula_document_reader__session_api_enabled:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Enables server-side verification (Session API).'
+
+      regula_document_reader__timeout:
+        type: 'int'
+        required: false
+        default: 30
+        description: 'Seconds after which a worker that does not answer is restarted.'
+
+      regula_document_reader__version:
+        type: 'str'
+        required: true
+        description: 'The version of regula-document-reader-webapi to install.'
+
+      regula_document_reader__workers:
+        type: 'int'
+        required: false
+        default: 1
+        description: 'Number of worker processes.'

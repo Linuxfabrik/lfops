@@ -1,0 +1,46 @@
+- block:
+
+  - name: 'curl https://downloads.regulaforensics.com/repo/rhel/{{ __repo_regula__releasever }}/regula.gpg --output /tmp/ansible.RPM-GPG-KEY-regula'
+    ansible.builtin.get_url:
+      url: 'https://downloads.regulaforensics.com/repo/rhel/{{ __repo_regula__releasever }}/regula.gpg'
+      dest: '/tmp/ansible.RPM-GPG-KEY-regula'
+      mode: 0o644
+    retries: 3 # ride out a brief outage of the download source
+    delay: 10
+    delegate_to: 'localhost'
+    become: false
+    vars:
+      ansible_become: false # noqa var-naming[pattern]
+    changed_when: false # not an actual config change on the server
+    check_mode: false # run task even if `--check` is specified
+
+  - name: 'copy /tmp/ansible.RPM-GPG-KEY-regula to remote host'
+    ansible.builtin.copy:
+      src: '/tmp/ansible.RPM-GPG-KEY-regula'
+      dest: '/etc/pki/rpm-gpg/RPM-GPG-KEY-regula'
+      mode: 0o644
+
+  - name: 'deploy /etc/yum.repos.d/regula.repo (mirror: {{ repo_regula__mirror_url | d("") }})'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/yum.repos.d/regula.repo.j2'
+      dest: '/etc/yum.repos.d/regula.repo'
+      owner: 'root'
+      group: 'root'
+      # 0600 while the file carries the mirror credentials
+      mode: '{{ "0o600" if repo_regula__basic_auth_login | d({}) | length > 0 else "0o644" }}'
+
+  - name: 'Remove rpmnew / rpmsave (and Debian equivalents)'
+    ansible.builtin.include_role:
+      name: 'shared'
+      tasks_from: 'remove-rpmnew-rpmsave.yml'
+    vars:
+      shared__remove_rpmnew_rpmsave_config_file: '/etc/yum.repos.d/regula.repo'
+
+  vars:
+    # Regula publishes the repository for RHEL 9 only. Its packages bundle their own Python
+    # and libraries, so the same repository serves the other releases.
+    # see tools/maintenance.yml, id regula-repo-rhel9-only
+    __repo_regula__releasever: '9'
+  tags:
+    - 'repo_regula'

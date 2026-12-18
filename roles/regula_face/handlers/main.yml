@@ -1,0 +1,10 @@
+- name: 'regula_face: restart face-rec-service.service'
+  ansible.builtin.service:
+    name: 'face-rec-service.service'
+    state: 'restarted'
+  when:
+    # on the first run the package is not installed yet, and starts the service itself
+    - '__regula_face__unit_stat_result["stat"]["exists"]'
+    - 'not (lfops__skip_restart_handlers | d(false) | bool)'
+    - '__regula_face__service_state_result is not defined or __regula_face__service_state_result is not changed'
+    - 'regula_face__service_state != "stopped"'
