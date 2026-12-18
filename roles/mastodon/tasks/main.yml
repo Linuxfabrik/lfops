@@ -23,3 +23,24 @@
   tags:
     - 'mastodon'
     - 'mastodon:configure'
+
+
+- block:
+
+  # The containers read mastodon.env only at their start. Its checksum goes into a label of their
+  # Quadlets (see mastodon__podman_containers__containers__dependent_var), so that the
+  # podman_containers role restarts them when the file changes. Tagged always, so that the label
+  # stays the same under any tag, `--tags podman_containers` in particular.
+  - name: 'sha256sum {{ mastodon__user_home_directory }}/mastodon.env'
+    ansible.builtin.stat:
+      path: '{{ mastodon__user_home_directory }}/mastodon.env'
+      get_checksum: true
+      checksum_algorithm: 'sha256'
+    register: '__mastodon__env_stat_result'
+
+  - name: 'Set the fingerprint of mastodon.env'
+    ansible.builtin.set_fact:
+      __mastodon__fingerprint: '{{ __mastodon__env_stat_result["stat"]["checksum"] | d("") }}'
+
+  tags:
+    - 'always'

@@ -48,12 +48,12 @@ Manual steps:
 `mastodon`
 
 * Installs and configures Mastodon.
-* Triggers: none.
+* Triggers: none. A changed `mastodon.env` restarts the containers on the next run of the `podman_containers` role.
 
 `mastodon:configure`
 
 * Deploys Mastodon configuration files.
-* Triggers: none.
+* Triggers: none. A changed `mastodon.env` restarts the containers on the next run of the `podman_containers` role.
 
 `mastodon:deploy_search`
 
