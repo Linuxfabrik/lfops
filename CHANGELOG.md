@@ -78,6 +78,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:aide**: The check no longer reports `/root/.gnupg/random_seed`, which appears with the first backup of the duplicity role on a new host.
 * **role:repo_icinga**: On openSUSE and SLES, `zypper update` no longer skips older Icinga packages because their vendor changed from `Icinga.com` to `Icinga GmbH`.
 * **role:kvm_vm**: VMs created from a cloud image built with the role no longer all share the same `/etc/machine-id`. Rebuild existing images; on existing VMs, empty the file and reboot.
 * **role:duplicity**: On RHEL 10, backups no longer fail with `keydb_search failed: Connection timed out` (exit code 31), and the role no longer aborts with `Failed to list current keys.`, when a GnuPG daemon left running blocks the key database.

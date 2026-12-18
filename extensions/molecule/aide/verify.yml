@@ -346,7 +346,7 @@
         group: 'root'
         mode: 0o400
 
-    # what gpg-agent, keyboxd and LVM do on their own, see the rules in the role defaults. The
+    # what gpg, gpg-agent, keyboxd and LVM do on their own, see the rules in the role defaults. The
     # rules match by name, so plain files stand in for the sockets. A file next to them that
     # looks like a key has to be reported.
     - name: 'mkdir -p /root/.gnupg/public-keys.d /etc/lvm/archive'
@@ -360,7 +360,7 @@
         - '/etc/lvm/archive'
         - '/root/.gnupg/public-keys.d'
 
-    - name: 'Create the sockets and locks of gpg-agent and keyboxd, an LVM archive and a key'
+    - name: 'Create the sockets and locks of gpg-agent and keyboxd, the seed file of gpg, an LVM archive and a key'
       ansible.builtin.copy:
         content: 'lfops-molecule'
         dest: '{{ item }}'
@@ -373,6 +373,7 @@
         - '/root/.gnupg/lfops-molecule-key'
         - '/root/.gnupg/public-keys.d/.#lk0x0.lfops-molecule.1'
         - '/root/.gnupg/public-keys.d/pubring.db.lock'
+        - '/root/.gnupg/random_seed'
 
     - name: 'Change the content of /root/.lfops-molecule'
       ansible.builtin.copy:
@@ -508,6 +509,7 @@
           - '"/root/.gnupg/S.gpg-agent" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/root/.gnupg/public-keys.d/.#lk" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/root/.gnupg/public-keys.d/pubring.db.lock" not in __molecule__aide_changed_log_result["stdout"]'
+          - '"/root/.gnupg/random_seed" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/root/.gnupg/lfops-molecule-key" in __molecule__aide_changed_log_result["stdout"]'
           - '(__molecule__aide_cert_dir ~ "/lfops-molecule.crt") not in __molecule__aide_changed_log_result["stdout"]'
           - '(__molecule__aide_cert_dir ~ "/lfops-molecule-chain.crt") in __molecule__aide_changed_log_result["stdout"]'
@@ -572,6 +574,7 @@
         - '/root/.gnupg/lfops-molecule-key'
         - '/root/.gnupg/public-keys.d/.#lk0x0.lfops-molecule.1'
         - '/root/.gnupg/public-keys.d/pubring.db.lock'
+        - '/root/.gnupg/random_seed'
         - '/srv/lfops-molecule'
 
     # back to the content prepare.yml deployed, so the second verify after the idempotence step
