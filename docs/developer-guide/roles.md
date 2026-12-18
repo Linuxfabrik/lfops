@@ -125,6 +125,15 @@ A playbook that runs many roles, such as `setup_basic`, aborts on a missing prer
 Disk space needs go through `shared/tasks/assert-disk-space.yml`, never into a README alone. A role with a fixed need calls it in its `preflight.yml` (reference: `roles/graylog_server`). A playbook whose roles only fill up the disk together passes all of them at once, since the task adds them up per filesystem (reference: `playbooks/setup_icinga2_master.yml`). Measure the numbers on a real installation, and give every requirement a `creates`, so that an installed host with a full disk can still be re-configured.
 
 
+## Deploying Containers
+
+A role that runs containers exports `<role>__podman_containers__containers__dependent_var` (and `__networks__dependent_var` if needed). Its playbook runs `linuxfabrik.lfops.podman_containers` right after the role, gated by `<playbook>__skip_podman_containers`. The containers are therefore deployed by `--tags podman_containers`, not by `--tags <role>`.
+
+Tasks that need the running containers (wait for an API, set an admin password, create objects through the API, run a CLI in the container) go into `tasks/after-podman-containers.yml`. The playbook runs them in `tasks:`, after `meta: flush_handlers` tagged `always` (handlers notified in `roles:` are flushed only at the end of `tasks:`, and an untagged task is skipped under `--tags`), with `ansible.builtin.import_role` and `tasks_from:`, gated by the same skip variable. Reference: `playbooks/setup_mastodon.yml`.
+
+Never call `podman_containers` from within a role. `ansible.builtin.include_role` in particular does not hand the included tasks their own tags, so `--tags podman_containers`, for example in a fleet-wide run of `all.yml`, silently skips the containers (verified with ansible-core 2.16.19).
+
+
 ## Reporting a Manual Step to the Operator
 
 When a role ends with something the operator has to do by hand, it prints the message with `ansible.builtin.debug` and appends it to `__shared__end_of_play_messages` with `ansible.builtin.set_fact`, both under the same condition. `roles/shared/tasks/print-messages.yml` in every playbook's `post_tasks` prints the collected list as one block above the `PLAY RECAP`. The inline `debug` stays for plays outside this collection. Define the text once:
