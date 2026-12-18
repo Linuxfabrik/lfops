@@ -5,7 +5,7 @@ Molecule tests the playbooks (and thereby the roles) in `extensions/molecule`. W
 * `<playbook>/` (e.g. `apps/`), optionally with sub-scenarios (`install/`, `remove/`): `converge.yml` runs the playbook, `verify.yml` checks the result, `molecule.yml` (required, may override `config.yml`, e.g. VM vs container), `inventory/` (`hosts.yml` puts shared-inventory hosts into the playbook's group, `group_vars/systems_under_test.yml` holds the variables).
 * `config.yml` applies to all scenarios; `default/` is unused but required; `inventory/` is the shared inventory (`hosts.yml` required); `playbooks/` holds the provisioning playbooks.
 * `example/` is the fully commented reference scenario; copy it for a new test.
-* To cover `--check`, put Molecule's `check` step before `converge` into the scenario's `test_sequence`, and build the starting point in the scenario's own `prepare.yml`, which `check` then sees (reference: `extensions/molecule/acme_sh`). A play with `check_mode: true` is no substitute: its tasks run in check mode, but `ansible_check_mode` stays `false`, since ansible-core sets it from `--check` only (verified with ansible-core 2.16), so guards on it are never exercised.
+* To cover `--check`, put Molecule's `check` step before `converge` into the scenario's `test_sequence`, and build the starting point in the scenario's own `prepare.yml`, which `check` then sees (reference: `extensions/molecule/acme_sh`). A play with `check_mode: true` is no substitute: its tasks run in check mode, but `ansible_check_mode` stays `false`, since ansible-core sets it from `--check` only (verified with ansible-core 2.16), so guards on it are never exercised. Where a role of the playbook cannot run under `--check` on a fresh host (one that looks up a user the play has not created yet), run `check` after `converge` instead, as a dry run against the converged host, and say why in the `molecule.yml` (references: `extensions/molecule/setup_grav`, `extensions/molecule/setup_bitwarden_server/install`).
 * A role's checks go into the scenario of its own playbook (create it if missing), not into `setup_basic` or another scenario that merely runs the role.
 * A scenario that deploys the Linuxfabrik Monitoring Plugins tests their latest release, never a pinned one: it imports `playbooks/monitoring-plugins-latest.yml` in its `converge.yml` (see `extensions/molecule/setup_basic`). A pin goes stale unnoticed and hides problems of the release the hosts actually get.
 
@@ -32,6 +32,19 @@ Molecule tests the playbooks (and thereby the roles) in `extensions/molecule`. W
 
     `lfops-molecule` is the expected name (`LFOPS_TEST_POOL` selects another). `create` re-fetches a newer rolling `latest` cloud image only while the pool holds no boot disk, so `--destroy=never` keeps images pinned. Delete images from before the `setfacl` once. Never run `virsh pool-build` on it, and keep it outside your home (qemu cannot traverse a `0700` home).
 * **libvirt network `default`** (check with `virsh --connect qemu:///system net-list --all`): `sudo virsh net-define /usr/share/libvirt/networks/default.xml`, then `net-autostart default` and `net-start default`. If `virbr0` or `192.168.122.0/24` are taken, define it from a copy edited with `sed --expression="s/name='virbr0'/name='virbr1'/" --expression='s/192\.168\.122\./192.168.123./g'`.
+
+
+### Windows targets
+
+`windows2019-vm`, `windows2022-vm` and `windows2025-vm` are reached over WinRM. There is no cloud image to download, so `create` copies the libvirt volumes `tpl_winsrv2019.qcow2`, `tpl_winsrv2022.qcow2` and `tpl_winsrv2025.qcow2` from the `default` pool once, and only reads them. On a controller without these templates, leave the Windows targets out with `LFOPS_TEST_TARGETS`.
+
+A template is a shut off Windows Server installation with:
+
+* UEFI firmware and the VirtIO drivers for disk and network
+* WinRM over HTTP on port 5985, allowed in the Windows firewall
+* the built-in account `Administrator` with the password set in `extensions/molecule/inventory/host_vars/windows*-vm.yml`
+
+Use a display language other than English, so that a role searching for translated names fails. Delete `windows-server-<version>.qcow2` from the pool to pick up a rebuilt template, but only while no VM uses it.
 
 
 ## Running a scenario

@@ -1,0 +1,15 @@
+# Windows has its own timezone names. Taken from the Unicode CLDR mapping (windowsZones.xml), limited
+# to the zones in use; timezone__windows_timezone covers the rest.
+__timezone__windows_timezones:
+  'Etc/UTC': 'UTC'
+  'Europe/Amsterdam': 'W. Europe Standard Time'
+  'Europe/Berlin': 'W. Europe Standard Time'
+  'Europe/Brussels': 'Romance Standard Time'
+  'Europe/London': 'GMT Standard Time'
+  'Europe/Madrid': 'Romance Standard Time'
+  'Europe/Paris': 'Romance Standard Time'
+  'Europe/Rome': 'W. Europe Standard Time'
+  'Europe/Vaduz': 'W. Europe Standard Time'
+  'Europe/Vienna': 'W. Europe Standard Time'
+  'Europe/Zurich': 'W. Europe Standard Time'
+  'UTC': 'UTC'

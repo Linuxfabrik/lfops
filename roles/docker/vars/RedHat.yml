@@ -1,0 +1,8 @@
+# dockerd needs the `iptables` binary unless it runs with `"firewall-backend": "nftables"`, which
+# is experimental in Docker 29. Install it explicitly until that backend is stable (maintenance
+# entry `docker-nftables-backend` in tools/maintenance.yml). iptables-nft writes the rules into
+# nftables, next to a FirewallFabrik nftables ruleset.
+__docker__packages:
+  - 'docker-ce'
+  - 'docker-compose-plugin'
+  - 'iptables-nft'

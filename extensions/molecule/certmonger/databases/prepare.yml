@@ -1,0 +1,35 @@
+# Replaces the shared vm-prepare.yml for this scenario (see molecule.yml).
+- name: 'Prepare the VMs and FreeIPA'
+  ansible.builtin.import_playbook: '../prepare-freeipa.yml'
+
+
+# PostgreSQL gets the certificate for the name of the VM. certmonger tracks one certificate per
+# name, so MariaDB on the same VM needs a name of its own.
+- name: 'Give MariaDB a name of its own'
+  hosts: 'systems_under_test'
+  gather_facts: false
+
+  tasks:
+
+    - name: 'Add mariadb-{{ inventory_hostname }}.lfops.test to /etc/hosts'
+      ansible.builtin.lineinfile:
+        path: '/etc/hosts'
+        line: '{{ ansible_facts["default_ipv4"]["address"] }} mariadb-{{ inventory_hostname }}.lfops.test'
+        regexp: '\smariadb-{{ inventory_hostname }}\.lfops\.test$'
+
+    - name: 'ipa host-add ...; ipa host-add-managedby ...'
+      ansible.builtin.shell:
+        cmd: >-
+          set -o errexit -o pipefail;
+          echo "$IPA_ADMIN_PASSWORD" | kinit admin > /dev/null;
+          ipa host-show mariadb-{{ inventory_hostname }}.lfops.test > /dev/null 2>&1 && exit 0;
+          ipa host-add mariadb-{{ inventory_hostname }}.lfops.test --force;
+          ipa host-add-managedby mariadb-{{ inventory_hostname }}.lfops.test --hosts={{ inventory_hostname }}.lfops.test;
+          echo changed
+        executable: '/bin/bash'
+      environment:
+        IPA_ADMIN_PASSWORD: '{{ freeipa_server__ipa_admin_password }}'
+      delegate_to: '{{ __molecule__certmonger_server }}'
+      throttle: 1 # serialize: one Kerberos ticket cache of root on the server
+      register: '__molecule__certmonger_host_add_result'
+      changed_when: '"changed" in __molecule__certmonger_host_add_result["stdout"]'

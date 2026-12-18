@@ -1,6 +1,6 @@
 # Ansible Role linuxfabrik.lfops.uptimerobot
 
-This role applies a declarative UptimeRobot configuration (monitors, maintenance windows, public status pages, and alert-contact cleanup) against an [UptimeRobot](https://uptimerobot.com/) account.
+This role applies a declarative UptimeRobot configuration (alert contacts, maintenance windows, monitors, third-party providers and public status pages) against an [UptimeRobot](https://uptimerobot.com/) account.
 
 UptimeRobot is a hosted uptime-monitoring service. You configure *monitors* (HTTP / keyword / port / ping / heartbeat checks), wire them up to *alert contacts* (email, SMS, webhook, Slack, ...), schedule *maintenance windows* during which alerts are suppressed, and optionally publish a *public status page* (PSP) that aggregates a set of monitors. Everything lives in UptimeRobot's cloud; there is no agent on your hosts.
 
@@ -12,17 +12,23 @@ UptimeRobot is a hosted uptime-monitoring service. You configure *monitors* (HTT
 
 The role does not deploy any software on the target hosts. It runs on the Ansible controller, talks to the UptimeRobot HTTP API, and brings the account into the desired state. Run it on `localhost` (or any host that has outbound HTTPS to `api.uptimerobot.com`).
 
-The role works with five concepts that map 1:1 to UptimeRobot's data model and to one Ansible CRUD module each (plus a parallel set of read-only `*_info` modules — see the migration section below):
+The role works with six concepts that map 1:1 to UptimeRobot's data model and to one Ansible CRUD module each (plus a parallel set of read-only `*_info` modules — see the migration section below):
 
 * **Monitor** (`linuxfabrik.lfops.uptimerobot_monitor`) — a single check (URL, host, heartbeat). Carries its own interval, timeout, HTTP method, optional auth, optional keyword search, and references to alert contacts and maintenance windows.
 * **Maintenance window** (`linuxfabrik.lfops.uptimerobot_mwindow`) — a recurring or one-off time slot in which monitors that reference it stop alerting. `daily`, `weekly`, `monthly`, or `once`.
+* **Provider** (`linuxfabrik.lfops.uptimerobot_provider`) — a third-party provider such as Cloudflare, GitHub or Hetzner, whose status page UptimeRobot tracks. Alerts when the provider reports an outage, optionally only for the components in use. How many providers an account may track depends on the plan.
 * **Public Status Page / PSP** (`linuxfabrik.lfops.uptimerobot_psp`) — a public web page that shows the current state of a hand-picked subset of monitors. Optional custom domain, optional password.
-* **Alert contact** (`linuxfabrik.lfops.uptimerobot_alert_contact`) — a notification target (email address, SMS number, webhook, ...). UptimeRobot's API does not allow creating or editing contacts; the module is therefore *delete-only* and used to clean up stale contacts. Add new contacts in the UptimeRobot web UI.
-* **Account** (`linuxfabrik.lfops.uptimerobot_account_info`) — read-only. Returns account-level facts (email, monitor quota, current monitor counters, SMS credits, ...).
+* **Alert contact** (`linuxfabrik.lfops.uptimerobot_alert_contact`) — a notification target (email address, SMS number, webhook, ...). E-mail contacts and webhooks can be created and changed, every other contact of the user the API key belongs to can be deleted. The contacts of the team are managed in the UptimeRobot web UI.
+* **Account** (`linuxfabrik.lfops.uptimerobot_account_info`) — read-only. Returns account-level facts (email, number and limit of monitors and third-party providers, SMS credits, subscription).
 
-The role chains the four CRUD modules in the right order: maintenance windows first, then monitors (which can reference windows by name), then PSPs (which reference monitors by name), finally the alert-contact cleanup.
+The role chains the five CRUD modules in the right order: alert contacts and maintenance windows first, then monitors (which reference both by name), then providers, finally PSPs (which reference monitors by name).
 
-The modules currently target UptimeRobot API v2 (POST + form-urlencoded). The full reference for that API — endpoint paths, parameters, return shapes, enumerations — lives at <https://uptimerobot.com/api/legacy/>. A future migration to API v3 stays local to `plugins/module_utils/uptimerobot.py` and does not change the role's variables or task layout.
+At the end of a run the role reports what it finds in the account but not in the inventory. It only reports and never changes or deletes anything on its own:
+
+* Monitors that exist at UptimeRobot but are missing in `uptimerobot__monitors`. If several inventories share one UptimeRobot account, give each a `prefix` in `uptimerobot__monitor_defaults`: the report then only covers the monitors whose name starts with that prefix. To get rid of a reported monitor, add it to the inventory, with `state: 'absent'` if it is to be deleted.
+* Maintenance windows that no monitor uses. This is only reported by an inventory that manages maintenance windows, that is, one with a non-empty `uptimerobot__mwindows`.
+
+All modules use UptimeRobot API v3 (JSON, API key as bearer token), which is described at <https://uptimerobot.com/api/v3/>. What the API expects stays local to `plugins/module_utils/uptimerobot.py` and does not show in the role's variables or task layout.
 
 
 ### API Limits and Wire-Format Quirks
@@ -33,22 +39,27 @@ UptimeRobot's API has a few sharp edges that are useful to know up front. The mo
     * Free plan: 10 requests/minute.
     * Pro plan: `monitor_limit × 2` requests/minute, capped at 5000/min.
     * On HTTP 429 the response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` and `Retry-After`. The wrapper sleeps for `Retry-After` (capped at 60s) and retries once; a second 429 fails the task with the rate-limit headers in the message. For inventories with hundreds of monitors, run the role serially (no `serial:` / no `forks` against `localhost`) and consider a Pro key.
-* **Pagination**: `getMonitors` and friends return at most 50 items per page. The wrapper pages through automatically.
-* **`custom_http_headers`** is sent as a JSON object — pass it as a dict in the inventory or as a JSON string. The wrapper does not parse / validate the contents.
-* **`custom_http_statuses`** uses an UptimeRobot-specific wire format: `'<code>:<flag>_<code>:<flag>'`, e.g. `'404:0_200:1'`. Underscore-separated pairs, colon between status and flag (1 = treat as up, 0 = treat as down).
-* **`alert_contacts`** is *not* exposed as a JSON list to the wire; it is a string of the form `id_threshold_recurrence-id_threshold_recurrence`. The role builds that string from the `friendly_name` / `id`, `threshold`, `recurrence` items in your inventory, so you never write the wire form by hand.
-* **`mwindows`** is a dash-separated string of IDs (`12345-67890`); same story — the role builds it from `friendly_name` / `id`.
-* **PSP `monitors`** is comma-separated (`12345,67890`); ditto.
-* **Alert contacts** can only be created and edited through the UptimeRobot web UI. The API exposes delete only.
+* **Pagination**: lists come in pages. The wrapper pages through automatically.
+* **`custom_http_headers`** is sent as a JSON object. Pass it as a dict in the inventory or as a JSON object string; anything else fails the task. An empty dict removes the headers from the monitor.
+* **`accepted_statuscodes`** lists the HTTP status codes that count as up, as codes, inclusive ranges or classes, e.g. `['200-299', '401']` or `['2xx', '401']`. Every other code counts as down. UptimeRobot only knows a fixed set of codes (for example 200 to 208 and 226, but not 209 to 225) and whole classes. A range is therefore sent as the known codes it covers, or as the class if it covers all of them; an item that matches no known code fails the task.
+* **`http_password`** is compared against the monitor like any other option. It is never returned by a module or shown in a diff, and the on-disk cache holds a digest instead of the password.
+* **Pausing** is not a property of a monitor but an action. `status: 'paused'` on a monitor that does not exist yet creates it and pauses it right away, so it might run one check in between.
+* **Empty lists** in `alert_contacts`, `mwindows` and `tags` detach everything, an empty `custom_http_headers` dict removes all headers. Leaving the key out keeps what the monitor has.
+* **Old monitors** can report a `=` in their name or URL as `&#061;`. The module decodes it, so such a monitor is found and does not show up as changed.
+* **Maintenance window times** are in the time zone of the UptimeRobot account, not in UTC. The role compares the whole schedule of a window (type, days, start time, duration), so a window whose start time was stored wrongly is corrected.
+* **PSP `password` and `sort`** are not reported by UptimeRobot. A non-empty `password` is therefore sent on every run and shows up as changed; leave it out to keep the password a page has. `sort` is applied when the page is created and whenever another option changes it.
+* **PSP `monitors`**: a page created without `monitors` shows no monitor. `all_monitors: true` shows every monitor of the account.
+* **Alert contacts**: the address of an e-mail contact and the type of a contact cannot be changed afterwards, and a webhook cannot be paused. UptimeRobot allows neither two e-mail contacts with the same address nor two webhooks with the same URL.
 * **Monitor `type` is immutable** — UptimeRobot will not change a monitor's type after creation. Recreate the monitor (`state: 'absent'` then `state: 'present'`) if you need to switch.
 
 
 ### Performance / Caching
 
-To keep the per-item API cost down when the role loops a CRUD module over a long list, `module_utils.uptimerobot` writes the four heavy `getX` responses (`getMonitors`, `getAlertContacts`, `getMWindows`, `getPSPs`) to a short-lived on-disk cache under `~/.cache/ansible-uptimerobot/` with a 60-second TTL. Cache files are mode `0600` because they hold the full resource list returned by the API.
+To keep the per-item API cost down when the role loops a CRUD module over a long list, `module_utils.uptimerobot` writes the lists of monitors, maintenance windows, alert contacts and public status pages to a short-lived on-disk cache under `~/.cache/ansible-uptimerobot/` with a 60-second TTL. Cache files are mode `0600` because they hold the full resource list returned by the API.
 
-* **Read calls** check the cache first; a hit replaces the (paginated) HTTP request entirely. Logged as `cache HIT <endpoint> (...)` in syslog.
-* **Mutating calls** (`newX` / `editX` / `deleteX`) succeed against the API and then invalidate the matching `getX` cache so the next read sees the post-write state.
+* **Read calls** check the cache first; a hit replaces the (paginated) HTTP request entirely.
+* **Mutating calls** drop the cached lists they touch, so the next read sees the post-write state.
+* **UptimeRobot itself** answers its lists from a cache of its own for 60 seconds. The modules notice a cached answer and ask again, so a monitor, window, contact or page created or changed a moment ago is seen right away.
 * Cache files are per-engineer (the path is in your `$HOME`), so different engineers running against the same UptimeRobot account don't share state.
 * If you need to force a fresh read, delete the directory:
 
@@ -56,7 +67,7 @@ To keep the per-item API cost down when the role loops a CRUD module over a long
     rm -rf ~/.cache/ansible-uptimerobot/
     ```
 
-Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMonitors` + 56× `getAlertContacts` + 56× `getMWindows` to one of each (the rest hit cache). Idempotent re-runs of the same playbook within a minute are nearly free.
+Typical impact: a `--check` run over 56 monitors goes from 56 times the list of monitors, alert contacts and maintenance windows to one of each (the rest hit cache). Idempotent re-runs of the same playbook within a minute are nearly free.
 
 
 ## Requirements
@@ -70,33 +81,99 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
 `uptimerobot`
 
-* Runs everything: maintenance windows, then monitors, then public status pages, then alert-contact cleanup.
+* Runs everything: alert contacts, then maintenance windows, then monitors, then providers, then public status pages.
 * Triggers: none.
 
-`uptimerobot:mwindow`
+`uptimerobot:mwindows`
 
 * Apply maintenance windows only.
 
-`uptimerobot:monitor`
+`uptimerobot:monitors`
 
-* Apply monitors only. Maintenance windows referenced by name must already exist.
+* Apply monitors only. Alert contacts and maintenance windows referenced by name must already exist.
 
-`uptimerobot:psp`
+`uptimerobot:providers`
+
+* Apply providers only.
+
+`uptimerobot:psps`
 
 * Apply public status pages only. Monitors referenced by name must already exist.
 
-`uptimerobot:alert_contact`
+`uptimerobot:alert_contacts`
 
-* Delete the listed alert contacts only.
+* Apply alert contacts only.
+
+`uptimerobot:report`
+
+* Only report the monitors missing in the inventory and the maintenance windows no monitor uses.
 
 
 ## Optional Role Variables
 
 `uptimerobot__alert_contacts`
 
-* Stale alert contacts to delete. UptimeRobot API v2 does not allow creating or editing alert contacts (web-UI only), so this list is delete-only. Each entry needs `state: 'absent'` plus either `id` or `friendly_name`.
+* List of alert contacts to manage. E-mail contacts and webhooks can be created and changed, every other contact of the user the API key belongs to can only be deleted. The contacts of the team are managed in the UptimeRobot web UI.
 * Type: List of dictionaries.
 * Default: `[]`
+
+* Subkeys:
+
+    * `friendly_name`:
+
+        * Mandatory unless `id` is given. Display name of the contact, which identifies it.
+        * Type: String.
+
+    * `id`:
+
+        * Optional. Numeric ID of the contact. Takes precedence over `friendly_name`, which then renames the contact.
+        * Type: Number.
+
+    * `type`:
+
+        * Mandatory on create. `'email'` or `'webhook'`.
+        * Type: String.
+
+    * `value`:
+
+        * Mandatory on create. The e-mail address or the URL to notify.
+        * Type: String.
+
+    * `notify_on`:
+
+        * Optional. The events the contact is notified about: `'up_and_down'`, `'down'`, `'up'` or `'none'`.
+        * Type: String.
+
+    * `ssl_expiration_reminder`:
+
+        * Optional. Whether the contact is reminded of expiring TLS certificates and domains.
+        * Type: Bool.
+
+    * `status`:
+
+        * Optional. `'active'` or `'paused'`. E-mail contacts only.
+        * Type: String.
+
+    * `post_value`:
+
+        * Optional. What a webhook sends, as a JSON object.
+        * Type: Dictionary or string.
+
+    * `send_as_json`, `send_as_post_parameters`, `send_as_query_string`:
+
+        * Optional. How a webhook sends its data.
+        * Type: Bool.
+
+    * `custom_http_headers`:
+
+        * Optional. HTTP headers a webhook sends along.
+        * Type: Dictionary.
+
+    * `state`:
+
+        * Optional. `'present'` or `'absent'`.
+        * Type: String.
+        * Default: `'present'`
 
 `uptimerobot__api_key`
 
@@ -110,6 +187,12 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 * Type: String.
 * Default: `''` (the modules then probe `~/.uptimerobot`).
 
+`uptimerobot__monitor_defaults`
+
+* Options that apply to every monitor in `uptimerobot__monitors` that does not set them itself, to keep the list of monitors short. Takes every subkey of `uptimerobot__monitors` except `friendly_name`. A value is replaced as a whole: a monitor with its own `mwindows` list gets only those windows, and `mwindows: []` gives it none.
+* Type: Dictionary.
+* Default: `{}`
+
 `uptimerobot__monitors`
 
 * List of monitors to manage. The role synthesises each monitor's `friendly_name` as `'<prefix> <url-without-protocol>'` (a Linuxfabrik convention to keep monitor names self-documenting and groupable). To use a literal name instead, pass `friendly_name` directly.
@@ -120,7 +203,7 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
     * `prefix`:
 
-        * Optional. Customer / project / inventory prefix that gets prepended to the synthesised `friendly_name`. To keep names readable, the prefix is collapsed when the URL host already starts with it (e.g. `prefix: '001'` plus URL `https://001-app.example.com/login` becomes friendly_name `001-app.example.com/login` instead of `001 001-app.example.com/login`).
+        * Optional. Customer / project / inventory prefix that gets prepended to the synthesised `friendly_name`. To keep names readable, the prefix is collapsed when the URL host already starts with it (e.g. `prefix: '001'` plus URL `https://001-app.example.com/login` becomes friendly_name `001-app.example.com/login` instead of `001 001-app.example.com/login`). Without a prefix, the name is the URL without the protocol. Usually set once in `uptimerobot__monitor_defaults`.
         * Type: String.
 
     * `url`:
@@ -145,73 +228,110 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
     * `port`:
 
-        * Optional. TCP port for `type: 'port'`. Required with `sub_type: 'custom'`, and takes precedence over the port of any other `sub_type`.
+        * Optional. TCP port for `type: 'port'`. Required on create unless `sub_type` names a preset, and takes precedence over the port of any `sub_type`.
         * Type: Number.
 
     * `keyword_type` / `keyword_case_type` / `keyword_value`:
 
-        * Optional. For `type: 'keyw'`. `keyword_type` is `'exist'` (alert when keyword is present) or `'notex'` (alert when keyword is missing). `keyword_case_type` is `'cs'` or `'ci'`. `keyword_value` is the literal string searched for in the response body.
+        * Optional. For `type: 'keyw'`. `keyword_type` is `'exist'` (alert when keyword is present) or `'notex'` (alert when keyword is missing). `keyword_case_type` is `'cs'` or `'ci'`; a keyword monitor is created with `'cs'` unless told otherwise. `keyword_value` is the literal string searched for in the response body. `keyword_type` and `keyword_value` are required when creating a keyword monitor.
         * Type: String.
 
     * `interval`:
 
-        * Optional. Check interval in seconds. UptimeRobot enforces a per-plan minimum (e.g. 30s on Pro).
+        * Optional. Check interval in seconds. UptimeRobot enforces a per-plan minimum. A monitor is created with `300` unless told otherwise.
         * Type: Number.
 
     * `timeout`:
 
-        * Optional. Per-check timeout in seconds.
+        * Optional. Per-check timeout in seconds, at most `60`. Not used by `type: 'beat'`. A monitor is created with `30` unless told otherwise.
+        * Type: Number.
+
+    * `grace_period`:
+
+        * Optional. For `type: 'beat'`: seconds to wait past the expected heartbeat before alerting.
         * Type: Number.
 
     * `status`:
 
-        * Optional. `'up'` un-pauses the monitor, `'paused'` pauses it. Only honoured on update.
+        * Optional. `'up'` resumes the monitor, `'paused'` pauses it. A monitor created with `'paused'` is paused right after its creation.
         * Type: String.
 
     * `http_method`:
 
-        * Optional. HTTP method for HTTP(S) monitors (`'get'`, `'head'`, `'post'`, `'put'`, `'patch'`, `'delete'`, `'options'`).
+        * Optional. HTTP method for HTTP(S) monitors (`'get'`, `'head'`, `'post'`, `'put'`, `'patch'`, `'delete'`, `'options'`). UptimeRobot uses `'head'` unless told otherwise.
         * Type: String.
 
     * `http_username` / `http_password` / `http_auth_type`:
 
-        * Optional. Auth credentials for HTTP(S) monitors. `http_auth_type` is `'basic'` or `'digest'`.
+        * Optional. Auth credentials for HTTP(S) monitors. `http_auth_type` is `'basic'`, `'bearer'`, `'digest'` or `'none'`.
         * Type: String.
 
-    * `post_type` / `post_value` / `post_content_type`:
+    * `post_type` / `post_value`:
 
-        * Optional. Request body payload for `POST` / `PUT` / `PATCH` checks. `post_type` is `'key-value'` or `'raw data'`. `post_content_type` is `'text/html'` or `'application/json'` (`'content/json'` is accepted as well).
+        * Optional. Request body payload for `POST` / `PUT` / `PATCH` checks. `post_type` is `'key-value'` or `'raw data'`, which is sent as JSON. A `post_value` that holds a JSON object or array is sent as such.
         * Type: String.
 
     * `custom_http_headers`:
 
-        * Optional. Extra HTTP headers. Pass a JSON string or a dict.
+        * Optional. Extra HTTP headers. Pass a dict or a JSON object string. The headers are replaced as a whole.
         * Type: Dict / String.
 
-    * `custom_http_statuses`:
+    * `accepted_statuscodes`:
 
-        * Optional. Override which HTTP status codes count as up vs. down. UptimeRobot wire format applies (see UptimeRobot's documentation).
-        * Type: String.
+        * Optional. HTTP status codes that count as up, as codes (`'401'`), inclusive ranges (`'200-299'`) or classes (`'2xx'`). Every other code counts as down. Without it, UptimeRobot treats 2xx and 3xx codes as up.
+        * Type: List of strings.
 
     * `ignore_ssl_errors`:
 
         * Optional. If `true`, accept invalid / self-signed TLS certificates.
         * Type: Bool.
 
-    * `disable_domain_expire_notifications`:
+    * `ssl_expiration_reminder`:
 
-        * Optional. `'disable'` silences UptimeRobot's domain-expiry warnings, `'enable'` keeps them on.
+        * Optional. Whether UptimeRobot notifies when the TLS certificate is about to expire.
+        * Type: Bool.
+
+    * `domain_expiration_reminder`:
+
+        * Optional. Whether UptimeRobot notifies when the domain is about to expire.
+        * Type: Bool.
+
+    * `follow_redirects`:
+
+        * Optional. Whether the check follows HTTP redirects.
+        * Type: Bool.
+
+    * `tags`:
+
+        * Optional. Tags of the monitor. UptimeRobot creates a missing tag. The list is replaced on every run.
+        * Type: List of strings.
+
+    * `group`:
+
+        * Optional. Name of an existing monitor group to put the monitor into. An empty string takes it out of its group.
         * Type: String.
 
     * `alert_contacts`:
 
-        * Optional. List of `{friendly_name | id, threshold, recurrence}` dicts referencing existing alert contacts. `threshold` is the alert delay in seconds (0 = immediately), `recurrence` is the re-alert interval in minutes (0 = no recurrence).
-        * Type: List of dictionaries.
+        * Optional. Existing alert contacts to notify, each given as its friendly name. A monitor is created without contacts unless told otherwise. An item may also be a `{friendly_name | id, threshold, recurrence}` dict, whose `threshold` and `recurrence` then override `alert_threshold` and `alert_recurrence` for that contact.
+        * Type: List of strings or dictionaries.
+
+    * `alert_recurrence`:
+
+        * Optional. Re-alert interval in minutes for the `alert_contacts` (0 = no recurrence).
+        * Type: Number.
+        * Default: `0`
+
+    * `alert_threshold`:
+
+        * Optional. Alert delay in minutes for the `alert_contacts` (0 = immediately).
+        * Type: Number.
+        * Default: `0`
 
     * `mwindows`:
 
-        * Optional. List of `{friendly_name | id}` dicts referencing existing maintenance windows.
-        * Type: List of dictionaries.
+        * Optional. Existing maintenance windows during which the monitor does not alert, each given as its friendly name. An item may also be a `{friendly_name | id}` dict.
+        * Type: List of strings or dictionaries.
 
     * `state`:
 
@@ -220,7 +340,7 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
 `uptimerobot__mwindows`
 
-* List of maintenance windows to manage. The role synthesises each window's `friendly_name` as `'<type> [<value>] <start_time>-<end_time>'` (e.g. `weekly mon 03:30-05:30`). Pass `friendly_name` to override.
+* List of maintenance windows to manage. The role synthesises each window's `friendly_name` as `'<type> [<value>] <start_time>-<end_time>'` (e.g. `weekly mon 03:30-05:30`). Pass `friendly_name` to override. With a synthesised name, a changed schedule changes the name and therefore creates a new window next to the old one; with a `friendly_name`, the schedule of the window is changed in place.
 * Type: List of dictionaries.
 * Default: `[]`
 
@@ -233,14 +353,14 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
     * `value`:
 
-        * For `type: 'weekly'`: day-of-week (`'mon'`..`'sun'`).
-        * For `type: 'monthly'`: day-of-month (`'1'`..`'31'`).
+        * For `type: 'weekly'`: day-of-week (`'mon'`..`'sun'`), several joined by a dash (`'mon-wed-fri'`).
+        * For `type: 'monthly'`: day-of-month (`'1'`..`'31'`, `'-1'` for the last day), several joined by a dash (`'1-15'`).
         * Otherwise: unused.
         * Type: String.
 
     * `start_time`:
 
-        * Mandatory on create. For `type: 'once'`: an RFC3339 timestamp. For `type: 'daily'` / `'weekly'` / `'monthly'`: `'HH:MM'`.
+        * Mandatory on create. For `type: 'once'`: `'YYYY-MM-DD HH:MM'`. For `type: 'daily'` / `'weekly'` / `'monthly'`: `'HH:MM'`. In the time zone of the UptimeRobot account.
         * Type: String.
 
     * `end_time`:
@@ -255,7 +375,7 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
     * `status`:
 
-        * Optional. `'active'` or `'paused'`. Only honoured on update.
+        * Optional. `'active'` or `'paused'`. A window created with `'paused'` is paused right after its creation.
         * Type: String.
 
     * `friendly_name`:
@@ -267,6 +387,67 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
         * Optional. `'present'` (default) or `'absent'`.
         * Type: String.
+
+`uptimerobot__providers`
+
+* List of third-party providers whose status page UptimeRobot tracks. UptimeRobot alerts the given alert contacts when the provider reports an outage. There is one entry per provider, and UptimeRobot names the monitor after the provider. Unlike a monitor, a provider has no interval, cannot be paused and cannot be assigned to a maintenance window.
+* Type: List of dictionaries.
+* Default: `[]`
+
+* Subkeys:
+
+    * `name`:
+
+        * Mandatory. Name of the provider as listed in the UptimeRobot catalog, for example `'Cloudflare'`. If no provider has this name, the run fails and lists the catalog entries that come close.
+        * Type: String.
+
+    * `components`:
+
+        * Optional. Parts of the provider to track, so that an incident elsewhere does not alert. Each item is the name of a component as shown on the status page of the provider. A component that has children stands for itself and all of its children. If a name occurs more than once, give its parent as well, separated by ` > `, for example `'CH-DK-2 > Compute'`. If a name does not match, the run fails and lists the components of the provider. An empty list tracks the whole provider.
+        * Type: List of strings.
+        * Default: the whole provider
+
+    * `severity`:
+
+        * Optional. Which incidents alert: `'all'`, `'major'` (major outages only) or `'none'`.
+        * Type: String.
+        * Default: `'all'`
+
+    * `incremental_updates`:
+
+        * Optional. Whether to also alert on each update the provider posts to an incident that already alerted.
+        * Type: Bool.
+        * Default: `false`
+
+    * `maintenance_notifications`:
+
+        * Optional. Whether to alert on maintenance the provider announces.
+        * Type: Bool.
+        * Default: `true`
+
+    * `alert_contacts`:
+
+        * Optional. Alert contacts to notify, in the same form as for a monitor.
+        * Type: List.
+        * Default: none
+
+    * `alert_threshold`:
+
+        * Optional. Minutes to wait before alerting, for every alert contact that does not set its own `threshold`.
+        * Type: Number.
+        * Default: `0`
+
+    * `alert_recurrence`:
+
+        * Optional. Minutes after which the alert is repeated, for every alert contact that does not set its own `recurrence`.
+        * Type: Number.
+        * Default: `0`
+
+    * `state`:
+
+        * Optional. `'present'` or `'absent'`.
+        * Type: String.
+        * Default: `'present'`
 
 `uptimerobot__psps`
 
@@ -283,17 +464,22 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
     * `monitors`:
 
-        * Optional. List of `{friendly_name | id}` dicts referencing existing monitors. An empty / missing list publishes all monitors of the account.
-        * Type: List of dictionaries.
+        * Optional. Existing monitors to show, each given as its friendly name or as a `{friendly_name | id}` dict. An empty list removes all monitors from the page.
+        * Type: List.
+
+    * `all_monitors`:
+
+        * Optional. If `true`, the page shows every monitor of the account, including those created later. Not together with `monitors`.
+        * Type: Bool.
 
     * `custom_domain` / `custom_url`:
 
-        * Optional. Custom domain to host the status page (e.g. `'status.example.com'`). `custom_url` is an alias for compatibility with older inventories. Mutually exclusive.
+        * Optional. Custom domain to host the status page (e.g. `'status.example.com'`). `custom_url` is an alias for compatibility with older inventories. An empty string removes the domain.
         * Type: String.
 
     * `password`:
 
-        * Optional. Password-protect the page.
+        * Optional. Password-protect the page. An empty string removes the protection.
         * Type: String.
 
     * `sort`:
@@ -303,12 +489,12 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
 
     * `hide_url_links`:
 
-        * Optional. If `true`, the page does not show the underlying URLs.
+        * Optional. If `true`, the page does not show the "Powered by UptimeRobot" link.
         * Type: Bool.
 
     * `status`:
 
-        * Optional. `'active'` or `'paused'`. Only honoured on update.
+        * Optional. `'active'` or `'paused'`. A page created with `'paused'` is paused right after its creation.
         * Type: String.
 
     * `state`:
@@ -316,9 +502,16 @@ Typical impact: a `--check` run over 56 monitors goes from ~56× 4 page `getMoni
         * Optional. `'present'` (default) or `'absent'`.
         * Type: String.
 
+`uptimerobot__report_drift`
+
+* Whether the role reports the monitors missing in the inventory and the maintenance windows no monitor uses at the end of a run.
+* Type: Bool.
+* Default: `true`
+
+
 ## Example Inventory
 
-A complete `group_vars/lfops_uptimerobot.yml` covering all four lists:
+A complete `group_vars/lfops_uptimerobot.yml` covering all five lists:
 
 ```yaml
 uptimerobot__api_key: "{{ lookup('linuxfabrik.lfops.bitwarden_item', {
@@ -345,33 +538,68 @@ uptimerobot__mwindows:
     status: 'active'
     state: 'present'
 
+# what most monitors have in common
+uptimerobot__monitor_defaults:
+  prefix: '001'
+  interval: 60
+  http_method: 'get'
+  alert_contacts:
+    - 'monitoring@example.com'
+  alert_threshold: 1
+  mwindows:
+    - 'weekly mon 03:30-05:30'
+
 uptimerobot__monitors:
-  - prefix: '001'
-    url: 'https://www.example.com/index.php/login'
-    interval: 120
-    http_method: 'get'
-    alert_contacts:
-      - friendly_name: 'monitoring@example.com'
-        threshold: 1
-        recurrence: 0
+  - url: 'https://www.example.com/index.php/login'
+
+  - url: 'https://shop.example.com'
+    interval: 300
     mwindows:
-      - friendly_name: 'weekly mon 03:30-05:30'
+      - 'daily 21:22-21:32'
+      - 'weekly mon 03:30-05:30'
+
+  # only the Basic Auth prompt counts as up, a 200 would mean the area is public
+  - url: 'https://protected.example.com'
+    accepted_statuscodes:
+      - '401'
+
+  # third-party service, alerts during our maintenance window as well
+  - url: 'https://status.example.org'
+    mwindows: []
+
+  - url: 'https://legacy.example.com'
+    state: 'absent'
+
+uptimerobot__providers:
+  - name: 'GitHub'
+    severity: 'major'
+    alert_contacts:
+      - 'monitoring@example.com'
     state: 'present'
 
-  - prefix: '001'
-    url: 'https://legacy.example.com'
-    state: 'absent'
+  # only what is in use: one zone, plus the services that have no zone
+  - name: 'Exoscale'
+    components:
+      - 'CH-DK-2 > Compute'
+      - 'CH-DK-2 > Managed Private Networks'
+      - 'Global'
+    alert_contacts:
+      - 'monitoring@example.com'
+    state: 'present'
 
 uptimerobot__psps:
   - friendly_name: 'Status - example.com'
-    custom_url: 'status.example.com'
+    custom_domain: 'status.example.com'
     monitors:
-      - friendly_name: '001 www.example.com/index.php/login'
+      - '001 www.example.com/index.php/login'
     sort: 'a-z'
     status: 'active'
     state: 'present'
 
 uptimerobot__alert_contacts:
+  - friendly_name: 'monitoring@example.com'
+    type: 'email'
+    value: 'monitoring@example.com'
   - id: 7068316
     state: 'absent'
 ```
@@ -385,7 +613,7 @@ The shipped playbook already targets `hosts: lfops_uptimerobot` internally, so p
 ansible-playbook --inventory path/to/inventory linuxfabrik.lfops.uptimerobot
 
 # Only push maintenance windows:
-ansible-playbook --inventory path/to/inventory linuxfabrik.lfops.uptimerobot --tags uptimerobot:mwindow
+ansible-playbook --inventory path/to/inventory linuxfabrik.lfops.uptimerobot --tags uptimerobot:mwindows
 
 # Dry-run with per-resource diff output:
 ansible-playbook --inventory path/to/inventory linuxfabrik.lfops.uptimerobot --check --diff
@@ -477,7 +705,7 @@ To bulk-pause / -resume monitors or status pages, loop the matching CRUD module 
 
 The CRUD modules emit verbose output through three channels — useful when iterating against a live API:
 
-* **`module.log()`** lines go to syslog under the tag `ansible-linuxfabrik.lfops.uptimerobot_<resource>` (the full collection FQDN; that's the identifier Ansible uses when calling modules through a collection). They cover: API-key resolution source, lookup result (existing monitor / window / PSP found or not), every HTTP POST (endpoint plus sanitised key list — API key and passwords are masked), pagination page count, response status, diff field list.
+* **`module.log()`** lines go to syslog under the tag `ansible-linuxfabrik.lfops.uptimerobot_<resource>` (the full collection FQDN; that's the identifier Ansible uses when calling modules through a collection). They cover: API-key resolution source, lookup result (existing monitor / window / PSP found or not), every HTTP request (method and path plus the names of the fields sent, never their values), response status, diff field list.
 * **`module.warn()`** is used on rate-limit retries (HTTP 429) so the playbook output shows how often the modules had to back off.
 * The **`debug`** key in every module's return value carries a structured summary (`operation`, `friendly_name`, resource id, `diff_fields` or `sent_keys`).
 

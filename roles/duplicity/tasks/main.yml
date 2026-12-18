@@ -57,6 +57,33 @@
     ansible.builtin.debug:
       var: 'duplicity__backup_sources__combined_var'
 
+  # keyboxd, the GnuPG daemon for the public keys on RHEL 10, locks the key database. If
+  # /run/user/0 appears after it started, gpg looks for its socket there, no longer finds the
+  # daemon and waits in vain for the lock, so the tasks below fail with "Failed to list current
+  # keys.". The first line of the lock file is the PID of the daemon. A keyboxd that gpg reaches
+  # keeps running. duba does the same before a backup, see stop_unreachable_keyboxd().
+  # Verified with GnuPG 2.4.5 on Rocky 10.
+  - name: 'kill <PID of keyboxd> # if gpg cannot reach it'
+    ansible.builtin.shell: |
+      set -o pipefail
+      lock="$(gpgconf --list-dirs homedir)/public-keys.d/pubring.db.lock"
+      [[ -f "$lock" ]] || exit 0
+      read -r pid < "$lock"
+      [[ "$(cat "/proc/$pid/comm" 2>/dev/null)" == 'keyboxd' ]] || exit 0
+      gpg-connect-agent --keyboxd --no-autostart 'GETINFO pid' /bye 2>/dev/null \
+          | grep --line-regexp "D $pid" > /dev/null && exit 0
+      kill "$pid"
+      for _ in {1..20}; do
+          sleep 0.5
+          [[ -d "/proc/$pid" ]] || { echo "stopped keyboxd (PID $pid)"; exit 0; }
+      done
+      echo "keyboxd (PID $pid) locks the key database and does not stop" >&2
+      exit 1
+    args:
+      executable: '/bin/bash'
+    register: '__duplicity__keyboxd_result'
+    changed_when: '"stopped keyboxd" in __duplicity__keyboxd_result["stdout"]'
+
   - name: 'Generate local gpg key'
     linuxfabrik.lfops.gpg_key:
       name_real: 'duplicity'

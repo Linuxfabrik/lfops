@@ -1,0 +1,18 @@
+{#- 2026121001. JSON has no comments, so this file carries no ansible_managed header. -#}
+{# Based on bitwarden/server cc3ec2b76 util/Setup/Templates/AppId.hbs, see
+   bitwarden-server-upstream-sync in tools/maintenance.yml #}
+{
+  "trustedFacets": [
+    {
+      "version": {
+        "major": 1,
+        "minor": 0
+      },
+      "ids": [
+        "{{ __bitwarden_server__url }}",
+        "ios:bundle-id:com.8bit.bitwarden",
+        "android:apk-key-hash:dUGFzUzf3lmHSLBDBIv+WaFyZMI"{# gitleaks:allow (public signing key hash of the Bitwarden app, upstream AppId.hbs) #}
+      ]
+    }
+  ]
+}

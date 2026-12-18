@@ -1,0 +1,43 @@
+- block:
+
+  - name: 'Check variable constraints'
+    ansible.builtin.assert:
+      that:
+        - 'ansible_facts["os_family"] == "Windows"'
+        - 'w32time__type != "NTP" or w32time__ntp_servers | length > 0'
+      quiet: true
+      fail_msg: 'w32time: Runs on Windows only, and needs `w32time__ntp_servers` if `w32time__type` is `NTP`.'
+
+  tags:
+    - 'always'
+
+
+- block:
+
+  - name: 'w32tm /config /manualpeerlist:"{{ __w32time__ntp_server }}"'
+    ansible.windows.win_regedit:
+      path: 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters'
+      name: 'NtpServer'
+      data: '{{ __w32time__ntp_server }}'
+      type: 'string'
+    when:
+      - 'w32time__type == "NTP"'
+    notify: 'w32time: restart w32time'
+
+  - name: 'w32tm /config /syncfromflags:{{ (w32time__type == "NTP") | ternary("manual", "domhier") }}'
+    ansible.windows.win_regedit:
+      path: 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters'
+      name: 'Type'
+      data: '{{ w32time__type }}'
+      type: 'string'
+    notify: 'w32time: restart w32time'
+
+  # Outside of a domain, Windows may start the service on demand only.
+  - name: 'Set-Service -Name w32time -StartupType Automatic -Status Running'
+    ansible.windows.win_service:
+      name: 'w32time'
+      start_mode: 'auto'
+      state: 'started'
+
+  tags:
+    - 'w32time'

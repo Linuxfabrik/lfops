@@ -1,0 +1,126 @@
+- block:
+
+  - name: 'Check variable constraints'
+    ansible.builtin.assert:
+      that:
+        - 'ansible_facts["os_family"] == "Windows"'
+        - 'duplicati__login["username"] | d("") | length > 0'
+        - 'duplicati__login["password"] | d("") | length > 0'
+        - 'duplicati__passphrase | length > 0'
+        - 'duplicati__backend != "smb" or (duplicati__smb_server | length > 0 and duplicati__smb_share | length > 0)'
+        - 'duplicati__mail_url | length == 0 or (duplicati__mail_from | length > 0 and duplicati__mail_to | length > 0)'
+        - 'duplicati__schedule_time is match("^([01][0-9]|2[0-3]):[0-5][0-9]$")'
+        - 'duplicati__backup_sources__combined_var | rejectattr("state", "defined") | list | length
+          + duplicati__backup_sources__combined_var | selectattr("state", "defined") | rejectattr("state", "eq", "absent") | list | length > 0'
+      quiet: true
+      fail_msg: 'duplicati: Runs on Windows only and needs a login, a passphrase and at least one backup source. The backend `smb` also needs `duplicati__smb_server` and `duplicati__smb_share`, `duplicati__mail_url` needs `duplicati__mail_from` and `duplicati__mail_to`, and `duplicati__schedule_time` has to be HH:MM.'
+
+  tags:
+    - 'always'
+
+
+- block:
+
+  - name: 'Get the installed version of Duplicati'
+    ansible.windows.win_powershell:
+      script: |
+        $Ansible.Changed = $false
+        $exe = Get-Item -Path '{{ __duplicati__install_dir }}\Duplicati.CommandLine.exe' -ErrorAction SilentlyContinue
+        if ($exe) { $exe.VersionInfo.FileVersion } else { '' }
+    register: '__duplicati__installed_version'
+    check_mode: false # read-only
+
+  - name: 'Install Duplicati {{ duplicati__version }}'
+    ansible.builtin.include_tasks:
+      file: 'install.yml'
+      apply:
+        tags:
+          - 'duplicati'
+    when:
+      - '__duplicati__installed_version["output"] | join("") | trim != duplicati__version | split("_") | first'
+
+  tags:
+    - 'duplicati'
+
+
+- block:
+
+  - name: 'mkdir {{ __duplicati__config_dir }}'
+    ansible.windows.win_file:
+      path: '{{ __duplicati__config_dir }}'
+      state: 'directory'
+    register: '__duplicati__config_dir_result'
+
+  # The directory holds the passphrase and the login of the backup target. By SID, since the
+  # names of the accounts are translated.
+  - name: 'Grant SYSTEM and the administrators full access to {{ __duplicati__config_dir }}'
+    ansible.windows.win_acl:
+      path: '{{ __duplicati__config_dir }}'
+      user: '{{ item }}'
+      rights: 'FullControl'
+      type: 'allow'
+      inherit: 'ContainerInherit, ObjectInherit'
+      propagation: 'None'
+      state: 'present'
+    loop:
+      - 'S-1-5-18'
+      - 'S-1-5-32-544'
+    when:
+      - 'not (ansible_check_mode and __duplicati__config_dir_result is changed)'
+
+  - name: 'Remove the inherited access to {{ __duplicati__config_dir }}'
+    ansible.windows.win_acl_inheritance:
+      path: '{{ __duplicati__config_dir }}'
+      reorganize: false
+      state: 'absent'
+    when:
+      - 'not (ansible_check_mode and __duplicati__config_dir_result is changed)'
+
+  - name: 'Deploy {{ __duplicati__config_dir }}\duplicati.ps1'
+    ansible.windows.win_template:
+      backup: true
+      src: 'Program Files/Linuxfabrik/Duplicati/duplicati.ps1.j2'
+      dest: '{{ __duplicati__config_dir }}\duplicati.ps1'
+
+  # No `backup: true`, the copies would keep old secrets.
+  - name: 'Deploy the parameter files to {{ __duplicati__config_dir }}'
+    ansible.windows.win_template:
+      src: 'Program Files/Linuxfabrik/Duplicati/parameters.txt.j2'
+      dest: '{{ __duplicati__config_dir }}\{{ item }}'
+    loop:
+      - 'backup.txt'
+      - 'other.txt'
+    diff: false # the files hold secrets
+
+  tags:
+    - 'duplicati'
+    - 'duplicati:configure'
+
+
+- block:
+
+  - name: 'schtasks /Create /TN "Linuxfabrik Duplicati Backup"'
+    ansible.windows.win_scheduled_task:
+      name: 'Linuxfabrik Duplicati Backup'
+      description: 'Daily backup with Duplicati. Managed by Ansible, do not edit.'
+      actions:
+        - path: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+          arguments: '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{{ __duplicati__config_dir }}\duplicati.ps1" backup'
+      triggers:
+        - type: 'daily'
+          start_boundary: '2026-01-01T{{ duplicati__schedule_time }}:00'
+      username: 'S-1-5-18' # SYSTEM, needed for the snapshot
+      run_level: 'highest'
+      allow_demand_start: true
+      disallow_start_if_on_batteries: false
+      stop_if_going_on_batteries: false
+      multiple_instances: 2 # do not start a second backup next to a running one
+      start_when_available: true # make up for a backup missed while the host was down
+      enabled: '{{ duplicati__task_enabled | bool }}'
+      state: 'present'
+
+  tags:
+    - 'duplicati'
+    - 'duplicati:configure'
+    - 'duplicati:dump'
+    - 'duplicati:state'

@@ -13,7 +13,8 @@ get() {
     printf 'url = "%s"\n' "$1" | curl --fail --silent --show-error --location --config - "${@:2}"
 }
 
+# The exit code is 1, unless a second argument names another one.
 fail() {
     echo "$1" >&2
-    exit 1
+    exit "${2:-1}"
 }

@@ -122,6 +122,39 @@
         index_var: '__molecule__index'
         label: '{{ item["name"] }}'
 
+    # Offers one group at a time. The target's own openssl knows the same groups as its httpd, so
+    # `openssl list` tells which of the hybrids have to be accepted.
+    - name: 'openssl list -kem-algorithms'
+      ansible.builtin.command: 'openssl list -kem-algorithms'
+      register: '__molecule__kem_algorithms_result'
+      changed_when: false
+      failed_when: '__molecule__kem_algorithms_result["rc"] not in [0, 1]' # 1: unknown option in OpenSSL 1.1.1
+
+    - name: 'openssl s_client -groups <group> <protocol>'
+      ansible.builtin.shell:
+        cmd: >-
+          openssl s_client -connect 127.0.0.1:443
+          -servername '{{ apache_httpd__vhosts__group_var[0]["conf_server_name"] }}'
+          -groups '{{ item[0] }}' {{ item[1] }} </dev/null 2>&1
+        executable: '/bin/bash'
+      register: '__molecule__tls_groups_result'
+      changed_when: false
+      failed_when: false # a rejected group is an expected outcome, asserted below
+      loop: '{{ ["P-256", "P-384", "X25519"] | product(["-tls1_2", "-tls1_3"])
+          | list + [["SecP384r1MLKEM1024", "-tls1_3"], ["X25519MLKEM768", "-tls1_3"]] }}'
+
+    - name: 'Assert Apache accepts P-384 and the hybrids OpenSSL supports, but neither X25519 nor P-256'
+      ansible.builtin.assert:
+        that: '(item["stdout"] is search("Cipher is (TLS_|ECDHE-)")) == __molecule__accepted'
+        fail_msg: '{{ item["item"] | join(" ") }}: expected accepted={{ __molecule__accepted }}, got: {{ item["stdout"] }}'
+        quiet: true
+      loop: '{{ __molecule__tls_groups_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] | join(" ") }}'
+      vars:
+        __molecule__accepted: '{{ item["item"][0] == "P-384"
+            or ("MLKEM" in item["item"][0] and item["item"][0] in __molecule__kem_algorithms_result["stdout"]) }}'
+
     # The server's own log goes to syslog, where LogLevel also applies to the `notice` line Apache
     # writes once it is up (AH00489, "resuming normal operations"); with `warn` that line is missing
     # from the journal. Its presence also proves that the absence of AH01906 below means something:
@@ -160,10 +193,8 @@
     # --resolve points the name at the host itself, so no DNS is needed for names that exist only in
     # this scenario. --insecure because the certificates are self-signed; this weakens nothing that
     # is under test, since ALPN happens during the handshake either way.
-    # A GET, not --head: the app vHost template only permits the methods in allowed_http_methods,
-    # which defaults to GET and OPTIONS, so a HEAD would be answered with 405 by the rewrite rules
-    # rather than by the application. --output /dev/null throws the body away and leaves
-    # --write-out to report the negotiated version and the status.
+    # --output /dev/null throws the body away and leaves --write-out to report the negotiated
+    # version and the status.
     - name: 'curl --http2 https://<vhost>/' # noqa command-instead-of-module (ansible.builtin.uri speaks HTTP/1.1 only and cannot report the negotiated protocol)
       ansible.builtin.command: >-
         curl --silent --insecure --http2
@@ -212,6 +243,35 @@
       ansible.builtin.assert:
         that: '__molecule__apache_httpd_curl_http11_result["stdout"] == "1.1 200"'
         fail_msg: 'a client refusing HTTP/2 got "{{ __molecule__apache_httpd_curl_http11_result["stdout"] }}", expected "1.1 200"'
+
+    # None of the served vHosts sets allowed_http_methods, so they get the template default. HEAD
+    # has to pass (RFC 9110 requires it wherever GET works, and link checkers and monitoring send
+    # it), while a method outside the default list still has to end in the 405 of the rewrite rules.
+    - name: 'curl --request <method> https://<vhost>/' # noqa command-instead-of-module (ansible.builtin.uri cannot pin the name to 127.0.0.1 the way --resolve does)
+      ansible.builtin.command: >-
+        curl --silent --insecure
+        --resolve {{ item[0]["conf_server_name"] }}:443:127.0.0.1
+        {{ (item[1] == "HEAD") | ternary("--head", "--request " ~ item[1]) }}
+        --output /dev/null
+        --write-out '%{http_code}'
+        https://{{ item[0]["conf_server_name"] }}/
+      register: '__molecule__apache_httpd_curl_method_result'
+      changed_when: false
+      loop: '{{ __molecule__served_vhosts | product(["HEAD", "PUT"]) | list }}'
+      loop_control:
+        label: '{{ item[1] }} {{ item[0]["conf_server_name"] }}'
+
+    - name: 'Assert HEAD is allowed and PUT is not'
+      ansible.builtin.assert:
+        that: 'item["stdout"] == __molecule__expected'
+        fail_msg: >-
+          {{ item["item"][1] }} on {{ item["item"][0]["conf_server_name"] }} answered
+          "{{ item["stdout"] }}", expected "{{ __molecule__expected }}"
+      vars:
+        __molecule__expected: '{{ (item["item"][1] == "HEAD") | ternary("200", "405") }}'
+      loop: '{{ __molecule__apache_httpd_curl_method_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"][1] }} {{ item["item"][0]["conf_server_name"] }}'
 
     # The vHost answers its ServerAlias and rejects every Host header that names neither it nor its
     # ServerName, also one that only starts with the ServerName. It is the first vHost on port 443
@@ -776,3 +836,24 @@
       loop: '{{ __molecule__apache_httpd_timeout_result["results"] }}'
       loop_control:
         label: '{{ item["item"] }}'
+
+
+# The report of the files the inventory does not define, for conf-*, mods-* and sites-*. On the
+# converged host it has to stay empty: the confs, mods and the localhost vHost of the role, the
+# removed gone.example.com and the disabled disabled.example.com are all defined. A file created by
+# hand and its link have to be reported then, and nothing else. They are removed in any case, so
+# that the idempotence step and the second verify run start from the converged host.
+- name: 'Verify apache_httpd reports the files the inventory does not define'
+  hosts: 'systems_under_test'
+  gather_facts: true
+  become: true
+  tasks:
+
+    - name: 'Check the report for each type'
+      ansible.builtin.include_tasks: 'tasks/check-unmanaged.yml'
+      loop:
+        - 'conf'
+        - 'mods'
+        - 'sites'
+      loop_control:
+        loop_var: '__molecule__unmanaged_type'

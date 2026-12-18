@@ -1,0 +1,33 @@
+# Wait for the systems under test and gather their facts, exactly as every other scenario does.
+- name: 'Prepare containers for Ansible'
+  ansible.builtin.import_playbook: '../playbooks/container-prepare.yml'
+
+
+# Install Icinga 2 with the vendor "Icinga.com", which the packages in the repository of
+# openSUSE 15.4 still carry. Without it, verify.yml would pass on a host that never had to change
+# the vendor.
+- name: 'Install Icinga 2 packages of the former vendor'
+  hosts: 'systems_under_test'
+  gather_facts: false
+
+  tasks:
+
+    - name: 'zypper install icinga2=2.13.5-1.icinga'
+      ansible.builtin.command: >-
+        zypper --non-interactive --no-gpg-checks
+        --plus-repo https://packages.icinga.com/openSUSE/15.4/release/
+        install --no-recommends
+        icinga2=2.13.5-1.icinga
+        icinga2-bin=2.13.5-1.icinga
+        icinga2-common=2.13.5-1.icinga
+      changed_when: true # only prepares the container
+
+    - name: 'rpm --query --queryformat %{VENDOR} icinga2' # noqa command-instead-of-module (package_facts does not return the vendor)
+      ansible.builtin.command: 'rpm --query --queryformat %{VENDOR} icinga2'
+      register: '__molecule__vendor_result'
+      changed_when: false
+
+    - name: 'Assert that icinga2 carries the former vendor'
+      ansible.builtin.assert:
+        that: '__molecule__vendor_result["stdout"] == "Icinga.com"'
+        fail_msg: 'vendor of icinga2: {{ __molecule__vendor_result["stdout"] }}'

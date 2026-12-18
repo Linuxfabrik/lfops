@@ -225,6 +225,29 @@
     register: '__aide__timer_unit_result'
     notify: 'aide: update database'
 
+  # the post_tasks of every LFOps playbook start this unit to update the database after the run,
+  # see roles/shared/tasks/aide-update-db-after-run.yml.
+  - name: 'Deploy /usr/local/sbin/aide-update'
+    ansible.builtin.template:
+      backup: true
+      src: 'usr/local/sbin/aide-update.j2'
+      dest: '/usr/local/sbin/aide-update'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+    notify: 'aide: update database'
+
+  - name: 'Deploy /etc/systemd/system/aide-update.service'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/systemd/system/aide-update.service.j2'
+      dest: '/etc/systemd/system/aide-update.service'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+    register: '__aide__update_unit_result'
+    notify: 'aide: update database'
+
   - name: 'Reload systemd for the changed timers'
     ansible.builtin.include_role:
       name: 'shared'
@@ -238,7 +261,7 @@
     ansible.builtin.systemd:
       daemon_reload: true
     when:
-      - '__aide__service_unit_result is changed or __aide__timer_unit_result is changed or __aide__legacy_units_result is changed'
+      - '__aide__service_unit_result is changed or __aide__timer_unit_result is changed or __aide__legacy_units_result is changed or __aide__update_unit_result is changed'
 
   when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
   tags:
@@ -262,11 +285,6 @@
       name: 'aidecheck.timer'
       enabled: '{{ aide__timer_enabled | bool }}'
     notify: 'aide: update database'
-
-  - name: 'systemctl {{ aide__timer_state | regex_replace("p?ed$", "") }} aidecheck.timer'
-    ansible.builtin.service:
-      name: 'aidecheck.timer'
-      state: '{{ aide__timer_state }}'
 
   when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
   tags:
@@ -327,6 +345,22 @@
   when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
   tags:
     - 'aide'
+
+
+- block:
+
+  # after `aide --init`, not next to the enable tasks above: the jobs of the system_update role
+  # run their AIDE check on every host with an active aidecheck.timer, and on a first deploy
+  # they would find no database yet and mail that the check could not run.
+  - name: 'systemctl {{ aide__timer_state | regex_replace("p?ed$", "") }} aidecheck.timer'
+    ansible.builtin.service:
+      name: 'aidecheck.timer'
+      state: '{{ aide__timer_state }}'
+
+  when: 'not (__aide__missing_under_check_mode | d(false) | bool)'
+  tags:
+    - 'aide'
+    - 'aide:state'
 
 
 # in files of their own, so that the Molecule scenario can run exactly this code.

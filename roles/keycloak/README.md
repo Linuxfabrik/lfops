@@ -1,6 +1,6 @@
 # Ansible Role linuxfabrik.lfops.keycloak
 
-This role installs [Keycloak](https://www.keycloak.org/guides#getting-started).
+This role installs [Keycloak](https://www.keycloak.org/guides#getting-started), and optionally manages its realms, clients and realm roles.
 
 This role is compatible with the following Keycloak versions:
 
@@ -19,8 +19,15 @@ This role is compatible with the following Keycloak versions:
 * **An upgrade extracts over the existing installation.** Bump `keycloak__version` and re-run the role. Files that the new release no longer ships stay behind, and `providers/`, `themes/` and `data/` are kept. Wipe `/opt/keycloak` by hand first if you want a clean tree.
 * **`kc.sh build` only runs when it has to**, that is when the installation or `keycloak.conf` changed. It also acts as the configuration check: an invalid value aborts the run naming the option and the accepted values, before the service is restarted with it. An unknown *option name* is not caught, Keycloak ignores it silently.
 * **The bootstrap admin is provisioned once.** See `keycloak__admin_login` and "Post-Installation Steps"; the cleartext password does not stay on disk after the run.
+* **Realms, clients and realm roles are only managed if they are in the inventory.** Objects that are not listed, and settings that are not documented below or given in `settings`, stay as they are. The role manages neither users nor their passwords. The calls run on the host itself against `127.0.0.1`, so the reverse proxy does not have to publish the Admin REST API.
 * **The role does not manage TLS certificates.** It only points Keycloak at the paths given in `keycloak__https_certificate_file` and `keycloak__https_certificate_key_file`.
 * **Leaving both certificate variables empty selects edge mode**, where a reverse proxy in front of Keycloak terminates TLS. The role then sets `http-enabled=true` and `proxy-headers` itself, so Keycloak builds its URLs from the proxy's forwarded headers instead of from the internal address. Setting the two variables switches to reencrypt/passthrough, where Keycloak terminates TLS itself. See the [Keycloak reverse proxy documentation](https://www.keycloak.org/server/reverseproxy).
+
+
+## Known Limitations
+
+* The SMTP password of a realm cannot be managed, since Keycloak does not return it for comparison. Set it once in the admin console. The role keeps it, but Keycloak itself deletes it when the host of the SMTP server changes; the role then warns.
+* Keycloak only assigns client scopes (`defaultClientScopes`, `optionalClientScopes`) while it creates a client. Changing them in `settings` later aborts the run.
 
 
 ## Dependent Roles
@@ -63,6 +70,7 @@ apache_httpd__vhosts__host_var:
     allowed_http_methods:
       - 'DELETE'
       - 'GET'
+      - 'HEAD'
       - 'OPTIONS'
       - 'POST'
       - 'PUT'
@@ -103,6 +111,56 @@ Keep the order of the three `Location` sections: Apache applies them in the orde
 Keycloak rejects request bodies above 10 MiB with `413` itself, also chunked ones, and form fields above 128 KiB. The `LimitRequestBody` of the `apache_httpd` role does not apply to forwarded requests. To cap the request body on the proxy, as the CIS Apache HTTP Server Benchmark asks for, use ModSecurity, see "Limiting the Request Body on a Reverse Proxy" in the [EXAMPLES.md](https://github.com/Linuxfabrik/lfops/blob/main/roles/apache_httpd/EXAMPLES.md) of the `apache_httpd` role.
 
 
+## Managing Realms, Clients and Roles
+
+With `keycloak__realms__*_var`, `keycloak__realm_roles__*_var` and `keycloak__clients__*_var`, a host can be thrown away and rebuilt from the inventory, without its users. The role logs in with `keycloak__api_login`, a client with a service account in the `master` realm. It replaces a permanent admin user, whose password or second factor would get in the way of automation.
+
+On a fresh installation there is nothing to do by hand: the role creates the client with the bootstrap admin from `keycloak__admin_login`, and from then on no longer needs that admin.
+
+The client has the `admin` role of the `master` realm, and thus full access to every realm. Treat its secret like the password of an admin.
+
+On an existing installation whose bootstrap admin is deleted, create the client once in the admin console, in the realm `master`:
+
+1. *Clients > Create client*: set *Client ID* to `keycloak__api_login["username"]`, then *Next*.
+2. Turn *Client authentication* and *Service accounts roles* on and *Standard flow* off, then *Next* and *Save*.
+3. *Service accounts roles > Assign role > Realm roles*: assign `admin`.
+4. Keycloak 26.8.2 and newer: *Client scopes > Add client scope*: add `kc-admin-api` as *Default*. Without it, the Admin REST API refuses the client. This also applies to a client from an older version after an upgrade.
+5. *Credentials*: store the *Client Secret* as `keycloak__api_login["password"]`.
+
+To change the secret later, regenerate it there as well.
+
+This example sets up a backend that logs in with a secret, and a browser application that logs in its users:
+
+```yaml
+keycloak__api_login:
+  username: 'lfops'
+  password: 'linuxfabrik'
+keycloak__realms__host_var:
+  - name: 'example'
+    settings:
+      defaultSignatureAlgorithm: 'RS256'
+      registrationAllowed: false
+keycloak__realm_roles__host_var:
+  - realm: 'example'
+    name: 'example-reader'
+keycloak__clients__host_var:
+  - realm: 'example'
+    client_id: 'example-backend'
+    secret: 'linuxfabrik'
+    service_accounts_enabled: true
+    service_account_roles:
+      - 'example-reader'
+  - realm: 'example'
+    client_id: 'example-web'
+    public_client: true
+    standard_flow_enabled: true
+    redirect_uris:
+      - 'https://www.example.com/callback'
+    web_origins:
+      - 'https://www.example.com'
+```
+
+
 ## Post-Installation Steps
 
 The first role run provisions a *temporary* bootstrap admin (`keycloak__admin_login`, by convention suffixed `-temp`) in the `master` realm. Replace it with a permanent admin and remove the bootstrap account afterwards. The order matters: verify that the permanent admin works *before* deleting the bootstrap one, otherwise you risk locking yourself out of the `master` realm.
@@ -126,6 +184,7 @@ The first role run provisions a *temporary* bootstrap admin (`keycloak__admin_lo
 `keycloak`
 
 * Installs Keycloak, including the bootstrap of the temporary admin account.
+* Manages the realms, clients and realm roles.
 * Triggers: keycloak.service restart.
 
 `keycloak:configure`
@@ -136,6 +195,11 @@ The first role run provisions a *temporary* bootstrap admin (`keycloak__admin_lo
 `keycloak:logrotate`
 
 * Deploys the logrotate configuration.
+* Triggers: none.
+
+`keycloak:realms`
+
+* Manages the realms, clients and realm roles.
 * Triggers: none.
 
 `keycloak:state`
@@ -208,6 +272,106 @@ keycloak__version: '26.1.2'
 
 
 ## Optional Role Variables
+
+`keycloak__api_login`
+
+* The client with a service account in the `master` realm that the role manages realms, clients and realm roles with, see "Managing Realms, Clients and Roles". Mandatory if one of these is managed.
+* Type: Dictionary.
+* Subkeys:
+
+    * `username`:
+
+        * Mandatory. Client ID.
+        * Type: String.
+
+    * `password`:
+
+        * Mandatory. Client secret.
+        * Type: String.
+
+`keycloak__clients__host_var` / `keycloak__clients__group_var`
+
+* Clients to manage. Items are identified by `realm` and `client_id`. The role always turns the implicit flow off, unless `settings` says otherwise.
+* Type: List of dictionaries.
+* Default: `[]`
+* Subkeys:
+
+    * `client_id`:
+
+        * Mandatory. Client ID.
+        * Type: String.
+
+    * `realm`:
+
+        * Mandatory. Name of the realm. It has to exist or be in `keycloak__realms__*_var`.
+        * Type: String.
+
+    * `direct_access_grants_enabled`:
+
+        * Optional. Whether the client may exchange the username and password of a user for a token.
+        * Type: Bool.
+        * Default: `false`
+
+    * `enabled`:
+
+        * Optional. Whether the client can be used.
+        * Type: Bool.
+        * Default: `true`
+
+    * `public_client`:
+
+        * Optional. Whether the client has no secret, such as an application running in the browser. The role then requires PKCE with `S256`.
+        * Type: Bool.
+        * Default: `false`
+        * The PKCE requirement deviates from the upstream default of leaving it to the client: without a secret, PKCE is what stops an intercepted authorization code from being used.
+
+    * `redirect_uris`:
+
+        * Optional. Addresses Keycloak may redirect to after a login. Replaces the list in Keycloak.
+        * Type: List of strings.
+        * Default: `[]`
+
+    * `secret`:
+
+        * Optional. Client secret. If unset, Keycloak generates one.
+        * Type: String.
+
+    * `service_account_roles`:
+
+        * Optional. Realm roles to assign to the service account. Roles that are not listed are not removed. Needs `service_accounts_enabled`.
+        * Type: List of strings.
+        * Default: `[]`
+
+    * `service_accounts_enabled`:
+
+        * Optional. Whether the client can get a token for itself (client credentials grant).
+        * Type: Bool.
+        * Default: `false`
+
+    * `settings`:
+
+        * Optional. Any further setting, named and nested as in the [ClientRepresentation](https://www.keycloak.org/docs-api/latest/rest-api/index.html#ClientRepresentation). Takes precedence over the other subkeys. Must not contain the `secret`.
+        * Type: Dictionary.
+        * Default: `{}`
+
+    * `standard_flow_enabled`:
+
+        * Optional. Whether users can log in to the client with the browser (authorization code flow).
+        * Type: Bool.
+        * Default: `false`
+        * Deviates from the upstream default `true`, so that a client only has the login flows it asks for.
+
+    * `state`:
+
+        * Optional. `present` or `absent`.
+        * Type: String.
+        * Default: `'present'`
+
+    * `web_origins`:
+
+        * Optional. Origins that may call Keycloak from the browser (CORS). Replaces the list in Keycloak.
+        * Type: List of strings.
+        * Default: `[]`
 
 `keycloak__db_url`
 
@@ -322,6 +486,71 @@ keycloak__version: '26.1.2'
 * Type: List of strings.
 * Default: `[]`
 
+`keycloak__realm_roles__host_var` / `keycloak__realm_roles__group_var`
+
+* Realm roles to manage. Items are identified by `realm` and `name`.
+* Type: List of dictionaries.
+* Default: `[]`
+* Subkeys:
+
+    * `name`:
+
+        * Mandatory. Name of the role.
+        * Type: String.
+
+    * `realm`:
+
+        * Mandatory. Name of the realm. It has to exist or be in `keycloak__realms__*_var`.
+        * Type: String.
+
+    * `description`:
+
+        * Optional. Description.
+        * Type: String.
+
+    * `state`:
+
+        * Optional. `present` or `absent`.
+        * Type: String.
+        * Default: `'present'`
+
+`keycloak__realms__host_var` / `keycloak__realms__group_var`
+
+* Realms to manage.
+* Type: List of dictionaries.
+* Default: `[]`
+* Subkeys:
+
+    * `name`:
+
+        * Mandatory. Name of the realm, as it appears in the URLs.
+        * Type: String.
+
+    * `brute_force_protected`:
+
+        * Optional. Whether Keycloak temporarily locks an account after too many failed logins.
+        * Type: Bool.
+        * Default: `true`
+        * Deviates from the upstream default `false`, which lets passwords be guessed without limit.
+
+    * `enabled`:
+
+        * Optional. Whether users and clients can log in to the realm.
+        * Type: Bool.
+        * Default: `true`
+
+    * `settings`:
+
+        * Optional. Any further setting, named and nested as in the [RealmRepresentation](https://www.keycloak.org/docs-api/latest/rest-api/index.html#RealmRepresentation). Takes precedence over the other subkeys. Must not contain the SMTP password.
+        * Type: Dictionary.
+        * Default: `{}`
+
+    * `state`:
+
+        * Optional. `present` or `absent`. `absent` deletes the realm with all its users and clients.
+        * Type: String.
+        * Default: `'present'`
+
 `keycloak__service_enabled`
 
 * Enables or disables the service at boot, analogous to `systemctl enable/disable`.
@@ -358,6 +587,23 @@ keycloak__version: '26.1.2'
 Example:
 ```yaml
 # optional
+keycloak__api_login:
+  username: 'lfops'
+  password: 'linuxfabrik'
+keycloak__clients__host_var:
+  - realm: 'example'
+    client_id: 'example-web'
+    public_client: true
+    standard_flow_enabled: true
+    redirect_uris:
+      - 'https://www.example.com/callback'
+    settings:
+      name: 'Example Web Application'
+    web_origins:
+      - 'https://www.example.com'
+  - realm: 'example'
+    client_id: 'example-old'
+    state: 'absent'
 keycloak__db_url: 'jdbc:mariadb://localhost/keycloak/'
 keycloak__db_url_database: 'keycloak'
 keycloak__db_url_host: 'localhost'
@@ -381,6 +627,15 @@ keycloak__mode: 'production'
 keycloak__proxy_headers: 'xforwarded'
 keycloak__proxy_trusted_addresses:
   - '192.0.2.30'
+keycloak__realm_roles__host_var:
+  - realm: 'example'
+    name: 'example-reader'
+    description: 'May read'
+keycloak__realms__host_var:
+  - name: 'example'
+    settings:
+      displayName: 'Example'
+      registrationAllowed: false
 keycloak__service_enabled: true
 keycloak__service_state: 'started'
 keycloak__spi_sticky_session_encoder_infinispan_should_attach_route: false
@@ -411,6 +666,18 @@ keycloak__version: '26.1.2'
     ```
 
 * Otherwise, check that `keycloak.service` is running and that `keycloak__admin_login` matches the actual bootstrap admin, then re-run.
+
+**Role fails with `Keycloak does not accept keycloak__api_login`**
+
+* The client in the `master` realm is missing or has another secret, and the bootstrap admin from `keycloak__admin_login` no longer exists. Create the client or correct its secret, see "Managing Realms, Clients and Roles".
+
+**Role fails with `HTTP status 401` and `a client needs the client scope kc-admin-api`**
+
+* The client from `keycloak__api_login` was created before Keycloak was upgraded to 26.8.2 or newer. Add the client scope `kc-admin-api` to it, see "Managing Realms, Clients and Roles".
+
+**Role fails with `Keycloak accepted these settings [...], but did not store them as given`**
+
+* Keycloak ignores the named settings, or stores another value. Remove them from `settings`, or use the value that Keycloak reports.
 
 **Keycloak logs nothing to `journalctl -u keycloak`**
 

@@ -1,0 +1,2 @@
+- name: 'Converge windows_settings playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.windows_settings'

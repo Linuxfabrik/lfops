@@ -1,1 +1,2 @@
 timezone__timezone: 'Europe/Zurich'
+timezone__windows_timezone: '{{ __timezone__windows_timezones[timezone__timezone] | d("") }}'

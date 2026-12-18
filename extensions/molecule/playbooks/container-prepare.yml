@@ -8,7 +8,11 @@
           dnf install -y python3
         elif command -v apt-get > /dev/null 2>&1; then
           apt-get update && apt-get install -y python3
+        elif command -v zypper > /dev/null 2>&1; then
+          zypper --non-interactive install --no-recommends python3
         fi
+      args:
+        executable: '/bin/sh' # the podman connection runs the command without a shell
       changed_when: false # only prepares the container image
 
     - name: 'Gather facts after Python is available'

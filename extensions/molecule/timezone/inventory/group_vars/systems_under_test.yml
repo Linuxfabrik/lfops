@@ -1,0 +1,2 @@
+# Differs from what the images come with: UTC on Linux, W. Europe Standard Time on Windows.
+timezone__timezone: 'Europe/London'

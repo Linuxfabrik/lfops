@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# 2026121101
+
+# Run by hapi-fhir-container.service before the container starts (ExecStartPre=). Puts the
+# database login of the HAPI FHIR server into the runtime directory of the service (tmpfs,
+# removed when the service stops), from where it is mounted into the container.
+#
+# The service does not load the credential with LoadCredentialEncrypted=: the server runs as
+# an unprivileged user in the container and could not read the root-only credentials directory.
+
+set -o errexit -o nounset -o pipefail
+
+readonly NAME='hapi-fhir-database-login.yaml'
+
+if [ -z "${RUNTIME_DIRECTORY:-}" ]; then
+    echo 'RUNTIME_DIRECTORY is not set. Run "systemctl start hapi-fhir-container.service".' >&2
+    exit 1
+fi
+
+umask 0077
+if [ -e "/etc/credstore.encrypted/${NAME}" ]; then
+    # systemd 251 and newer
+    systemd-creds decrypt --name="${NAME}" "/etc/credstore.encrypted/${NAME}" - \
+        > "${RUNTIME_DIRECTORY}/${NAME}"
+else
+    cat "/etc/credstore/${NAME}" > "${RUNTIME_DIRECTORY}/${NAME}"
+fi

@@ -1,5 +1,23 @@
 - block:
 
+  # hetzner.hcloud.server unassigns the current primary IP and assigns none if `ipv4` / `ipv6` is
+  # given while `enable_ipv4` / `enable_ipv6` is false (_update_server_ip, hetzner.hcloud 7.2.0).
+  - name: 'Check variable constraints'
+    ansible.builtin.assert:
+      that:
+        - 'hetzner_vm__primary_ipv4 | length == 0 or hetzner_vm__enable_public_ipv4 | bool'
+        - 'hetzner_vm__primary_ipv6 | length == 0 or hetzner_vm__enable_public_ipv6 | bool'
+      quiet: true
+      fail_msg: >-
+        hetzner_vm__primary_ipv4 and hetzner_vm__primary_ipv6 need hetzner_vm__enable_public_ipv4
+        and hetzner_vm__enable_public_ipv6 set to true, respectively.
+
+  tags:
+    - 'always'
+
+
+- block:
+
   - name: 'Manage the networks for the VM'
     hetzner.hcloud.network:
       api_token: '{{ hetzner_vm__api_token }}'
@@ -62,6 +80,32 @@
       - 'hetzner_vm__state != "absent"' # cannot remove the firewall here, as it is still in use
     tags: 'hetzner_vm:firewalls'
 
+  # Without `server`, the module leaves the assignment of an existing primary IP alone and only
+  # sets `auto_delete`; `location` and `type` are only read on creation (hetzner.hcloud 7.2.0,
+  # plugins/modules/primary_ip.py). Never removed, since keeping the address is its purpose.
+  # Verified against the Hetzner API: a primary IP renamed to the given name stays assigned to
+  # its running server, and only `auto_delete` is switched off.
+  - name: 'Manage the primary IPs of the VM'
+    hetzner.hcloud.primary_ip:
+      api_token: '{{ hetzner_vm__api_token }}'
+      name: '{{ item["name"] }}'
+      type: '{{ item["type"] }}'
+      location: '{{ hetzner_vm__location }}'
+      auto_delete: false
+      state: 'present'
+    loop:
+      - name: '{{ hetzner_vm__primary_ipv4 }}'
+        type: 'ipv4'
+      - name: '{{ hetzner_vm__primary_ipv6 }}'
+        type: 'ipv6'
+    delegate_to: 'localhost'
+    become: false
+    vars:
+      ansible_become: false # noqa var-naming[pattern]
+    when:
+      - 'hetzner_vm__state != "absent"'
+      - 'item["name"] | length > 0'
+
   - name: 'Manage the VMs at Hetzner'
     hetzner.hcloud.server:
       api_token: '{{ hetzner_vm__api_token }}'
@@ -71,10 +115,15 @@
       name: '{{ hetzner_vm__name }}'
       server_type: '{{ hetzner_vm__server_type }}'
       ssh_keys: '{{ hetzner_vm__ssh_keys }}'
+      # Only sent when a server is created or rebuilt; the module never compares it with an
+      # existing server (hetzner.hcloud 7.2.0, plugins/modules/server.py).
+      user_data: '{{ hetzner_vm__user_data | d(omit, true) }}'
       force: '{{ hetzner_vm__force }}'
       upgrade_disk: '{{ hetzner_vm__upgrade_disk }}'
       enable_ipv4: '{{ hetzner_vm__enable_public_ipv4 }}'
       enable_ipv6: '{{ hetzner_vm__enable_public_ipv6 }}'
+      ipv4: '{{ hetzner_vm__primary_ipv4 | d(omit, true) }}'
+      ipv6: '{{ hetzner_vm__primary_ipv6 | d(omit, true) }}'
       firewalls: '{{ (hetzner_vm__firewall_rules is defined and hetzner_vm__firewall_rules | length > 0) | ternary([hetzner_vm__name], []) }}'
       state: '{{ hetzner_vm__state }}'
     delegate_to: 'localhost'

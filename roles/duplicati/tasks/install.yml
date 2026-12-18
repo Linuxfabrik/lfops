@@ -1,0 +1,97 @@
+- name: 'mkdir --parents {{ __duplicati__controller_cache }}'
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: 'directory'
+    mode: 0o700
+  loop:
+    - '{{ __duplicati__controller_cache | dirname }}'
+    - '{{ __duplicati__controller_cache }}'
+  delegate_to: 'localhost'
+  become: false
+  vars:
+    ansible_become: false # noqa var-naming[pattern]
+  check_mode: false # run task even if `--check` is specified
+  changed_when: false # not a change on the host
+
+- name: 'find {{ __duplicati__controller_cache }} -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf'
+  ansible.builtin.command:
+    argv:
+      - 'find'
+      - '{{ __duplicati__controller_cache }}'
+      - '-mindepth'
+      - '1'
+      - '-maxdepth'
+      - '1'
+      - '-mtime'
+      - '+7'
+      - '-exec'
+      - 'rm'
+      - '-rf'
+      - '--'
+      - '{}'
+      - '+'
+  delegate_to: 'localhost'
+  become: false
+  vars:
+    ansible_become: false # noqa var-naming[pattern]
+  check_mode: false # run task even if `--check` is specified
+  changed_when: false # not a change on the host
+
+- name: 'curl https://github.com/duplicati/duplicati/releases/download/v{{ duplicati__version }}/{{ __duplicati__msi }}'
+  ansible.builtin.get_url:
+    url: 'https://github.com/duplicati/duplicati/releases/download/v{{ duplicati__version }}/{{ __duplicati__msi }}'
+    dest: '{{ __duplicati__controller_cache }}/{{ __duplicati__msi }}'
+    checksum: 'sha256:{{ duplicati__sha256 }}'
+    mode: 0o600
+  retries: 3 # ride out a brief outage of the download source
+  delay: 10
+  delegate_to: 'localhost'
+  become: false
+  vars:
+    ansible_become: false # noqa var-naming[pattern]
+    mitogen_task_isolation: 'fork' # noqa var-naming[pattern]
+  check_mode: false # run task even if `--check` is specified
+  changed_when: false # not a change on the host
+
+- name: 'Create a temporary directory for {{ __duplicati__msi }}'
+  ansible.windows.win_tempfile:
+    state: 'directory'
+    prefix: 'ansible.duplicati.'
+  register: '__duplicati__tempdir'
+
+- name: 'Install {{ __duplicati__msi }}'
+  when:
+    - 'not ansible_check_mode'
+  block:
+
+    - name: 'Copy {{ __duplicati__msi }} to the host'
+      ansible.windows.win_copy:
+        src: '{{ __duplicati__controller_cache }}/{{ __duplicati__msi }}'
+        dest: '{{ __duplicati__tempdir["path"] }}\{{ __duplicati__msi }}'
+
+    # FORSERVICE leaves out the shortcuts, above all the one starting the tray icon at logon.
+    - name: 'msiexec /i {{ __duplicati__msi }} FORSERVICE=true'
+      ansible.windows.win_package:
+        path: '{{ __duplicati__tempdir["path"] }}\{{ __duplicati__msi }}'
+        arguments: 'FORSERVICE=true'
+        state: 'present'
+      register: '__duplicati__package_result'
+
+    - name: 'Report that a reboot is needed'
+      ansible.builtin.debug:
+        msg: '{{ __duplicati__reboot_message }}'
+      when:
+        - '__duplicati__package_result["reboot_required"]'
+
+    - name: 'Collect the message for the end of the play'
+      ansible.builtin.set_fact:
+        __shared__end_of_play_messages: '{{ __shared__end_of_play_messages | d([]) + [__duplicati__reboot_message] }}'
+      when:
+        - '__duplicati__package_result["reboot_required"]'
+
+  always:
+
+    - name: 'rm -rf {{ __duplicati__tempdir["path"] }}'
+      ansible.windows.win_file:
+        path: '{{ __duplicati__tempdir["path"] }}'
+        state: 'absent'

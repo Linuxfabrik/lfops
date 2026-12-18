@@ -4,4 +4,5 @@
 # and runs, but silently holds the TLS fingerprint digests at md5 instead of sha256.
 # Verified against postfix-3.8.5-10.el10_2 on Rocky 10.
 __postfix__compatibility_level: '3.8'
+__postfix__db_suffix: 'lmdb'
 __postfix__map_type: 'lmdb'

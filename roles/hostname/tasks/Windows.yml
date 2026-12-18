@@ -1,0 +1,39 @@
+- name: 'Assert that "{{ __hostname__windows_name }}" is a valid computer name'
+  ansible.builtin.assert:
+    that:
+      - '__hostname__windows_name is match("^(?![0-9]+$)[A-Za-z0-9]([A-Za-z0-9-]{0,13}[A-Za-z0-9])?$")'
+    quiet: true
+    fail_msg: 'hostname: "{{ __hostname__windows_name }}" is not a valid computer name. Windows allows 1 to 15 letters, digits and hyphens, and not only digits.'
+
+# A new name is stored here at once, while everything else, the facts and ansible.windows.win_hostname
+# included, keeps reporting the old one until the reboot. Comparing with those would rename the host
+# on every run until then. Verified on Windows Server 2019, 2022 and 2025.
+- name: 'Get the computer name that applies from the next reboot on'
+  ansible.windows.win_reg_stat:
+    path: 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters'
+    name: 'NV Hostname'
+  register: '__hostname__windows_pending_name'
+
+- name: 'Rename the host'
+  when:
+    - '__hostname__windows_pending_name["value"] | lower != __hostname__windows_name | lower'
+  block:
+
+    - name: 'Assert that the host is not part of a domain'
+      ansible.builtin.assert:
+        that:
+          - 'not ansible_facts["windows_domain_member"]'
+        quiet: true
+        fail_msg: 'hostname: The role does not rename "{{ __hostname__windows_pending_name["value"] }}" to "{{ __hostname__windows_name }}", since the host is part of the domain {{ ansible_facts["windows_domain"] }}. Rename it by hand, or adjust `hostname__host_part`.'
+
+    - name: 'Rename-Computer -NewName {{ __hostname__windows_name }}'
+      ansible.windows.win_hostname:
+        name: '{{ __hostname__windows_name }}'
+
+    - name: 'Report that a reboot is needed'
+      ansible.builtin.debug:
+        msg: '{{ __hostname__windows_end_of_play_message }}'
+
+    - name: 'Collect the message for the end of the play'
+      ansible.builtin.set_fact:
+        __shared__end_of_play_messages: '{{ __shared__end_of_play_messages | d([]) + [__hostname__windows_end_of_play_message] }}'

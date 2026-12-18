@@ -1,0 +1,36 @@
+# Wait for the systems under test and gather their facts, exactly as every other scenario does.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../playbooks/vm-prepare.yml'
+
+
+- name: 'Prepare the backup target and the data to back up'
+  hosts: 'systems_under_test'
+  gather_facts: false
+
+  tasks:
+
+    - name: 'mkdir C:\backup-target C:\testdata\sub dir'
+      ansible.windows.win_file:
+        path: '{{ item }}'
+        state: 'directory'
+      loop:
+        - 'C:\backup-target'
+        - 'C:\testdata\sub dir'
+
+    - name: 'Share C:\backup-target'
+      ansible.windows.win_share:
+        name: 'backup$'
+        path: 'C:\backup-target'
+        full: '{{ ansible_user }}'
+
+    - name: 'Deploy the test data'
+      ansible.windows.win_copy:
+        content: '{{ item["content"] }}'
+        dest: 'C:\testdata\{{ item["name"] }}'
+      loop:
+        - name: 'sub dir\grüezi.txt'
+          content: 'linuxfabrik'
+        - name: 'locked.txt'
+          content: 'locked'
+        - name: 'scratch.tmp'
+          content: 'excluded'

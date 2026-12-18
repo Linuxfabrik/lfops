@@ -1,0 +1,35 @@
+{#
+to_json escapes the passwords the way the parser of the server (Apache Commons Configuration)
+expects it, also after the server saved the file. It only cannot escape "${", which the role
+therefore refuses. Verified with Open Integration Engine 4.7.0.
+#}
+# {{ ansible_managed }}
+# 2026121601
+
+# Not deployed as a file: the role stores the rendered content as the systemd credential
+# open-integration-engine-mirth.properties (encrypted in /etc/credstore.encrypted/ with systemd
+# 251 and newer, else in /etc/credstore/). open-integration-engine-container.service hands it to
+# the container. The property "version" is added when the service starts.
+
+database = postgres
+database.password = {{ (open_integration_engine__database_login["password"] | to_json)[1:-1] }}
+database.url = jdbc:postgresql://{{ open_integration_engine__database_host }}:{{ open_integration_engine__database_port }}/{{ open_integration_engine__database_name }}{{ (open_integration_engine__database_ca_file | length > 0) | ternary("?sslmode=verify-full&sslrootcert=/etc/open-integration-engine/database-ca.crt", "") }}
+database.username = {{ (open_integration_engine__database_login["username"] | to_json)[1:-1] }}
+
+dir.appdata = appdata
+dir.tempdata = ${dir.appdata}/temp
+
+http.host = {{ open_integration_engine__https_host }}
+https.host = {{ open_integration_engine__https_host }}
+https.port = {{ open_integration_engine__https_port }}
+
+keystore.keypass = {{ (open_integration_engine__keystore_password | to_json)[1:-1] }}
+keystore.path = ${dir.appdata}/keystore.jks
+keystore.storepass = {{ (open_integration_engine__keystore_password | to_json)[1:-1] }}
+keystore.type = JCEKS
+
+server.initialadminpassword = {{ (open_integration_engine__admin_password | to_json)[1:-1] }}
+
+{% for item in open_integration_engine__properties__combined_var | sort(attribute='name') if item['state'] | d('present') != 'absent' %}
+{{ item['name'] }} = {{ item['value'] }}
+{% endfor %}

@@ -74,7 +74,58 @@
       owner: 'root'
       group: 'root'
       mode: 0o644
-    notify: 'postfix: newaliases'
+    register: '__postfix__aliases_deploy_result'
+
+  # The databases are built from the state on the host, not only when this run changed their
+  # source, so that a run also repairs a database that is missing or older than its source.
+  # "test -nt" is also true if the database does not exist. Verified with coreutils 9.5 on
+  # Rocky 10 and coreutils 9.7 on Debian 13.
+  - name: 'test /etc/aliases -nt /etc/aliases.{{ __postfix__db_suffix }}'
+    ansible.builtin.command: 'test /etc/aliases -nt /etc/aliases.{{ __postfix__db_suffix }}'
+    register: '__postfix__aliases_newer_result'
+    changed_when: false
+    failed_when: '__postfix__aliases_newer_result["rc"] > 1'
+    check_mode: false
+
+  # A deployed file may carry the clock of the Ansible controller: Mitogen sets the mtime of a
+  # transferred file to that of its source on the controller (ansible_mitogen/target.py,
+  # os.utime()). If the clock of the host lags behind, the source stays "newer" than a
+  # database built from it right afterwards, and Postfix logs "warning: database
+  # /etc/aliases.lmdb is older than source file /etc/aliases" on every lookup, as it compares
+  # the mtimes by the second (src/util/dict_lmdb.c and dict_db.c). Seen with a host 1.7
+  # seconds behind, verified against the source of Postfix 3.8.5 and Mitogen 0.3.44. So set
+  # the mtime from the clock of the host before building the database.
+  - name: 'touch /etc/aliases'
+    ansible.builtin.file:
+      path: '/etc/aliases'
+      state: 'touch'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+    when: '__postfix__aliases_deploy_result is changed or __postfix__aliases_newer_result["rc"] == 0' # noqa no-handler (has to run before newaliases)
+
+  - name: 'newaliases'
+    ansible.builtin.command: '/usr/bin/newaliases'
+    changed_when: true # only runs if the database has to be rebuilt
+    when: '__postfix__aliases_deploy_result is changed or __postfix__aliases_newer_result["rc"] == 0' # noqa no-handler (the restorecon below needs the database)
+    notify: 'postfix: reload postfix'
+
+  # newaliases, run from an unconfined shell, relies on a named file transition to label a new
+  # alias database etc_aliases_t. Without that rule the database gets etc_t, and the newaliases
+  # that postfix.service runs on start (ExecStartPre /usr/libexec/postfix/aliasesdb, confined
+  # as postfix_master_t) is denied write access and logs "fatal: open database
+  # /etc/aliases.lmdb: Permission denied". Verified on Rocky 10 with postfix-3.8.5-11.el10:
+  # selinux-policy-targeted-42.1.7-1.el10 has the rule for aliases.db only,
+  # 42.1.27-2.el10_3.2 also for aliases.lmdb. file_contexts knows the path in both, so
+  # restorecon fixes the label. Has to run before the handlers, which start a stopped Postfix.
+  - name: 'restorecon -Fv /etc/aliases.lmdb'
+    ansible.builtin.command: 'restorecon -Fv /etc/aliases.lmdb'
+    register: '__postfix__aliases_restorecon_result'
+    changed_when: '__postfix__aliases_restorecon_result["stdout"] | length > 0'
+    when:
+      - '__postfix__map_type == "lmdb"'
+      - 'ansible_facts["os_family"] == "RedHat"'
+      - 'ansible_facts["selinux"]["status"] != "disabled"'
 
   - name: 'Deploy /etc/postfix/canonical'
     ansible.builtin.template:
@@ -104,15 +155,32 @@
         mode: 0o600
       register: 'postfix__deploy_sasl_password_result'
 
+    - name: 'test /etc/postfix/sasl_passwd -nt /etc/postfix/sasl_passwd.{{ __postfix__db_suffix }}'
+      ansible.builtin.command: 'test /etc/postfix/sasl_passwd -nt /etc/postfix/sasl_passwd.{{ __postfix__db_suffix }}'
+      register: '__postfix__sasl_passwd_newer_result'
+      changed_when: false
+      failed_when: '__postfix__sasl_passwd_newer_result["rc"] > 1'
+      check_mode: false
+
+    # see the comment on "touch /etc/aliases"
+    - name: 'touch /etc/postfix/sasl_passwd'
+      ansible.builtin.file:
+        path: '/etc/postfix/sasl_passwd'
+        state: 'touch'
+        owner: 'root'
+        group: 'root'
+        mode: 0o600
+      when: 'postfix__deploy_sasl_password_result is changed or __postfix__sasl_passwd_newer_result["rc"] == 0' # noqa no-handler (has to run before the postmap below)
+
     - name: 'postmap {{ __postfix__map_type }}:/etc/postfix/sasl_passwd'
       ansible.builtin.command: 'postmap {{ __postfix__map_type }}:/etc/postfix/sasl_passwd'
-      changed_when: true
-      when: 'postfix__deploy_sasl_password_result is changed' # noqa no-handler (postmap has to run right after the file changed, the follow-up chmod needs the result)
+      changed_when: true # only runs if the database has to be rebuilt
+      when: 'postfix__deploy_sasl_password_result is changed or __postfix__sasl_passwd_newer_result["rc"] == 0' # noqa no-handler (the chmod below needs the database)
       notify: 'postfix: reload postfix'
 
-    - name: 'chmod 0600 /etc/postfix/sasl_passwd.{{ (__postfix__map_type == "lmdb") | ternary("lmdb", "db") }}'
+    - name: 'chmod 0600 /etc/postfix/sasl_passwd.{{ __postfix__db_suffix }}'
       ansible.builtin.file:
-        path: '/etc/postfix/sasl_passwd.{{ (__postfix__map_type == "lmdb") | ternary("lmdb", "db") }}'
+        path: '/etc/postfix/sasl_passwd.{{ __postfix__db_suffix }}'
         owner: 'root'
         group: 'root'
         mode: 0o600

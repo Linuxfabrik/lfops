@@ -7,6 +7,32 @@ argument_specs:
         required: false
         description: 'The temporary Keycloak bootstrap admin credentials, with the subkeys "username" and "password". Mandatory on the first role run, see the README.'
 
+      keycloak__api_login:
+        type: 'dict'
+        required: false
+        description: 'The service account client in the master realm that manages realms, clients and realm roles, with the subkeys "username" (client ID) and "password" (client secret). Mandatory if one of these is managed.'
+
+      keycloak__clients__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Clients to manage. Dependent-role injection.'
+
+      keycloak__clients__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Clients to manage. Group-level override.'
+
+      keycloak__clients__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Clients to manage. Host-level override.'
+
       keycloak__db_login:
         type: 'dict'
         required: true
@@ -149,6 +175,48 @@ argument_specs:
         required: false
         default: []
         description: 'Trusted proxy addresses. Only applies in edge proxy mode.'
+
+      keycloak__realm_roles__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Realm roles to manage. Dependent-role injection.'
+
+      keycloak__realm_roles__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Realm roles to manage. Group-level override.'
+
+      keycloak__realm_roles__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Realm roles to manage. Host-level override.'
+
+      keycloak__realms__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Realms to manage. Dependent-role injection.'
+
+      keycloak__realms__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Realms to manage. Group-level override.'
+
+      keycloak__realms__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Realms to manage. Host-level override.'
 
       keycloak__service_enabled:
         type: 'bool'

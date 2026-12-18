@@ -169,6 +169,13 @@ apache_httpd__vhosts__group_var:
     state: 'absent'
     virtualhost_port: 80
 
+  # a disabled vHost keeps its file in sites-available, which the report of unmanaged vHost files
+  # must not list, see tasks/check-unmanaged.yml
+  - conf_server_name: 'disabled.example.com'
+    enabled: false
+    template: 'redirect'
+    virtualhost_port: 80
+
   # The raw and redirect templates on port 80. verify.yml sends a request to each and expects it in
   # the log the template writes, also a path traversal probe that Apache rejects with AH10244 before
   # the Redirect of the vHost applies, the way scanners hit a catch-all vHost for unknown host names.

@@ -1,0 +1,50 @@
+# {{ ansible_managed }}
+# 2026121601
+
+# Runs Duplicati against the backup of this host, with the target, the login and the passphrase
+# from the parameter files next to this script.
+#
+#   duplicati.ps1 backup
+#   duplicati.ps1 <command> [<argument> ...]     (find, restore, test, repair, ...)
+
+$ErrorActionPreference = 'Stop' # otherwise a missing Duplicati ends with exit code 0
+$env:DO_NOT_TRACK = '1' # no usage reports to the Duplicati project
+
+$exe = '{{ __duplicati__install_dir }}\Duplicati.CommandLine.exe'
+
+if ($args.Count -eq 0) {
+    Write-Output 'Usage: duplicati.ps1 backup | duplicati.ps1 <command> [<argument> ...]'
+    exit 200
+}
+
+$command = $args[0]
+$arguments = @($args | Select-Object -Skip 1)
+
+if ($command -eq 'help') {
+    & $exe help @arguments
+    exit $LASTEXITCODE
+}
+
+# The `--target` in the parameter file replaces the first argument after the command, so this
+# one takes its place. Without it, the path to restore would get lost.
+$placeholder = 'target-from-parameters-file'
+
+if ($command -ne 'backup') {
+    & $exe $command $placeholder @arguments "--parameters-file=$PSScriptRoot\other.txt"
+    exit $LASTEXITCODE
+}
+
+$logDir = "$PSScriptRoot\log"
+New-Item -Path $logDir -ItemType Directory -Force | Out-Null
+Get-ChildItem -Path $logDir -Filter 'backup-*.log' |
+    Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-30) } |
+    Remove-Item
+$logFile = "$logDir\backup-$(Get-Date -Format 'yyyy-MM-dd').log"
+
+& $exe backup $placeholder @arguments "--parameters-file=$PSScriptRoot\backup.txt" "--log-file=$logFile" '--log-file-log-level=Information'
+
+# 1: successful, but there was nothing to upload
+if ($LASTEXITCODE -eq 1) {
+    exit 0
+}
+exit $LASTEXITCODE

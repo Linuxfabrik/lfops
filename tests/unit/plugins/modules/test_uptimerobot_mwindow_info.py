@@ -6,20 +6,19 @@
 #          https://www.linuxfabrik.ch/
 # License: The Unlicense, see LICENSE file.
 
-
 """Unit tests for the uptimerobot_mwindow_info module.
 
 main() is driven through the shared ansible module harness. The HTTP layer
 is replaced at its lowest level, `fetch_url()` in the uptimerobot
-module_util, by a fake that serves canned UptimeRobot v2 `getMWindows`
-responses and records every request, so no real API call is made. The
-on-disk response cache is redirected into a per-test temporary directory.
-Covered: the windows come back with type, status and weekday labels while
-monthly day numbers are passed through, the exact-match friendly_name
-filter, pages are fetched until the reported total is reached, the module
-never reports a change, API and HTTP errors end in fail_json, and the API
-key never shows up in the result or the module log. The collection import
-is wired up by tests/conftest.py.
+module_util, by a fake that serves canned UptimeRobot v3
+`GET /maintenance-windows` responses and records every request, so no real
+API call is made. The on-disk response cache is redirected into a per-test
+temporary directory. Covered: the windows come back with the names and
+values of the module options, weekdays as labels while monthly day numbers
+are passed through, the exact-match friendly_name filter, pages are
+followed to the last one, the module never reports a change, HTTP errors
+end in fail_json, and the API key never shows up in the result or the
+module log. The collection import is wired up by tests/conftest.py.
 """
 
 from __future__ import absolute_import, division, print_function
@@ -32,7 +31,6 @@ import shutil
 import tempfile
 import unittest
 import unittest.mock
-import urllib.parse
 
 import ansible_harness
 from ansible.module_utils import basic
@@ -41,46 +39,40 @@ from ansible_collections.linuxfabrik.lfops.plugins.modules import (
     uptimerobot_mwindow_info as mod,
 )
 
-# Not the plain 'linuxfabrik' placeholder: TestApiKeyNotLeaked searches the result for the key,
-# and the canned API data uses 'linuxfabrik' as its own placeholder, e.g. in a webhook URL.
+# Not the plain 'linuxfabrik' placeholder: TestApiKeyNotLeaked searches the
+# result for the key.
 _API_KEY = 'linuxfabrik-ur-api-key'
 
 
-def _mwindow(mwindow_id, friendly_name, mwindow_type, value, status=1):
-    """One maintenance window as getMWindows returns it."""
-    return {
-        'id': mwindow_id,
-        'user': 1,
-        'type': mwindow_type,
-        'friendly_name': friendly_name,
-        'start_time': '03:30',
+def _mwindow(mwindow_id, name, interval, days, status='active', **fields):
+    """One maintenance window as v3 returns it."""
+    window = {
+        'date': None,
+        'days': days,
         'duration': 120,
-        'value': value,
+        'id': mwindow_id,
+        'interval': interval,
+        'monitorIds': [],
+        'name': name,
         'status': status,
+        'time': '03:30:00',
     }
+    window.update(fields)
+    return window
 
 
-def _page(mwindows, offset=0, total=None):
-    """A getMWindows response page."""
-    return {
-        'stat': 'ok',
-        'pagination': {
-            'offset': offset,
-            'limit': 50,
-            'total': len(mwindows) if total is None else total,
-        },
-        'mwindows': mwindows,
-    }
+def _page(mwindows, next_link=None):
+    return {'data': mwindows, 'nextLink': next_link}
 
 
 def _account_page():
     return _page(
         [
-            _mwindow(581, 'once 03:30-05:30', 1, '', status=0),
-            _mwindow(582, 'daily 03:30-05:30', 2, ''),
-            _mwindow(583, 'weekly mon-wed-fri 03:30-05:30', 3, '1-3-5'),
-            _mwindow(584, 'weekly sun 03:30-05:30', 3, '7'),
-            _mwindow(585, 'monthly 15-28 03:30-05:30', 4, '15-28'),
+            _mwindow(581, 'migration', 'once', [], status='paused', date='2027-06-01'),
+            _mwindow(582, 'daily 03:30-05:30', 'daily', [0], monitorIds=[7, 3]),
+            _mwindow(583, 'weekly mon-wed-fri 03:30-05:30', 'weekly', [1, 3, 5]),
+            _mwindow(584, 'weekly sun 03:30-05:30', 'weekly', [7]),
+            _mwindow(585, 'monthly 15-28 03:30-05:30', 'monthly', [15, 28]),
         ]
     )
 
@@ -89,23 +81,17 @@ class _FakeFetchUrl:
     """Stand-in for fetch_url() in the uptimerobot module_util.
 
     Serves the queued (HTTP status, payload) tuples in order and records
-    every request (endpoint, method and decoded form body). A 2xx payload
-    that is not a string is JSON-encoded; for any other status the payload
-    is the error message fetch_url() would put into `info['msg']`.
+    every request (method, URL and headers). For a status other than 2xx
+    the payload is the error message fetch_url() would put into
+    `info['msg']`.
     """
 
     def __init__(self):
         self.responses = []
         self.requests = []
 
-    def __call__(self, module, url, data=None, headers=None, method=None, timeout=None):
-        self.requests.append(
-            {
-                'endpoint': url.rsplit('/', 1)[-1],
-                'method': method,
-                'body': dict(urllib.parse.parse_qsl(data.decode('utf-8'))),
-            }
-        )
+    def __call__(self, module, url, data=None, headers=None, method=None, **_kwargs):
+        self.requests.append({'url': url, 'method': method, 'headers': headers})
         if not self.responses:
             raise AssertionError(f'unexpected API call to {url}')
         status, payload = self.responses.pop(0)
@@ -113,9 +99,7 @@ class _FakeFetchUrl:
         if status < 200 or status >= 300:
             info['msg'] = payload
             return None, info
-        if not isinstance(payload, str):
-            payload = json.dumps(payload)
-        return io.BytesIO(payload.encode('utf-8')), info
+        return io.BytesIO(json.dumps(payload).encode('utf-8')), info
 
 
 class _ModuleTestCase(unittest.TestCase):
@@ -164,18 +148,36 @@ class TestListMwindows(_ModuleTestCase):
         self.assertFalse(result['changed'])
         self.assertEqual(result['debug'], {'operation': 'list', 'count': 5})
         self.assertEqual(
-            [(w['id'], w['type'], w['value'], w['status']) for w in result['mwindows']],
             [
-                (581, 'once', '', 'paused'),
-                (582, 'daily', '', 'active'),
+                (w['id'], w['type'], w.get('value'), w['status'])
+                for w in result['mwindows']
+            ],
+            [
+                (581, 'once', None, 'paused'),
+                (582, 'daily', None, 'active'),
                 (583, 'weekly', 'mon-wed-fri', 'active'),
                 (584, 'weekly', 'sun', 'active'),
                 # day-of-month numbers are not weekday IDs
                 (585, 'monthly', '15-28', 'active'),
             ],
         )
-        self.assertEqual(result['mwindows'][2]['start_time'], '03:30')
-        self.assertEqual(result['mwindows'][2]['duration'], 120)
+        self.assertEqual(
+            result['mwindows'][2],
+            {
+                'days': [1, 3, 5],
+                'duration': 120,
+                'friendly_name': 'weekly mon-wed-fri 03:30-05:30',
+                'id': 583,
+                'monitor_ids': [],
+                'start_time': '03:30',
+                'status': 'active',
+                'type': 'weekly',
+                'value': 'mon-wed-fri',
+            },
+        )
+        self.assertEqual(result['mwindows'][0]['start_time'], '2027-06-01 03:30')
+        self.assertEqual(result['mwindows'][1]['days'], [])
+        self.assertEqual(result['mwindows'][1]['monitor_ids'], [3, 7])
 
     def test_monthly_days_one_to_seven_are_not_weekdays(self):
         # the day-of-month range 1..7 overlaps with the weekday IDs mon..sun
@@ -184,9 +186,9 @@ class TestListMwindows(_ModuleTestCase):
                 200,
                 _page(
                     [
-                        _mwindow(586, 'monthly 1', 4, '1'),
-                        _mwindow(587, 'monthly 1-15', 4, '1-15'),
-                        _mwindow(588, 'monthly 7-28', 4, '7-28'),
+                        _mwindow(586, 'monthly 1', 'monthly', [1]),
+                        _mwindow(587, 'monthly 1-15', 'monthly', [1, 15]),
+                        _mwindow(588, 'monthly 7-28', 'monthly', [7, 28]),
                     ]
                 ),
             )
@@ -196,15 +198,17 @@ class TestListMwindows(_ModuleTestCase):
             [w['value'] for w in result['mwindows']], ['1', '1-15', '7-28']
         )
 
-    def test_calls_get_mwindows_once(self):
+    def test_reads_the_list_once_with_the_key_as_bearer_token(self):
         self.fake.responses.append((200, _account_page()))
         self._run({'api_key': _API_KEY})
         self.assertEqual(len(self.fake.requests), 1)
         request = self.fake.requests[0]
-        self.assertEqual(request['endpoint'], 'getMWindows')
-        self.assertEqual(request['method'], 'POST')
-        self.assertEqual(request['body']['api_key'], _API_KEY)
-        self.assertEqual(request['body']['format'], 'json')
+        self.assertEqual(request['method'], 'GET')
+        self.assertRegex(
+            request['url'],
+            r'^https://api\.uptimerobot\.com/v3/maintenance-windows\?limit=\d+$',
+        )
+        self.assertEqual(request['headers']['Authorization'], 'Bearer ' + _API_KEY)
 
     def test_empty_account(self):
         self.fake.responses.append((200, _page([])))
@@ -229,7 +233,6 @@ class TestFriendlyNameFilter(_ModuleTestCase):
         self.assertEqual(result['mwindows'][0]['id'], 583)
         self.assertEqual(result['mwindows'][0]['value'], 'mon-wed-fri')
         self.assertEqual(result['debug']['count'], 1)
-        self.assertNotIn('friendly_name', self.fake.requests[0]['body'])
 
     def test_no_match_returns_empty_list(self):
         for name in ('missing', 'weekly', 'DAILY 03:30-05:30'):
@@ -243,39 +246,28 @@ class TestFriendlyNameFilter(_ModuleTestCase):
 
 
 class TestPagination(_ModuleTestCase):
-    def test_fetches_every_page(self):
-        first = [_mwindow(i, f'daily {i:03d}', 2, '') for i in range(50)]
-        second = [_mwindow(i, f'daily {i:03d}', 2, '') for i in range(50, 55)]
-        self.fake.responses.append((200, _page(first, offset=0, total=55)))
-        self.fake.responses.append((200, _page(second, offset=50, total=55)))
+    def test_follows_the_next_link(self):
+        first = [_mwindow(i, f'daily {i:03d}', 'daily', []) for i in range(50)]
+        second = [_mwindow(i, f'daily {i:03d}', 'daily', []) for i in range(50, 55)]
+        next_link = ur.API_BASE_V3 + 'maintenance-windows?limit=150&cursor=49'
+        self.fake.responses.append((200, _page(first, next_link)))
+        self.fake.responses.append((200, _page(second)))
         result = self._run({'api_key': _API_KEY})
         self.assertEqual([w['id'] for w in result['mwindows']], list(range(55)))
-        self.assertEqual([r['body']['offset'] for r in self.fake.requests], ['0', '50'])
+        self.assertEqual(self.fake.requests[1]['url'], next_link)
 
 
 class TestErrors(_ModuleTestCase):
-    def test_stat_fail_is_reported(self):
-        self.fake.responses.append(
-            (
-                200,
-                {
-                    'stat': 'fail',
-                    'error': {
-                        'type': 'internal',
-                        'message': 'An internal error occurred.',
-                    },
-                },
-            )
-        )
-        result = self._fail({'api_key': _API_KEY})
-        self.assertIn('Could not list maintenance windows', result['msg'])
-        self.assertIn('An internal error occurred.', result['msg'])
-
     def test_http_error_is_reported(self):
         self.fake.responses.append((500, 'HTTP Error 500: Internal Server Error'))
         result = self._fail({'api_key': _API_KEY})
         self.assertIn('Could not list maintenance windows', result['msg'])
         self.assertIn('HTTP 500', result['msg'])
+
+    def test_unexpected_answer_is_reported(self):
+        self.fake.responses.append((200, ['not', 'an', 'object']))
+        result = self._fail({'api_key': _API_KEY})
+        self.assertIn('Could not list maintenance windows', result['msg'])
 
 
 class TestApiKeyNotLeaked(_ModuleTestCase):
@@ -287,22 +279,11 @@ class TestApiKeyNotLeaked(_ModuleTestCase):
             self.assertNotIn(_API_KEY, line)
 
     def test_not_in_failure_message(self):
-        self.fake.responses.append(
-            (
-                200,
-                {
-                    'stat': 'fail',
-                    'error': {
-                        'type': 'invalid_parameter',
-                        'parameter_name': 'api_key',
-                        'passed_value': _API_KEY,
-                        'message': 'api_key is invalid.',
-                    },
-                },
-            )
-        )
+        self.fake.responses.append((401, 'HTTP Error 401: Unauthorized'))
         result = self._fail({'api_key': _API_KEY})
         self.assertNotIn(_API_KEY, json.dumps(result))
+        for line in self.log_lines:
+            self.assertNotIn(_API_KEY, line)
 
 
 if __name__ == '__main__':

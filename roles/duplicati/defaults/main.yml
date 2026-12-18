@@ -1,0 +1,63 @@
+duplicati__backend: 'swift'
+duplicati__backup_sources__combined_var: '{{ (
+      duplicati__backup_sources__role_var +
+      duplicati__backup_sources__dependent_var +
+      duplicati__backup_sources__group_var +
+      duplicati__backup_sources__host_var
+    ) | linuxfabrik.lfops.combine_lod(unique_key="path")
+  }}'
+duplicati__backup_sources__dependent_var: []
+duplicati__backup_sources__group_var: []
+duplicati__backup_sources__host_var: []
+duplicati__backup_sources__role_var:
+  - path: 'C:\'
+    state: 'present'
+duplicati__excludes__combined_var: '{{ (
+      duplicati__excludes__role_var +
+      duplicati__excludes__dependent_var +
+      duplicati__excludes__group_var +
+      duplicati__excludes__host_var
+    ) | linuxfabrik.lfops.combine_lod(unique_key="filter")
+  }}'
+duplicati__excludes__dependent_var: []
+duplicati__excludes__group_var: []
+duplicati__excludes__host_var: []
+duplicati__excludes__role_var:
+  - filter: '{CacheFiles}'
+    state: 'present'
+  - filter: '{OperatingSystem}'
+    state: 'present'
+  - filter: '{SystemFiles}'
+    state: 'present'
+  - filter: '{TemporaryFiles}'
+    state: 'present'
+  # Not even SYSTEM can read the following ones from a snapshot, so every backup of `C:\` would
+  # end with a warning. Verified with Duplicati 2.4.1.2 on Windows Server 2019, 2022 and 2025.
+  - filter: '*\AppData\Local\Microsoft\WindowsApps\'
+    state: 'present'
+  # The key of the self-signed RDP certificate. The other keys in there are backed up.
+  - filter: '*\Microsoft\Crypto\RSA\MachineKeys\f686aace6942fb7f7ceb231212eef4a4_*'
+    state: 'present'
+  - filter: '*\ProgramData\Microsoft\Diagnosis\'
+    state: 'present'
+  - filter: '*\ProgramData\Microsoft\Windows Defender\'
+    state: 'present'
+  - filter: '*\ProgramData\Microsoft\Windows\CapabilityAccessManager\'
+    state: 'present'
+  - filter: '*\ProgramData\Microsoft\Windows\SystemData\'
+    state: 'present'
+duplicati__keep_time: '90D'
+duplicati__mail_from: '{{ mailto_root__from | d("") }}'
+duplicati__mail_login: {}
+duplicati__mail_to: '{{ mailto_root__to | d([]) }}'
+duplicati__mail_url: ''
+duplicati__schedule_time: '23:{{ "%02d" | format(59 | random(seed=inventory_hostname)) }}'
+duplicati__smb_path: '{{ inventory_hostname }}'
+duplicati__smb_server: ''
+duplicati__smb_share: ''
+duplicati__swift_authurl: 'https://swiss-backup02.infomaniak.com/identity/v3'
+duplicati__swift_container: '{{ inventory_hostname }}'
+duplicati__swift_domain_name: 'Default'
+duplicati__swift_region: 'RegionOne'
+duplicati__swift_tenantname: 'sb_project_{{ duplicati__login["username"] | d("") }}'
+duplicati__task_enabled: true

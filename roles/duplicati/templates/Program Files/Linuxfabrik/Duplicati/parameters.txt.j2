@@ -1,0 +1,42 @@
+# {{ ansible_managed }}
+# 2026121601
+{% if duplicati__backend == 'swift' %}
+--target="openstack://{{ duplicati__swift_container }}"
+--openstack-authuri="{{ duplicati__swift_authurl }}"
+--openstack-domain-name="{{ duplicati__swift_domain_name }}"
+--openstack-region="{{ duplicati__swift_region }}"
+--openstack-tenant-name="{{ duplicati__swift_tenantname }}"
+--openstack-version="v3"
+{% else %}
+--target="smb://{{ duplicati__smb_server }}/{{ duplicati__smb_share | urlencode }}/{{ duplicati__smb_path | urlencode }}"
+{% if duplicati__login["domain"] | d('') | length > 0 %}
+--auth-domain="{{ duplicati__login["domain"] }}"
+{% endif %}
+{% endif %}
+--auth-password="{{ duplicati__login["password"] }}"
+--auth-username="{{ duplicati__login["username"] }}"
+--dbpath="{{ __duplicati__config_dir }}\backup.sqlite"
+--passphrase="{{ duplicati__passphrase }}"
+{% if item == 'backup.txt' %}
+--backup-name="{{ inventory_hostname }}"
+--keep-time="{{ duplicati__keep_time }}"
+--snapshot-policy="Required"
+{% if duplicati__mail_url | length > 0 %}
+--send-mail-from="{{ duplicati__mail_from }}"
+--send-mail-level="Warning,Error,Fatal"
+--send-mail-subject="{{ inventory_hostname }} - Duplicati %OPERATIONNAME% %PARSEDRESULT%"
+--send-mail-to="{{ duplicati__mail_to | join(',') }}"
+--send-mail-url="{{ duplicati__mail_url }}"
+{% if duplicati__mail_login["username"] is defined %}
+--send-mail-password="{{ duplicati__mail_login["password"] }}"
+--send-mail-username="{{ duplicati__mail_login["username"] }}"
+{% endif %}
+{% endif %}
+{% for source in duplicati__backup_sources__combined_var if source["state"] | d('present') != 'absent' %}
+--source="{{ source["path"] }}"
+{% endfor %}
+--exclude="{{ __duplicati__config_dir }}\"
+{% for exclude in duplicati__excludes__combined_var if exclude["state"] | d('present') != 'absent' %}
+--exclude="{{ exclude["filter"] }}"
+{% endfor %}
+{% endif %}

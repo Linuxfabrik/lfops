@@ -10,6 +10,8 @@
 # the hooks once nothing is left to install. sendmail (the transport the scripts use)
 # is available. Finally the regular update lane itself runs twice,
 # so the second run lands on a host that is genuinely up to date and must stay quiet.
+# The host runs the AIDE check of the aide role, and both lanes find changes in their check
+# before the update, so each has to mail the AIDE report itself, not only where it is kept.
 # The role removes the scratch files earlier versions left in /tmp, and no run of any lane
 # leaves its own behind.
 #
@@ -407,6 +409,11 @@
           state: 'absent'
         loop: '{{ __molecule__update_hook_markers }}'
 
+      - name: 'rm /var/mail/root, so the mailbox only holds what the hot-fix run sends'
+        ansible.builtin.file:
+          path: '/var/mail/root'
+          state: 'absent'
+
       - name: 'systemctl start security-update.service (hot-fix that needs zsh from BaseOS)' # noqa command-instead-of-module (need to run the oneshot and read its Result)
         ansible.builtin.command: 'systemctl start security-update.service'
         changed_when: false
@@ -434,6 +441,33 @@
             - '"lfops-security-test-old" in ansible_facts["packages"]'
             - '"lfops-security-test-ng" not in ansible_facts["packages"]'
             - '__molecule__security_hotfix_hook_stat_result["results"] | map(attribute="stat.exists") | list == [true, true]'
+
+      # The AIDE database is from converge.yml and does not know the fixture repository file
+      # deployed above, so the check of the lane before the hot-fix reports it as added. The
+      # mail has to carry that report. Postfix delivers asynchronously, hence the retries.
+      - name: 'grep the AIDE mail of the hot-fix run in /var/mail/root'
+        ansible.builtin.command: 'grep --count --fixed-strings --regexp="{{ __molecule__aide_subject }}" --regexp="{{ __molecule__aide_finding }}" /var/mail/root'
+        register: '__molecule__security_aide_mail_result'
+        until: '__molecule__security_aide_mail_result["rc"] == 0'
+        retries: 12
+        delay: 5
+        changed_when: false
+        vars:
+          __molecule__aide_subject: 'AIDE reported changes before Security Update'
+          __molecule__aide_finding: '/etc/yum.repos.d/lfops-security-test.repo'
+
+      - name: 'slurp /var/mail/root'
+        ansible.builtin.slurp:
+          src: '/var/mail/root'
+        register: '__molecule__security_mailbox_result'
+
+      - name: 'Assert the security lane mailed the AIDE report'
+        ansible.builtin.assert:
+          that:
+            - '"AIDE reported changes before Security Update" in __molecule__security_mailbox'
+            - '"/etc/yum.repos.d/lfops-security-test.repo" in __molecule__security_mailbox'
+        vars:
+          __molecule__security_mailbox: '{{ __molecule__security_mailbox_result["content"] | ansible.builtin.b64decode }}'
 
       - name: 'rm -f the update hook markers'
         ansible.builtin.file:
@@ -771,6 +805,8 @@
     # A config-file stub for the second run to find, so the assertion below that it
     # sends no stub mail (system_update__mail_new_configfiles_enabled defaults to false)
     # does not depend on whether the first run's updates happened to leave one behind.
+    # The AIDE database does not know the file, so the AIDE check of the second run reports
+    # it as added, whatever else changed on the host.
     - name: 'touch /etc/molecule-system_update.conf.rpmnew'
       ansible.builtin.file:
         path: '/etc/molecule-system_update.conf.rpmnew'
@@ -812,17 +848,30 @@
           - 'not __molecule__update_request_stat_result["stat"]["exists"]'
 
     # Assert on the subjects instead of on an empty mailbox, so the assertions do not
-    # depend on what else lands in root's mailbox.
+    # depend on what else lands in root's mailbox. The AIDE mail of the second run always
+    # arrives, see the stub above. Postfix delivers asynchronously, hence the retries.
     - name: 'stat /var/mail/root'
       ansible.builtin.stat:
         path: '/var/mail/root'
       register: '__molecule__root_mailbox_stat_result'
+      until: '__molecule__root_mailbox_stat_result["stat"]["exists"]'
+      retries: 12
+      delay: 5
 
     - name: 'slurp /var/mail/root'
       ansible.builtin.slurp:
         src: '/var/mail/root'
       register: '__molecule__root_mailbox_result'
       when: '__molecule__root_mailbox_stat_result["stat"]["exists"]'
+
+    # the report itself, not only the path of the file it is kept in
+    - name: 'Assert the second run mailed the AIDE report'
+      ansible.builtin.assert:
+        that:
+          - '"AIDE reported changes before System Update" in __molecule__root_mailbox'
+          - '"/etc/molecule-system_update.conf.rpmnew" in __molecule__root_mailbox'
+      vars:
+        __molecule__root_mailbox: '{{ __molecule__root_mailbox_result["content"] | ansible.builtin.b64decode }}'
 
     - name: 'Assert the second run sent no "System updated without Reboot" mail'
       ansible.builtin.assert:

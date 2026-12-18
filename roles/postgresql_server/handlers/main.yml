@@ -41,6 +41,7 @@
 
 - name: 'postgresql_server: SELECT line_number, error FROM pg_hba_file_rules WHERE error IS NOT NULL'
   community.postgresql.postgresql_query:
+    login_db: 'postgres'
     login_port: '{{ (__postgresql_server__postmaster_pid_result["content"] | b64decode).splitlines()[3] }}'
     login_password: '{{ postgresql_server__login_password | d(omit) }}'
     query: 'SELECT line_number, error FROM pg_hba_file_rules WHERE error IS NOT NULL'
@@ -54,14 +55,26 @@
   when:
     - '__postgresql_server__postmaster_pid_result["content"] is defined'
 
+# The view judges the file against the running server. On the run that turns TLS on, `ssl` is
+# still off there, and every hostssl record is reported with "hostssl record cannot match because
+# SSL is disabled". That is a warning about a record that is loaded all the same
+# (parse_hba_line() in src/backend/libpq/hba.c), and the reload below turns `ssl` on, so it is
+# left out when the role configures a certificate. Verified with PostgreSQL 18 on Rocky 10.
 - name: 'postgresql_server: Assert that pg_hba.conf has no errors'
   ansible.builtin.assert:
     that:
-      - '__postgresql_server__pg_hba_errors_result["query_result"] | length == 0'
+      - '__postgresql_server__pg_hba_errors | length == 0'
     quiet: true
     fail_msg: >-
       {{ postgresql_server__data_dir }}/pg_hba.conf contains errors, PostgreSQL was neither reloaded nor restarted:
-      {% for row in __postgresql_server__pg_hba_errors_result["query_result"] %}line {{ row["line_number"] }}: {{ row["error"] }}; {% endfor %}
+      {% for row in __postgresql_server__pg_hba_errors %}line {{ row["line_number"] }}: {{ row["error"] }}; {% endfor %}
+  vars:
+    __postgresql_server__pg_hba_errors: '{{
+        __postgresql_server__pg_hba_errors_result["query_result"]
+        | rejectattr("error", "equalto", "hostssl record cannot match because SSL is disabled")
+        if postgresql_server__conf_ssl_cert_file | length > 0
+        else __postgresql_server__pg_hba_errors_result["query_result"]
+      }}'
   listen:
     - 'postgresql_server: validate config; reload postgresql'
     - 'postgresql_server: validate config; restart postgresql'

@@ -1,0 +1,21 @@
+# Molecule scenario marker for the 'duplicati' scenario, run with
+# `molecule test --scenario-name duplicati`.
+#
+# `check` runs before `converge`, so that the role is also covered with --check on a host without
+# Duplicati. The prepare playbook is overridden to create the data to back up and the SMB share
+# the backup goes to; see the scenario-local prepare.yml.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'
+
+scenario:
+  test_sequence:
+    - 'dependency'
+    - 'create'
+    - 'prepare'
+    - 'check'
+    - 'converge'
+    - 'verify'
+    - 'idempotence'
+    - 'verify'
+    - 'destroy'

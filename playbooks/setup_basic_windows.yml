@@ -1,0 +1,86 @@
+- name: 'Playbook linuxfabrik.lfops.setup_basic_windows'
+  hosts:
+    - 'lfops_setup_basic_windows'
+  force_handlers: true
+
+  vars:
+
+    # Every role of this play with the condition under which the play skips it, in play order.
+    # The pre_tasks validate the variables of the roles that run before any role changes the
+    # host. tests/unit/test_playbooks.py keeps this list in sync with the roles below.
+    setup_basic_windows__roles__internal_var:
+      - name: 'hostname'
+        skip: '{{ setup_basic_windows__skip_hostname | d(false) }}'
+      - name: 'timezone'
+        skip: '{{ setup_basic_windows__skip_timezone | d(false) }}'
+      - name: 'w32time'
+        skip: '{{ setup_basic_windows__skip_w32time | d(false) }}'
+      - name: 'windows_settings'
+        skip: '{{ setup_basic_windows__skip_windows_settings | d(false) }}'
+
+  pre_tasks:
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'log-start.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'global-variables.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-check-before-run.yml'
+      tags:
+        - 'always'
+
+    - name: 'Validate the variables of every role this playbook runs'
+      ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'validate-role-arguments.yml'
+      vars:
+        shared__validate_role_arguments_roles: '{{ setup_basic_windows__roles__internal_var | rejectattr("skip") | map(attribute="name") | list }}'
+      tags:
+        - 'always'
+
+
+  roles:
+
+    - role: 'linuxfabrik.lfops.hostname'
+      when:
+        - 'not setup_basic_windows__skip_hostname | d(false)'
+
+    - role: 'linuxfabrik.lfops.timezone'
+      when:
+        - 'not setup_basic_windows__skip_timezone | d(false)'
+
+    - role: 'linuxfabrik.lfops.w32time'
+      when:
+        - 'not setup_basic_windows__skip_w32time | d(false)'
+
+    - role: 'linuxfabrik.lfops.windows_settings'
+      when:
+        - 'not setup_basic_windows__skip_windows_settings | d(false)'
+
+
+  post_tasks:
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-update-db-after-run.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'log-end.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'print-messages.yml'
+      tags:
+        - 'always'

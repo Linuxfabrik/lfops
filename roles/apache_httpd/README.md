@@ -110,6 +110,7 @@ Manual steps:
 * Creates or updates the global Apache configuration (`httpd.conf`).
 * Removes rpmnew/rpmsave files (and Debian equivalents).
 * Removes, creates, disables, and enables conf-available configs.
+* Reports files in conf-available and conf-enabled that `apache_httpd__conf__*_var` does not define, without removing them (see `apache_httpd__report_unmanaged`).
 * Triggers: httpd.service reload, or a restart on Debian and Ubuntu where Apache still runs with the PID file of an earlier version of the role (`/run/apache2.pid`).
 
 `apache_httpd:htpasswd`
@@ -131,6 +132,7 @@ Manual steps:
 * Installs base packages and Apache packages/modules.
 * Creates the `conf-available/conf-enabled`, `mods-available/mods-enabled`, `sites-available/sites-enabled` directory structure.
 * Removes, creates, disables, and enables mods-available configs.
+* Reports files in mods-available and mods-enabled that `apache_httpd__mods__*_var` does not define, without removing them (see `apache_httpd__report_unmanaged`).
 * Triggers: httpd.service restart. A reload loads a newly enabled module but skips its initialization, leaving it loaded and inactive without an error.
 
 `apache_httpd:state`
@@ -145,6 +147,7 @@ Manual steps:
 * Creates DocumentRoot directories for all vHosts.
 * Creates and enables sites-available vHosts.
 * Supports `apache_httpd__limit_vhosts` to deploy only specific vHosts.
+* Reports vHost files in sites-available and sites-enabled that `apache_httpd__vhosts__*_var` does not define, without removing them (see `apache_httpd__report_unmanaged`).
 * Triggers: httpd.service reload.
 
 Tip:
@@ -446,6 +449,12 @@ apache_httpd__conf_trace_enable: 'Off'
         * Type: String.
         * Default: `'present'`
 
+`apache_httpd__report_unmanaged`
+
+* Report the files in conf-available/conf-enabled, mods-available/mods-enabled and sites-available/sites-enabled that `apache_httpd__conf__*_var`, `apache_httpd__mods__*_var` and `apache_httpd__vhosts__*_var` do not define, for example ones created by hand. The role lists them at the end of the run and leaves them in place. Remove them, or add them to the inventory. The vHosts are not checked while `apache_httpd__limit_vhosts` is set. A playbook that runs the role without the entries another playbook injects (for example `apache_httpd.yml` on a host set up with `setup_nextcloud.yml`) reports the files of these entries as well.
+* Type: Bool.
+* Default: `true`
+
 `apache_httpd__skip_php_fpm`
 
 * Skip PHP-FPM configuration globally and in each vHost within Apache. When set to `false` (default), the role automatically injects PHP-FPM `ProxyPass` directives into app, localhost, and wordpress vHosts.
@@ -636,7 +645,7 @@ The remaining subkeys configure the contents of the vHost and are only honoured 
 
 `allowed_http_methods`
 
-* Restrict allowed [HTTP methods](https://developer.mozilla.org/en-US/docs/Web/HTTP/Methods). Only the explicitly listed ones are allowed; all others return [405 Method Not Allowed](https://en.wikipedia.org/wiki/List_of_HTTP_status_codes). This does not disable TRACE. Always enable GET and OPTIONS at least. For an OPTIONS request, Apache always returns `Allow: GET,POST,OPTIONS,HEAD`, no matter what. We are NOT using [LimitExcept](https://httpd.apache.org/docs/2.4/mod/core.html#limitexcept), because this directive is not allowed in a VirtualHost context. Use `skip_allowed_http_methods` to allow all HTTP methods.
+* Restrict allowed [HTTP methods](https://developer.mozilla.org/en-US/docs/Web/HTTP/Methods). Only the explicitly listed ones are allowed; all others return [405 Method Not Allowed](https://en.wikipedia.org/wiki/List_of_HTTP_status_codes). This does not disable TRACE. Always enable GET, HEAD and OPTIONS at least, RFC 9110 requires HEAD wherever GET works. For an OPTIONS request, Apache always returns `Allow: GET,POST,OPTIONS,HEAD`, no matter what. We are NOT using [LimitExcept](https://httpd.apache.org/docs/2.4/mod/core.html#limitexcept), because this directive is not allowed in a VirtualHost context. Use `skip_allowed_http_methods` to allow all HTTP methods.
 * Available HTTP methods:
 
     * CONNECT, DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT
@@ -646,7 +655,7 @@ The remaining subkeys configure the contents of the vHost and are only honoured 
     * COPY, LOCK, MKCOL, MOVE, PROPFIND, PROPPATCH, UNLOCK
 * Applies to: app, localhost, proxy, wordpress.
 * Type: List.
-* Default: `['GET', 'OPTIONS']`
+* Default: `['GET', 'HEAD', 'OPTIONS']`
 
 `authz_document_root`
 
@@ -1023,6 +1032,14 @@ apache_httpd__skip_mod_security_coreruleset: false
 
 ## Optional Role Variables - mod_ssl
 
+`apache_httpd__mod_ssl_ssl_openssl_conf_cmd_groups`
+
+* The key exchange groups Apache accepts, separated by colons, see [SSLOpenSSLConfCmd](https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslopensslconfcmd) (`Groups`). Set it to an empty string to leave them to OpenSSL and, on Red Hat-based systems, to the system-wide crypto policy.
+* Only list groups the installed OpenSSL knows. With an unknown one, `httpd -t` reports `Syntax OK`, but Apache does not start.
+* Type: String.
+* Default: `'X25519MLKEM768:SecP384r1MLKEM1024:secp384r1'` if OpenSSL supports these post-quantum hybrids (OpenSSL 3.5 and later), otherwise `'secp384r1'`. The latter also applies as long as a running Apache still uses the OpenSSL from before an update, since a reload with the hybrids would end it; the role then asks for a restart and a further run.
+* Deviates from the upstream default, which also accepts X25519 and P-256: browsers and certificate authorities are phasing out 256-bit curves, and recorded connections could be decrypted later. Clients without the hybrids use P-384; a client that supports neither cannot connect.
+
 `apache_httpd__mod_ssl_ssl_use_stapling`
 
 * See [SSLUseStapling](https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslusestapling).
@@ -1033,6 +1050,7 @@ apache_httpd__skip_mod_security_coreruleset: false
 Example:
 ```yaml
 # optional - mod_ssl
+apache_httpd__mod_ssl_ssl_openssl_conf_cmd_groups: 'X25519MLKEM768:SecP384r1MLKEM1024:secp384r1'
 apache_httpd__mod_ssl_ssl_use_stapling: 'off'
 ```
 

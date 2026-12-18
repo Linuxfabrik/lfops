@@ -233,7 +233,7 @@ Before you change code, read the file in `docs/developer-guide/` that matches th
 |---|---|
 | [playbooks.md](docs/developer-guide/playbooks.md) | writing or changing a playbook |
 | [plugins.md](docs/developer-guide/plugins.md) | writing or changing an in-house module, filter, lookup or callback plugin, or its unit test |
-| [roles.md](docs/developer-guide/roles.md) | writing or changing a role: principles, README structure, handlers, reboots, preflight checks, manual steps, tags, and the roles with special techniques |
+| [roles.md](docs/developer-guide/roles.md) | writing or changing a role: principles, README structure, handlers, reboots, preflight checks, containers, manual steps, tags, and the roles with special techniques |
 | [systemd.md](docs/developer-guide/systemd.md) | deploying a systemd drop-in, a calendar timer or a secret for a systemd service |
 | [tasks.md](docs/developer-guide/tasks.md) | writing tasks, controller-side caches, OS-specific task files or an APT keyring |
 | [templates.md](docs/developer-guide/templates.md) | adding or changing a template |

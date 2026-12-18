@@ -1,3 +1,14 @@
+keycloak__clients__combined_var: '{{ (
+      keycloak__clients__role_var +
+      keycloak__clients__dependent_var +
+      keycloak__clients__group_var +
+      keycloak__clients__host_var
+    ) | linuxfabrik.lfops.combine_lod(unique_key=["realm", "client_id"])
+  }}'
+keycloak__clients__dependent_var: []
+keycloak__clients__group_var: []
+keycloak__clients__host_var: []
+keycloak__clients__role_var: []
 keycloak__db_url: ''
 keycloak__db_url_database: 'keycloak'
 keycloak__db_url_host: 'localhost'
@@ -19,6 +30,28 @@ keycloak__logrotate: '{{ logrotate__rotate | d(14) }}'
 keycloak__mode: 'production'
 keycloak__proxy_headers: 'xforwarded' # upstream default: unset
 keycloak__proxy_trusted_addresses: []
+keycloak__realm_roles__combined_var: '{{ (
+      keycloak__realm_roles__role_var +
+      keycloak__realm_roles__dependent_var +
+      keycloak__realm_roles__group_var +
+      keycloak__realm_roles__host_var
+    ) | linuxfabrik.lfops.combine_lod(unique_key=["realm", "name"])
+  }}'
+keycloak__realm_roles__dependent_var: []
+keycloak__realm_roles__group_var: []
+keycloak__realm_roles__host_var: []
+keycloak__realm_roles__role_var: []
+keycloak__realms__combined_var: '{{ (
+      keycloak__realms__role_var +
+      keycloak__realms__dependent_var +
+      keycloak__realms__group_var +
+      keycloak__realms__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+keycloak__realms__dependent_var: []
+keycloak__realms__group_var: []
+keycloak__realms__host_var: []
+keycloak__realms__role_var: []
 keycloak__service_enabled: true
 keycloak__service_state: 'started'
 keycloak__spi_sticky_session_encoder_infinispan_should_attach_route: false # upstream default: true

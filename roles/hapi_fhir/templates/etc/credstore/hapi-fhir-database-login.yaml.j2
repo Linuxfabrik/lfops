@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# 2026121101
+
+# Not deployed as a file: the role stores the rendered content as the systemd credential
+# hapi-fhir-database-login.yaml (encrypted in /etc/credstore.encrypted/ with systemd 251 and
+# newer, else in /etc/credstore/). hapi-fhir-container.service hands it to the container, where
+# /app/config/application.yaml imports it.
+
+spring:
+  datasource:
+    password: {{ hapi_fhir__database_login['password'] | to_json }}
+    username: {{ hapi_fhir__database_login['username'] | to_json }}

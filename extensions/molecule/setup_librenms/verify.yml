@@ -464,3 +464,75 @@
           - '__molecule__daily_log_after_result["stat"]["exists"] | bool'
           - '__molecule__daily_log_after_result["stat"]["mtime"] > __molecule__daily_log_before_result["stat"]["mtime"] | d(0)'
         fail_msg: 'librenms-daily.service ended with {{ __molecule__daily_service_result["status"]["Result"] }}, daily.log was not written.'
+
+
+# daily.sh lets composer.phar update itself once it is older than a week, also without a new
+# LibreNMS release. librenms-daily has to re-baseline the AIDE database for that too, or the next
+# check reports composer.phar and the old copy Composer keeps below .local/share/composer. The
+# aide role is run here, since setup_librenms does not include it. composer.phar is set back to
+# an older release and a week, and that state is accepted, so the self-update has something to do
+# and the check ahead of daily.sh runs clean.
+- name: 'Verify librenms-daily re-baselines AIDE after a Composer self-update'
+  hosts: 'systems_under_test'
+  gather_facts: true
+  become: true
+  tasks:
+
+    - name: 'Run the aide role'
+      ansible.builtin.include_role:
+        name: 'linuxfabrik.lfops.aide'
+
+    - name: 'runuser --user=librenms -- php /opt/librenms/composer.phar self-update 2.7.9'
+      ansible.builtin.command: 'runuser --user=librenms -- php /opt/librenms/composer.phar self-update --no-interaction 2.7.9'
+      retries: 3 # ride out a brief outage of the download source
+      delay: 10
+      changed_when: true # replaces composer.phar on every run
+
+    - name: 'touch --date="8 days ago" /opt/librenms/composer.phar'
+      ansible.builtin.command: 'touch --date="8 days ago" /opt/librenms/composer.phar'
+      changed_when: true # sets the modification time on every run
+
+    - name: 'flock /run/aide.lock aide --config=/etc/aide.conf --update'
+      ansible.builtin.command: 'flock /run/aide.lock aide --config=/etc/aide.conf --update'
+      register: '__molecule__aide_update_result'
+      # exits with the bitmask of what it found (1 added, 2 removed, 4 changed), errors from 14
+      failed_when: '__molecule__aide_update_result["rc"] >= 8'
+      changed_when: true # writes a new database on every run
+
+    - name: 'mv /var/lib/aide/aide.db.new.gz /var/lib/aide/aide.db.gz'
+      ansible.builtin.command: 'mv /var/lib/aide/aide.db.new.gz /var/lib/aide/aide.db.gz'
+      changed_when: true # replaces the database on every run
+
+    - name: 'systemctl start librenms-daily.service'
+      ansible.builtin.systemd:
+        name: 'librenms-daily.service'
+        state: 'started'
+      changed_when: false
+
+    - name: 'runuser --user=librenms -- php /opt/librenms/composer.phar --version'
+      ansible.builtin.command: 'runuser --user=librenms -- php /opt/librenms/composer.phar --version'
+      register: '__molecule__composer_version_result'
+      changed_when: false
+
+    - name: 'Assert that Composer updated itself'
+      ansible.builtin.assert:
+        that:
+          - '" 2.7.9 " not in __molecule__composer_version_result["stdout"]'
+        fail_msg: 'daily.sh did not update Composer, so the test proves nothing: {{ __molecule__composer_version_result["stdout"] }}'
+
+    - name: 'flock /run/aide.lock aide --config=/etc/aide.conf --check'
+      ansible.builtin.command: 'flock /run/aide.lock aide --config=/etc/aide.conf --check'
+      register: '__molecule__aide_check_result'
+      changed_when: false
+      failed_when: false
+
+    - name: 'cat /var/log/aide/aide.log'
+      ansible.builtin.command: 'cat /var/log/aide/aide.log'
+      register: '__molecule__aide_log_result'
+      changed_when: false
+
+    - name: 'Assert that the check after the Composer self-update runs clean'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__aide_check_result["rc"] == 0'
+        fail_msg: '{{ __molecule__aide_log_result["stdout"] }}'

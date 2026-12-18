@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+# 2026121001
+
+[Unit]
+Description=Bitwarden database dump
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/bitwarden-server-dump
+# a system unit instead of a user unit of bitwarden-server, so that monitoring sees a failed dump.
+# podman needs the runtime directory and the bus of the user's service manager.
+User=bitwarden-server
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{{ __bitwarden_server__uid }}/bus
+Environment=XDG_RUNTIME_DIR=/run/user/{{ __bitwarden_server__uid }}
+Nice=19
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+CPUWeight=20
+IOWeight=20

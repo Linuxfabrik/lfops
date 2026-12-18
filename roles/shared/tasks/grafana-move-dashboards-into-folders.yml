@@ -31,6 +31,10 @@
         Accept: 'application/json'
         Authorization: 'Bearer {{ shared__grafana_token }}'
     register: '__shared__grafana_search_result'
+    until: '__shared__grafana_search_result is success'
+    # Grafana answers slowly right after a mass import, above all on a small host
+    retries: 3
+    delay: 10
     check_mode: false # run task even if `--check` is specified
 
   - name: 'find the dashboards that are not in their folder'
@@ -65,6 +69,10 @@
         Accept: 'application/json'
         Authorization: 'Bearer {{ shared__grafana_token }}'
     register: '__shared__grafana_misfiled_dashboards_result'
+    until: '__shared__grafana_misfiled_dashboards_result is success'
+    # Grafana answers slowly right after a mass import, above all on a small host
+    retries: 3
+    delay: 10
     loop: '{{ __shared__grafana_misfiled_dashboards }}'
     loop_control:
       label: '{{ item["uid"] }}'
@@ -84,6 +92,11 @@
       headers:
         Accept: 'application/json'
         Authorization: 'Bearer {{ shared__grafana_token }}'
+    register: '__shared__grafana_move_dashboards_result'
+    until: '__shared__grafana_move_dashboards_result is success'
+    # Grafana answers slowly right after a mass import, above all on a small host
+    retries: 3
+    delay: 10
     loop: '{{ __shared__grafana_misfiled_dashboards_result["results"] }}'
     loop_control:
       label: '{{ item["item"]["uid"] }} -> {{ item["item"]["folder"] }}'

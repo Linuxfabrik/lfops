@@ -17,7 +17,7 @@ short_description: Fetch (or create) a Bitwarden login item
 
 description:
     - Looks up a password item in Bitwarden by name (and optional username, folder, collection and organization), or directly by Bitwarden item ID.
-    - If the lookup is by name and no matching item is found, a new login item is created on the fly. This makes the plugin idempotent for automation. The first run creates the secret, every subsequent run returns the same item.
+    - If the lookup is by name and no matching item is found, a new login item is created on the fly, unless the organization has an item with the same name and username in another collection or folder (see I(allow_duplicate)). This makes the plugin idempotent for automation. The first run creates the secret, every subsequent run returns the same item.
     - If the lookup is by I(id) and the item is not in the local cache, the plugin falls back to a single API call. If the ID still does not resolve, the plugin fails - IDs are never auto-created.
     - If a name-based search returns more than one match, the plugin fails because it cannot decide which item to use.
     - On success, the plugin returns the full Bitwarden item object. C(username) and C(password) are additionally lifted to the top level so they can be addressed without going through the C(login) sub-dictionary.
@@ -30,6 +30,7 @@ description:
     - Right after a sync, C(bw serve) can report an empty vault for a few seconds (U(https://github.com/bitwarden/clients/issues/23283)). The plugin then asks again for about ten seconds, counts a vault that stays empty as a failed sync, and fails after the last sync attempt rather than treat every item as missing. A vault that really is empty needs one item created by hand first.
 
 notes:
+    - Unknown keys in a lookup term fail the lookup, so a misspelled key is not silently ignored.
     - Lookups are evaluated by the templating engine on the controller and have no notion of check mode, so a run with C(--check) creates a missing item for real. Set I(create) to C(false) to turn that into a failure.
     - Only login items (Bitwarden type 1) are supported. Cards, secure notes and identities are ignored.
     - TOTP secrets are not managed; the C(totp) field is set to an empty string on creation.
@@ -48,15 +49,24 @@ author:
 version_added: "1.0.0"
 
 options:
+    allow_duplicate:
+        description:
+            - Whether a missing item may be created although the organization already has an item with the same name and username in another collection or folder.
+            - By default the lookup fails in that case, because the collection or folder ID is most likely wrong, and a second item would carry another password. This happens for example when several inventories in one run each set the collection ID in C(group_vars/all), where the last inventory wins.
+        default: False
+        required: False
+        type: bool
+        version_added: "11.0.0"
     collection_id:
-        description: Bitwarden collection ID the item belongs to. Used both as a search filter and, if the item has to be created, as the target collection.
+        description: Bitwarden collection ID the item belongs to. Used both as a search filter and, if the item has to be created, as the target collection. Creating an item in an organization requires it, because Bitwarden does not list an item without a collection, so it would be created again on every run.
         required: False
         type: str
     create:
         description:
             - Whether an item that does not exist yet may be created.
             - Set this to C(false) for runs in which no new secrets must be minted, for example when re-running a playbook against a host whose credentials are known to exist already. A name-based lookup that finds no item then fails instead of creating one.
-            - Unlike the per-term settings above, this is a plugin-wide option and is therefore set via its environment variable or in C(ansible.cfg), not inside the lookup term.
+            - Can be set run-wide via its environment variable or in C(ansible.cfg), and per lookup term. Creation is allowed only if both allow it, so a term cannot override a run-wide C(false).
+            - Set it to C(false) in the term for credentials issued elsewhere (a mail relay account, a repository subscription), where a missing item means a wrong name and a generated password would be deployed unnoticed.
         default: True
         required: False
         type: bool
@@ -111,7 +121,7 @@ options:
             - A TCP port on loopback is open to every user and process on the controller, while the file permissions of the socket decide who reaches the vault. Start C(bw serve) with C(umask 077), so only its own user can.
             - Needs Bitwarden CLI 2025.9.0 or newer. Start C(bw serve) without C(--port), otherwise it answers every request of the plugin with 403.
             - C(bw serve) does not remove the socket when it stops, and does not start on a path that exists. Remove the file before starting it again.
-            - Like I(create), this is a plugin-wide option and is therefore set via its environment variable or in C(ansible.cfg), not inside the lookup term.
+            - This is a plugin-wide option and is therefore set via its environment variable or in C(ansible.cfg), not inside the lookup term.
         required: False
         type: str
         env:
@@ -157,6 +167,15 @@ EXAMPLES = r"""
         {
           'hostname': 'appsrv01',
           'purpose': 'MariaDB',
+        },
+      ) }}"
+
+- name: 'Lookup of a credential issued elsewhere. Fails instead of creating the item if it does not exist.'
+  ansible.builtin.debug:
+    msg: "{{ lookup('linuxfabrik.lfops.bitwarden_item',
+        {
+          'name': 'Mail Relay',
+          'create': false,
         },
       ) }}"
 
@@ -318,6 +337,7 @@ username:
 import os
 
 from ansible.errors import AnsibleError
+from ansible.module_utils.parsing.convert_bool import boolean
 from ansible.plugins.lookup import LookupBase
 from ansible.utils.display import Display
 from ansible_collections.linuxfabrik.lfops.plugins.module_utils.bitwarden import (
@@ -325,6 +345,27 @@ from ansible_collections.linuxfabrik.lfops.plugins.module_utils.bitwarden import
 )
 
 display = Display()  # log prefix "lfbwlp" = Linuxfabrik Bitwarden Lookup Plugin
+
+# keys a lookup term may carry; anything else is a typo or a misplaced option and
+# fails the lookup instead of being ignored
+TERM_KEYS = frozenset(
+    {
+        'allow_duplicate',
+        'collection_id',
+        'create',
+        'folder_id',
+        'hostname',
+        'id',
+        'name',
+        'notes',
+        'organization_id',
+        'password_choice',
+        'password_length',
+        'purpose',
+        'uris',
+        'username',
+    }
+)
 
 # https://docs.ansible.com/ansible/latest/dev_guide/developing_plugins.html#developing-lookup-plugins
 # inspired by the lookup plugins lastpass (same topic) and redis (more modern)
@@ -384,26 +425,49 @@ class LookupModule(LookupBase):
         ret = []
         for term in terms:
             display.vvv(f'lfbwlp - run - lookup term: {term}')
-            try:
-                collection_id = term.get('collection_id', None)
-                folder_id = term.get('folder_id', None)
-                hostname = term.get('hostname', None)
-                id_ = term.get('id', None)
-                name = term.get('name', None)
-                notes = term.get('notes', 'Generated by Ansible.')
-                organization_id = term.get('organization_id', None)
-                password_length = term.get('password_length', 60)
-                password_choice = term.get(
-                    'password_choice',
-                    '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ',
-                )
-                purpose = term.get('purpose', None)
-                uris = term.get('uris', [])
-                username = term.get('username', None)
-            except Exception as e:
+            if not isinstance(term, dict):
                 raise AnsibleError(
-                    f'Encountered exception while fetching {term}: {e}'
+                    f'Lookup term must be a dictionary, got {type(term).__name__}: '
+                    f'{term}'
+                )
+            unknown_keys = sorted(set(term) - TERM_KEYS)
+            if unknown_keys:
+                raise AnsibleError(
+                    f'Unknown key(s) {", ".join(unknown_keys)} in lookup term '
+                    f'{term}. Allowed keys: {", ".join(sorted(TERM_KEYS))}'
+                )
+            try:
+                # a run-wide `false` cannot be overridden by a term, so the guard
+                # holds whatever the inventory says
+                create_term = boolean(term.get('create', True), strict=True)
+            except TypeError as e:
+                raise AnsibleError(
+                    f'Invalid value for "create" in lookup term {term}: {e}'
                 ) from e
+            create = create_term and self.get_option('create')
+            try:
+                allow_duplicate = boolean(
+                    term.get('allow_duplicate', False), strict=True
+                )
+            except TypeError as e:
+                raise AnsibleError(
+                    f'Invalid value for "allow_duplicate" in lookup term {term}: {e}'
+                ) from e
+            collection_id = term.get('collection_id', None)
+            folder_id = term.get('folder_id', None)
+            hostname = term.get('hostname', None)
+            id_ = term.get('id', None)
+            name = term.get('name', None)
+            notes = term.get('notes', 'Generated by Ansible.')
+            organization_id = term.get('organization_id', None)
+            password_length = term.get('password_length', 60)
+            password_choice = term.get(
+                'password_choice',
+                '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ',
+            )
+            purpose = term.get('purpose', None)
+            uris = term.get('uris', [])
+            username = term.get('username', None)
 
             if id_:
                 result = bw.get_item_by_id(id_)
@@ -439,18 +503,35 @@ class LookupModule(LookupBase):
                     'Found multiple Bitwarden items with the same name/title and username, cannot decide which one to use. Aborting'
                 )
 
+            if not result and not allow_duplicate:
+                elsewhere = bw.get_items_elsewhere(name, username, organization_id)
+                if elsewhere:
+                    raise AnsibleError(
+                        bw.get_elsewhere_message(
+                            name, username, folder_id, collection_id, elsewhere
+                        )
+                    )
+
             if len(result) == 1:
                 display.vvv('lfbwlp - run - found existing item')
                 # move username and password higher for easier access
                 result[0]['username'] = result[0]['login'].get('username')
                 result[0]['password'] = result[0]['login'].get('password')
                 ret.append(result[0])
-            elif not self.get_option('create'):
-                # the user declared that this run must not mint new secrets
+            elif not create:
+                # the user declared that this item or run must not mint new secrets
+                disabled_by = (
+                    '"create": false in the lookup term'
+                    if not create_term
+                    else 'LFOPS_BITWARDEN_LOOKUP_ITEM_CREATE or [bitwarden_item_lookup]'
+                    ' create in ansible.cfg'
+                )
                 raise AnsibleError(
                     f'Bitwarden item "{name}" not found, and item creation is disabled '
-                    '(LFOPS_BITWARDEN_LOOKUP_ITEM_CREATE=false). Aborting'
+                    f'({disabled_by}). Aborting'
                 )
+            elif bw.is_collection_missing(organization_id, collection_id):
+                raise AnsibleError(bw.get_collection_missing_message(name))
             else:
                 display.vvv('lfbwlp - run - no item found. generating new one')
                 # generate a new one

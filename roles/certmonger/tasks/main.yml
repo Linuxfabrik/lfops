@@ -1,0 +1,230 @@
+- block:
+
+  - name: 'Install certmonger'
+    ansible.builtin.package:
+      name:
+        - 'certmonger'
+        - 'policycoreutils-python-utils' # semanage, for the file context below
+      state: 'present'
+    register: '__certmonger__package_result'
+    retries: 3 # ride out a brief outage of the package repository
+    delay: 10
+
+  tags:
+    - 'certmonger'
+
+
+- block:
+
+  # certmonger runs the command it is given in its own SELinux domain certmonger_t, which may
+  # neither reload the units of other services ("denied { reload } ... tclass=service") nor run
+  # their clients. A file of the type certmonger_unconfined_exec_t makes it switch to an
+  # unconfined domain, which is how FreeIPA runs its own hooks (/usr/lib/ipa/certmonger in the
+  # targeted policy). Verified on Rocky 8, 9 and 10.
+  - name: 'semanage fcontext --add --type certmonger_unconfined_exec_t /usr/local/libexec/certmonger-reload'
+    community.general.sefcontext:
+      setype: 'certmonger_unconfined_exec_t'
+      target: '/usr/local/libexec/certmonger-reload'
+      ftype: 'f'
+      state: 'present'
+    when:
+      - 'ansible_facts["selinux"]["status"] != "disabled"'
+
+  - name: 'mkdir -p /usr/local/libexec'
+    ansible.builtin.file:
+      path: '/usr/local/libexec'
+      state: 'directory'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
+  - name: 'Deploy /usr/local/libexec/certmonger-reload'
+    ansible.builtin.template:
+      backup: true
+      src: 'usr/local/libexec/certmonger-reload.j2'
+      dest: '/usr/local/libexec/certmonger-reload'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+      setype: 'certmonger_unconfined_exec_t'
+
+  tags:
+    - 'certmonger'
+    - 'certmonger:certs'
+
+
+- block:
+
+  - name: 'systemctl {{ certmonger__service_enabled | bool | ternary("enable", "disable") }} certmonger.service'
+    ansible.builtin.service:
+      name: 'certmonger.service'
+      enabled: '{{ certmonger__service_enabled }}'
+
+  - name: 'systemctl {{ certmonger__service_state | regex_replace("p?ed$", "") }} certmonger.service'
+    ansible.builtin.service:
+      name: 'certmonger.service'
+      state: '{{ certmonger__service_state }}'
+
+  tags:
+    - 'certmonger'
+    - 'certmonger:state'
+
+
+- block:
+
+  # `ipa-getcert list --id` exits with 1 and "No request found with specified nickname." for a
+  # name certmonger does not track. Verified with certmonger 0.79 on Rocky 8 and 10.
+  - name: 'ipa-getcert list --id ...'
+    ansible.builtin.command:
+      argv:
+        - 'ipa-getcert'
+        - 'list'
+        - '--id'
+        - '{{ item["name"] }}'
+    loop: '{{ certmonger__certificates__combined_var }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+    register: '__certmonger__list_result'
+    changed_when: false # just gathering information
+    failed_when: '__certmonger__list_result["rc"] not in [0, 1]'
+    check_mode: false # run task even if `--check` is specified
+    # in check mode the package is not actually installed, so there is no ipa-getcert yet
+    when: 'not (ansible_check_mode and __certmonger__package_result is defined and __certmonger__package_result is changed)'
+
+  # certmonger keeps a request it could not complete and retries it on its own, so a second
+  # `ipa-getcert request` with the same name only reports that the name is taken. A request
+  # that is not in the state MONITORING is therefore removed and requested again, which also
+  # picks up what was fixed in the inventory or in FreeIPA in the meantime. Removing a request
+  # keeps the key file, and the next request reuses it. A certificate with `state: absent` is no
+  # longer tracked either, its files stay.
+  - name: 'ipa-getcert stop-tracking --id ...'
+    ansible.builtin.command:
+      argv:
+        - 'ipa-getcert'
+        - 'stop-tracking'
+        - '--id'
+        - '{{ item["item"]["name"] }}'
+    loop: '{{ __certmonger__list_result["results"] }}'
+    loop_control:
+      label: '{{ item["item"]["name"] }}'
+    when:
+      - 'item["rc"] | d(1) == 0'
+      - 'item["item"]["state"] | d("present") == "absent" or item["stdout"] is not search("status: MONITORING")'
+    changed_when: true # only runs for a request that has to go
+
+  # certmonger writes the key and the certificate anew on every renewal, with the owner and mode
+  # it has on record, so the key of a service that does not run as root has to be on record with
+  # the group of that service. Otherwise the service cannot read its key after the first renewal.
+  # The record of a request that is already tracked is brought in line below. `ipa-getcert list`
+  # only prints owner and mode from certmonger 0.79.21 on (Rocky 10), not with 0.79.17 (Rocky 8),
+  # so they are read from the file certmonger keeps per request, which has the lines
+  # "key_owner=root:postgres", "key_perms=640" and "post_certsave_command=..." in both versions.
+  - name: 'grep key_owner, key_perms and post_certsave_command /var/lib/certmonger/requests/...'
+    ansible.builtin.shell:
+      cmd: >-
+        set -o pipefail;
+        request_file=$(grep --files-with-matches --line-regexp "id=$CERTIFICATE_NAME" /var/lib/certmonger/requests/* 2> /dev/null) || exit 0;
+        grep --extended-regexp '^(key_owner|key_perms|post_certsave_command)=' "$request_file"
+      executable: '/bin/bash'
+    environment:
+      CERTIFICATE_NAME: '{{ item["name"] }}'
+    loop: '{{ certmonger__certificates__combined_var }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+    register: '__certmonger__record_result'
+    changed_when: false # just gathering information
+    check_mode: false # run task even if `--check` is specified
+    when:
+      - 'item["state"] | d("present") != "absent"'
+
+  - name: 'ipa-getcert start-tracking --id ... --key-owner ... --key-perms ... --after-command ...'
+    ansible.builtin.command:
+      argv:
+        - 'ipa-getcert'
+        - 'start-tracking'
+        - '--id'
+        - '{{ item["item"]["name"] }}'
+        - '--key-owner'
+        - '{{ item["item"]["key_owner"] | d("root:root") }}'
+        - '--key-perms'
+        - '{{ item["item"]["key_mode"] | d("0600") }}'
+        - '--after-command'
+        - '/usr/local/libexec/certmonger-reload {{ item["item"]["name"] }}'
+    loop: '{{ __certmonger__record_result["results"] }}'
+    loop_control:
+      label: '{{ item["item"]["name"] }}'
+    when:
+      - 'item["stdout_lines"] | d([]) | length > 0' # tracked
+      - '"key_owner=" ~ (item["item"]["key_owner"] | d("root:root")) not in item["stdout_lines"]
+        or "key_perms=" ~ (item["item"]["key_mode"] | d("0600") | string | regex_replace("^0+", "")) not in item["stdout_lines"]
+        or "post_certsave_command=/usr/local/libexec/certmonger-reload " ~ item["item"]["name"] not in item["stdout_lines"]'
+    changed_when: true # only runs for a request whose record differs
+
+  # The CA only issues a certificate whose subject is a name of the requesting principal
+  # ("hostname in subject of request ... does not match name or aliases of principal"), so the
+  # principal is the host entry of the certificate name, not the one of this host. Without
+  # --wait the command returns before the CA answered. Verified against FreeIPA 4.13 with
+  # certmonger 0.79 on Rocky 10.
+  - name: 'ipa-getcert request --id ...'
+    ansible.builtin.command:
+      argv: '{{ [
+          "ipa-getcert", "request",
+          "--id", item["item"]["name"],
+          "--certfile", "/etc/pki/tls/certs/" ~ item["item"]["name"] ~ ".crt",
+          "--keyfile", "/etc/pki/tls/private/" ~ item["item"]["name"] ~ ".key",
+          "--key-size", certmonger__key_size | string,
+          "--key-owner", item["item"]["key_owner"] | d("root:root"),
+          "--key-perms", item["item"]["key_mode"] | d("0600") | string,
+          "--after-command", "/usr/local/libexec/certmonger-reload " ~ item["item"]["name"],
+          "--cert-owner", "root:root",
+          "--cert-perms", "0644",
+          "--subject-name", "CN=" ~ item["item"]["name"],
+          "--principal", "host/" ~ item["item"]["name"],
+        ]
+        + ([item["item"]["name"]] + item["item"]["alternative_names"] | d([])) | map("regex_replace", "^", "--dns=") | list
+        + ["--wait", "--wait-timeout", "120", "--verbose"] }}'
+    loop: '{{ __certmonger__list_result["results"] }}'
+    loop_control:
+      label: '{{ item["item"]["name"] }}'
+    when:
+      - 'item["rc"] is defined'
+      - 'item["item"]["state"] | d("present") != "absent"'
+      - 'item["rc"] == 1 or item["stdout"] is not search("status: MONITORING")'
+    register: '__certmonger__request_result'
+    failed_when: false # reported below, together with the reason the CA gave
+    changed_when: true # only runs for a certificate that is missing
+
+  - name: 'ipa-getcert list --id ...'
+    ansible.builtin.command:
+      argv:
+        - 'ipa-getcert'
+        - 'list'
+        - '--id'
+        - '{{ item["item"]["item"]["name"] }}'
+    loop: '{{ __certmonger__request_result["results"] }}'
+    loop_control:
+      label: '{{ item["item"]["item"]["name"] }}'
+    when:
+      - 'item is not skipped'
+      - 'not ansible_check_mode'
+    register: '__certmonger__status_result'
+    changed_when: false # just gathering information
+    failed_when: false # reported below
+
+  - name: 'Assert that the certificates were issued'
+    ansible.builtin.assert:
+      that:
+        - 'item["stdout"] is search("status: MONITORING")'
+      quiet: true
+      fail_msg: >-
+        certmonger did not get the certificate {{ item["item"]["item"]["item"]["name"] }}:
+        {{ item["stdout"] | regex_search("status: .*") | d(item["item"]["stderr"] | d(""), true) }}
+        {{ item["stdout"] | regex_search("ca-error: .*") | d("", true) }}
+    loop: '{{ __certmonger__status_result["results"] }}'
+    loop_control:
+      label: '{{ item["item"]["item"]["item"]["name"] }}'
+    when: 'item is not skipped'
+
+  tags:
+    - 'certmonger'
+    - 'certmonger:certs'

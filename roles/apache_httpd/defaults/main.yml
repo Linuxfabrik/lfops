@@ -1,3 +1,4 @@
+apache_httpd__report_unmanaged: true
 apache_httpd__skip_mod_security_coreruleset: true
 apache_httpd__skip_php_fpm: false
 apache_httpd__systemd_enabled: true
@@ -241,6 +242,12 @@ apache_httpd__mod_remoteip_internal_proxy: []
 apache_httpd__mod_security_coreruleset_url: 'https://github.com/coreruleset/coreruleset/archive'
 
 # mod_ssl
+# upstream default: the OpenSSL default, which also accepts X25519 and P-256
+apache_httpd__mod_ssl_ssl_openssl_conf_cmd_groups: '{{
+    "X25519MLKEM768:SecP384r1MLKEM1024:secp384r1"
+    if __apache_httpd__hybrid_groups_usable | bool else
+    "secp384r1"
+  }}'
 apache_httpd__mod_ssl_ssl_use_stapling: 'off'
 
 
@@ -312,6 +319,7 @@ apache_httpd__vhosts__role_var:
       - 'php'
     allowed_http_methods:
       - 'GET'
+      - 'HEAD'
       - 'OPTIONS'
 
     conf_custom_log: 'logs/localhost-access.log combined'

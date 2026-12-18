@@ -1,17 +1,46 @@
-# Order matters: maintenance windows and alert contacts must exist (or be
-# deleted) before the monitors that reference them. PSPs come last because
-# they reference monitors.
+# Order matters: alert contacts and maintenance windows must exist before the
+# monitors and providers that reference them. PSPs come after the monitors they
+# reference, and the drift report looks at the account once everything is applied.
 
 - name: 'Print UptimeRobot resource counts before applying'
   ansible.builtin.debug:
     msg: >-
       Will reconcile against UptimeRobot:
+      {{ uptimerobot__alert_contacts | length }} alert contact(s),
       {{ uptimerobot__mwindows | length }} maintenance window(s),
       {{ uptimerobot__monitors | length }} monitor(s),
-      {{ uptimerobot__psps | length }} public status page(s),
-      {{ uptimerobot__alert_contacts | length }} alert contact cleanup entr(y|ies).
+      {{ uptimerobot__providers | length }} provider(s),
+      {{ uptimerobot__psps | length }} public status page(s).
   tags:
     - 'always'
+
+
+- block:
+
+  - name: 'Apply UptimeRobot alert contacts'
+    linuxfabrik.lfops.uptimerobot_alert_contact:
+      api_key: '{{ uptimerobot__api_key | d(omit, true) }}'
+      api_key_file: '{{ uptimerobot__api_key_file | d(omit, true) }}'
+      id: '{{ item.id | d(omit) }}'
+      friendly_name: '{{ item.friendly_name | d(omit) }}'
+      type: '{{ item.type | d(omit) }}'
+      value: '{{ item.value | d(omit) }}'
+      notify_on: '{{ item.notify_on | d(omit) }}'
+      ssl_expiration_reminder: '{{ item.ssl_expiration_reminder | d(omit) }}'
+      status: '{{ item.status | d(omit) }}'
+      post_value: '{{ item.post_value | d(omit) }}'
+      send_as_json: '{{ item.send_as_json | d(omit) }}'
+      send_as_post_parameters: '{{ item.send_as_post_parameters | d(omit) }}'
+      send_as_query_string: '{{ item.send_as_query_string | d(omit) }}'
+      custom_http_headers: '{{ item.custom_http_headers | d(omit) }}'
+      state: '{{ item.state | d("present") }}'
+    loop: '{{ uptimerobot__alert_contacts }}'
+    loop_control:
+      label: '{{ item.friendly_name | d(item.id) }}'
+
+  tags:
+    - 'uptimerobot'
+    - 'uptimerobot:alert_contacts'
 
 
 - block:
@@ -30,17 +59,18 @@
       state: '{{ item.state | d("present") }}'
     loop: '{{ uptimerobot__mwindows }}'
     loop_control:
+      # an inline if, as d() would evaluate the schedule of an entry that only has a name
       label: >-
-        {{ item.friendly_name
-           | d(item.type
-             ~ (" " ~ item.value if item.value is defined else "")
-             ~ " " ~ item.start_time
-             ~ "-" ~ item.end_time
+        {{ item["friendly_name"] if item["friendly_name"] is defined else (
+             item["type"]
+             ~ (" " ~ item["value"] if item["value"] is defined else "")
+             ~ " " ~ item["start_time"]
+             ~ "-" ~ item["end_time"]
            ) }}
 
   tags:
     - 'uptimerobot'
-    - 'uptimerobot:mwindow'
+    - 'uptimerobot:mwindows'
 
 
 - block:
@@ -49,44 +79,68 @@
     linuxfabrik.lfops.uptimerobot_monitor:
       api_key: '{{ uptimerobot__api_key | d(omit, true) }}'
       api_key_file: '{{ uptimerobot__api_key_file | d(omit, true) }}'
-      friendly_name: >-
-        {{ item.friendly_name
-           | d(((item.prefix ~ " " ~ (item.url | regex_replace("^https?://", "")))
-                | replace(item.prefix ~ " " ~ item.prefix, item.prefix))) }}
-      url: '{{ item.url | d(omit) }}'
-      type: '{{ item.type | d("http") }}'
-      sub_type: '{{ item.sub_type | d(omit) }}'
-      port: '{{ item.port | d(omit) }}'
-      keyword_type: '{{ item.keyword_type | d(omit) }}'
-      keyword_case_type: '{{ item.keyword_case_type | d(omit) }}'
-      keyword_value: '{{ item.keyword_value | d(omit) }}'
-      interval: '{{ item.interval | d(omit) }}'
-      timeout: '{{ item.timeout | d(omit) }}'
-      status: '{{ item.status | d(omit) }}'
-      http_username: '{{ item.http_username | d(omit) }}'
-      http_password: '{{ item.http_password | d(omit) }}'
-      http_auth_type: '{{ item.http_auth_type | d(omit) }}'
-      http_method: '{{ item.http_method | d(omit) }}'
-      post_type: '{{ item.post_type | d(omit) }}'
-      post_value: '{{ item.post_value | d(omit) }}'
-      post_content_type: '{{ item.post_content_type | d(omit) }}'
-      custom_http_headers: '{{ item.custom_http_headers | d(omit) }}'
-      custom_http_statuses: '{{ item.custom_http_statuses | d(omit) }}'
-      ignore_ssl_errors: '{{ item.ignore_ssl_errors | d(omit) }}'
-      disable_domain_expire_notifications: '{{ item.disable_domain_expire_notifications | d(omit) }}'
-      alert_contacts: '{{ item.alert_contacts | d(omit) }}'
-      mwindows: '{{ item.mwindows | d(omit) }}'
-      state: '{{ item.state | d("present") }}'
-    loop: '{{ uptimerobot__monitors }}'
+      friendly_name: '{{ item["friendly_name"] }}'
+      url: '{{ item["url"] | d(omit) }}'
+      type: '{{ item["type"] | d("http") }}'
+      sub_type: '{{ item["sub_type"] | d(omit) }}'
+      port: '{{ item["port"] | d(omit) }}'
+      keyword_type: '{{ item["keyword_type"] | d(omit) }}'
+      keyword_case_type: '{{ item["keyword_case_type"] | d(omit) }}'
+      keyword_value: '{{ item["keyword_value"] | d(omit) }}'
+      interval: '{{ item["interval"] | d(omit) }}'
+      timeout: '{{ item["timeout"] | d(omit) }}'
+      grace_period: '{{ item["grace_period"] | d(omit) }}'
+      status: '{{ item["status"] | d(omit) }}'
+      http_username: '{{ item["http_username"] | d(omit) }}'
+      http_password: '{{ item["http_password"] | d(omit) }}'
+      http_auth_type: '{{ item["http_auth_type"] | d(omit) }}'
+      http_method: '{{ item["http_method"] | d(omit) }}'
+      post_type: '{{ item["post_type"] | d(omit) }}'
+      post_value: '{{ item["post_value"] | d(omit) }}'
+      custom_http_headers: '{{ item["custom_http_headers"] | d(omit) }}'
+      accepted_statuscodes: '{{ item["accepted_statuscodes"] | d(omit) }}'
+      ignore_ssl_errors: '{{ item["ignore_ssl_errors"] | d(omit) }}'
+      ssl_expiration_reminder: '{{ item["ssl_expiration_reminder"] | d(omit) }}'
+      domain_expiration_reminder: '{{ item["domain_expiration_reminder"] | d(omit) }}'
+      follow_redirects: '{{ item["follow_redirects"] | d(omit) }}'
+      tags: '{{ item["tags"] | d(omit) }}'
+      group: '{{ item["group"] | d(omit) }}'
+      alert_contacts: '{{ item["alert_contacts"] | d(omit) }}'
+      alert_recurrence: '{{ item["alert_recurrence"] | d(omit) }}'
+      alert_threshold: '{{ item["alert_threshold"] | d(omit) }}'
+      mwindows: '{{ item["mwindows"] | d(omit) }}'
+      state: '{{ item["state"] | d("present") }}'
+    loop: '{{ __uptimerobot__monitors }}'
     loop_control:
-      label: >-
-        {{ item.friendly_name
-           | d(((item.prefix ~ " " ~ (item.url | regex_replace("^https?://", "")))
-                | replace(item.prefix ~ " " ~ item.prefix, item.prefix))) }}
+      label: '{{ item["friendly_name"] }}'
 
   tags:
     - 'uptimerobot'
-    - 'uptimerobot:monitor'
+    - 'uptimerobot:monitors'
+
+
+- block:
+
+  - name: 'Apply UptimeRobot providers'
+    linuxfabrik.lfops.uptimerobot_provider:
+      api_key: '{{ uptimerobot__api_key | d(omit, true) }}'
+      api_key_file: '{{ uptimerobot__api_key_file | d(omit, true) }}'
+      name: '{{ item.name }}'
+      components: '{{ item.components | d(omit) }}'
+      severity: '{{ item.severity | d(omit) }}'
+      incremental_updates: '{{ item.incremental_updates | d(omit) }}'
+      maintenance_notifications: '{{ item.maintenance_notifications | d(omit) }}'
+      alert_contacts: '{{ item.alert_contacts | d(omit) }}'
+      alert_recurrence: '{{ item.alert_recurrence | d(omit) }}'
+      alert_threshold: '{{ item.alert_threshold | d(omit) }}'
+      state: '{{ item.state | d("present") }}'
+    loop: '{{ uptimerobot__providers }}'
+    loop_control:
+      label: '{{ item.name }}'
+
+  tags:
+    - 'uptimerobot'
+    - 'uptimerobot:providers'
 
 
 - block:
@@ -97,8 +151,8 @@
       api_key_file: '{{ uptimerobot__api_key_file | d(omit, true) }}'
       friendly_name: '{{ item.friendly_name }}'
       monitors: '{{ item.monitors | d(omit) }}'
-      custom_domain: '{{ item.custom_domain | d(omit) }}'
-      custom_url: '{{ item.custom_url | d(omit) }}'
+      all_monitors: '{{ item.all_monitors | d(omit) }}'
+      custom_domain: '{{ item.custom_domain | d(item.custom_url) | d(omit) }}'
       password: '{{ item.password | d(omit) }}'
       sort: '{{ item.sort | d(omit) }}'
       hide_url_links: '{{ item.hide_url_links | d(omit) }}'
@@ -110,22 +164,56 @@
 
   tags:
     - 'uptimerobot'
-    - 'uptimerobot:psp'
+    - 'uptimerobot:psps'
 
 
 - block:
 
-  - name: 'Clean up stale UptimeRobot alert contacts'
-    linuxfabrik.lfops.uptimerobot_alert_contact:
+  - name: 'Get the monitors of the UptimeRobot account'
+    linuxfabrik.lfops.uptimerobot_monitor_info:
       api_key: '{{ uptimerobot__api_key | d(omit, true) }}'
       api_key_file: '{{ uptimerobot__api_key_file | d(omit, true) }}'
-      id: '{{ item.id | d(omit) }}'
-      friendly_name: '{{ item.friendly_name | d(omit) }}'
-      state: '{{ item.state | d("absent") }}'
-    loop: '{{ uptimerobot__alert_contacts }}'
-    loop_control:
-      label: '{{ item.friendly_name | d(item.id) }}'
+    register: '__uptimerobot__monitor_info_result'
 
+  - name: 'Get the maintenance windows of the UptimeRobot account'
+    linuxfabrik.lfops.uptimerobot_mwindow_info:
+      api_key: '{{ uptimerobot__api_key | d(omit, true) }}'
+      api_key_file: '{{ uptimerobot__api_key_file | d(omit, true) }}'
+    register: '__uptimerobot__mwindow_info_result'
+    when:
+      - 'uptimerobot__mwindows | length > 0'
+
+  - name: 'Report monitors of the UptimeRobot account that are missing in uptimerobot__monitors'
+    ansible.builtin.debug:
+      msg: '{{ __uptimerobot__unmanaged_monitors }}'
+    when:
+      - '__uptimerobot__unmanaged_monitors | length > 0'
+
+  - name: 'Report maintenance windows of the UptimeRobot account that no monitor uses'
+    ansible.builtin.debug:
+      msg: '{{ __uptimerobot__unused_mwindows }}'
+    when:
+      - 'uptimerobot__mwindows | length > 0'
+      - '__uptimerobot__unused_mwindows | length > 0'
+
+  when:
+    - 'uptimerobot__report_drift | bool'
+  vars:
+    # several inventories can share one account, each with a prefix of its own
+    __uptimerobot__unmanaged_monitors: '{{
+        __uptimerobot__monitor_info_result["monitors"]
+        | map(attribute="friendly_name")
+        | select("match", (uptimerobot__monitor_defaults["prefix"] | d("") | string | regex_escape))
+        | difference(__uptimerobot__monitors | map(attribute="friendly_name"))
+        | sort
+      }}'
+    # asked from the monitors, as their list is always read anew after a change
+    __uptimerobot__unused_mwindows: '{{
+        __uptimerobot__mwindow_info_result["mwindows"]
+        | rejectattr("id", "in", __uptimerobot__monitor_info_result["monitors"] | map(attribute="mwindows") | flatten)
+        | map(attribute="friendly_name")
+        | sort
+      }}'
   tags:
     - 'uptimerobot'
-    - 'uptimerobot:alert_contact'
+    - 'uptimerobot:report'

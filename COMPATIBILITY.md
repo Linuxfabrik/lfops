@@ -19,9 +19,11 @@ Which Ansible role is proven to run on which OS?
 | at                                    |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora 35                                    |
 | audit                                 |        |        |   x    |   x    |   (x)   |           |           |           |                                              |
 | bind                                  |        |        |   x    |   x    |    x    |           |           |           |                                              |
+| bitwarden_server                      |   -    |   x    |   -    |   -    |    x    |     -     |     -     |     x     | systemd 256+                                 |
 | blocky                                |        |        |   x    |   x    |   (x)   |           |           |           |                                              |
 | bootloader                            |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora 44                                    |
 | borg_local                            |        |        |   x    |  (x)   |   (x)   |           |           |           |                                              |
+| certmonger                            |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | chromium_headless                     |   x    |  (x)   |   x    |   x    |    x    |           |           |           |                                              |
 | chrony                                |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | clamav                                |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
@@ -38,6 +40,7 @@ Which Ansible role is proven to run on which OS?
 | dnf_makecache                         |   -    |   -    |   x    |   x    |    x    |     -     |     -     |     -     |                                              |
 | dnf_versionlock                       |   -    |   -    |   x    |   x    |   (x)   |     -     |     -     |     -     |                                              |
 | docker                                |        |        |   x    |   x    |    x    |           |           |           |                                              |
+| duplicati                             |   -    |   -    |   -    |   -    |    -    |     -     |     -     |     -     | Windows Server 2019, 2022, 2025              |
 | duplicity                             |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | elastic_agent                         |  (x)   |  (x)   |  (x)   |   x    |   (x)   |    (x)    |     x     |    (x)    |                                              |
 | elastic_agent_fleet_server            |  (x)   |  (x)   |  (x)   |   x    |   (x)   |    (x)    |     x     |    (x)    |                                              |
@@ -58,9 +61,10 @@ Which Ansible role is proven to run on which OS?
 | grav                                  |        |        |  (x)   |   x    |    x    |           |           |           |                                              |
 | graylog_datanode                      |   x    |   x    |   x    |   x    |   (x)   |    (x)    |    (x)    |    (x)    |                                              |
 | graylog_server                        |   x    |   x    |   x    |  (x)   |   (x)   |    (x)    |    (x)    |    (x)    |                                              |
+| hapi_fhir                             |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | haveged                               |  (x)   |  (x)   |   x    |   x    |   (x)   |    (x)    |    (x)    |    (x)    |                                              |
 | hetzner_vm                            |        |        |        |        |         |           |           |           | Fedora 35+                                   |
-| hostname                              |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
+| hostname                              |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Windows                                      |
 | icinga2_agent                         |  (x)   |   x    |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    | Fedora 35                                    |
 | icinga2_master                        |   x    |   x    |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    |                                              |
 | icinga_kubernetes                     |        |        |  (x)   |   x    |   (x)   |           |           |           |                                              |
@@ -121,6 +125,7 @@ Which Ansible role is proven to run on which OS?
 | nfs_client                            |  (x)   |  (x)   |   x    |   x    |   (x)   |    (x)    |    (x)    |    (x)    |                                              |
 | nfs_server                            |  (x)   |  (x)   |   x    |  (x)   |   (x)   |    (x)    |    (x)    |    (x)    |                                              |
 | nodejs                                |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
+| open_integration_engine               |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | open_vm_tools                         |        |        |   x    |   x    |   (x)   |           |           |           |                                              |
 | opensearch                            |        |        |   x    |   x    |    x    |           |           |           | OpenSearch 2.x not on RHEL 10                |
 | openvpn_server                        |   -    |   -    |   x    |   x    |    x    |     -     |     -     |     -     |                                              |
@@ -177,7 +182,7 @@ Which Ansible role is proven to run on which OS?
 | systemd_journald                      |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | systemd_unit                          |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | telegraf                              |        |        |   x    |  (x)   |   (x)   |           |           |           |                                              |
-| timezone                              |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora 35                                    |
+| timezone                              |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora 35, Windows                           |
 | tmux                                  |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | tools                                 |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora                                       |
 | trend_micro_v1es                      |        |        |   x    |   x    |    x    |           |     x     |           |                                              |
@@ -185,6 +190,8 @@ Which Ansible role is proven to run on which OS?
 | uptimerobot                           |        |        |        |        |         |           |           |           | controller-side, talks to UptimeRobot API    |
 | valkey                                |   -    |   x    |   x    |   x    |    x    |     -     |     x     |     x     | no Valkey in Deb 12 / Ubu 22.04              |
 | vsftpd                                |        |        |   x    |  (x)   |   (x)   |           |           |           |                                              |
+| w32time                               |   -    |   -    |   -    |   -    |    -    |     -     |     -     |     -     | Windows Server 2019, 2022, 2025              |
+| windows_settings                      |   -    |   -    |   -    |   -    |    -    |     -     |     -     |     -     | Windows Server 2019, 2022, 2025              |
 | wordpress                             |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | yum_utils                             |        |        |   x    |   x    |    x    |           |           |           | Fedora 35                                    |
 

@@ -230,7 +230,7 @@ bind__zones:
 
 `bind__rpz_zone`
 
-* Name of the RPZ zone. Setting this enables the usage of a reverse-policy zone (have a look at https://dnsrpz.info/, basically acts as a `/etc/hosts` file for all clients). To use this, also create a zone with `name: '{{ bind__rpz_zone }}'` in `bind__zones`.
+* Name of the RPZ zone. Setting this enables the usage of a response policy zone (have a look at https://dnsrpz.info/, basically acts as a `/etc/hosts` file for all clients). To use this, also create a zone with `name: '{{ bind__rpz_zone }}'` in `bind__zones`.
 * Type: String.
 * Default: unset
 

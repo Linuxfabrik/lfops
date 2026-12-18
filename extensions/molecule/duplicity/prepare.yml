@@ -1,0 +1,29 @@
+- name: 'Prepare the VMs'
+  ansible.builtin.import_playbook: '../playbooks/vm-prepare.yml'
+
+
+# The role has to cope with a keyboxd that gpg cannot reach, but that locks the key database: one
+# started before /run/user/0 existed. Only RHEL 10 uses keyboxd by default.
+- name: 'Leave a keyboxd behind that gpg cannot reach'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+  tasks:
+
+    # /run/user is hidden in a mount namespace of its own, so keyboxd starts as if /run/user/0
+    # did not exist yet
+    - name: 'Start keyboxd with its socket in /root/.gnupg, while /run/user/0 exists'
+      ansible.builtin.shell: |
+        set -e
+        mkdir --parents --mode=0700 /run/user/0
+        unshare --mount sh -c 'mount -t tmpfs tmpfs /run/user && gpg --list-keys'
+        pgrep -x -u root keyboxd
+      changed_when: true
+      when: 'ansible_facts["os_family"] == "RedHat" and ansible_facts["distribution_major_version"] is version("10", ">=")'
+
+    - name: 'gpg --list-keys # has to fail, else the test proves nothing'
+      ansible.builtin.command: 'gpg --list-keys'
+      changed_when: false
+      register: '__molecule__gpg_locked_result'
+      failed_when: '"Connection timed out" not in __molecule__gpg_locked_result["stderr"]'
+      when: 'ansible_facts["os_family"] == "RedHat" and ansible_facts["distribution_major_version"] is version("10", ">=")'

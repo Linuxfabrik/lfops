@@ -47,6 +47,8 @@ class _FakeBitwarden:
     """Minimal stand-in for the Bitwarden client used by the lookup."""
 
     items_by_search: ClassVar[list] = []
+    # same name and username, but in another collection or folder
+    items_elsewhere: ClassVar[list] = []
     # what a forced sync brings into the cache, None for no change
     items_after_forced_sync = None
     item_by_id = None
@@ -61,11 +63,11 @@ class _FakeBitwarden:
     # the keyword arguments of the last instantiation
     init_kwargs: ClassVar[dict] = {}
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *_args, **kwargs):
         type(self).init_kwargs = kwargs
 
     @contextlib.contextmanager
-    def mutex(self, *args, **kwargs):
+    def mutex(self, *_args, **kwargs):
         type(self).mutex_held = True
         try:
             yield self
@@ -99,7 +101,19 @@ class _FakeBitwarden:
     ):
         return list(type(self).items_by_search)
 
-    def get_item_by_id(self, item_id):
+    def get_items_elsewhere(self, name, username=None, organization_id=None):
+        return list(type(self).items_elsewhere)
+
+    def get_elsewhere_message(self, *_args):
+        return 'the organization has it elsewhere'
+
+    def is_collection_missing(self, organization_id, collection_id):
+        return bool(organization_id) and not collection_id
+
+    def get_collection_missing_message(self, _name):
+        return 'not creating it without a collection'
+
+    def get_item_by_id(self, _item_id):
         return type(self).item_by_id
 
     def generate(self, password_length=60, password_choice=''):
@@ -132,6 +146,7 @@ class _BitwardenLookupTestCase(unittest.TestCase):
         self._orig = lookup_mod.Bitwarden
         lookup_mod.Bitwarden = _FakeBitwarden
         _FakeBitwarden.items_by_search = []
+        _FakeBitwarden.items_elsewhere = []
         _FakeBitwarden.items_after_forced_sync = None
         _FakeBitwarden.item_by_id = None
         _FakeBitwarden.created_items = []
@@ -241,6 +256,101 @@ class TestRun(_BitwardenLookupTestCase):
             lookup.run([{'name': 'host - db', 'username': 'dba'}])
         self.assertIn('item creation is disabled', str(ctx.exception))
         self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_missing_item_raises_when_the_term_disables_creation(self):
+        with self.assertRaises(AnsibleError) as ctx:
+            self.lookup.run([{'name': 'host - db', 'create': False}])
+        self.assertIn('"create": false in the lookup term', str(ctx.exception))
+        self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_term_disables_creation_with_a_string(self):
+        with self.assertRaises(AnsibleError):
+            self.lookup.run([{'name': 'host - db', 'create': 'false'}])
+        self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_term_cannot_override_a_run_wide_false(self):
+        os.environ[CREATE_ENV_VAR] = 'false'
+        lookup = _load_lookup()
+        with self.assertRaises(AnsibleError) as ctx:
+            lookup.run([{'name': 'host - db', 'create': True}])
+        self.assertIn('LFOPS_BITWARDEN_LOOKUP_ITEM_CREATE', str(ctx.exception))
+        self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_term_disabling_creation_applies_only_to_that_term(self):
+        with self.assertRaises(AnsibleError):
+            self.lookup.run(
+                [
+                    {'name': 'host - web'},
+                    {'name': 'host - db', 'create': False},
+                ]
+            )
+        self.assertEqual(len(_FakeBitwarden.created_items), 1)
+        self.assertEqual(_FakeBitwarden.created_items[0]['name'], 'host - web')
+
+    def test_invalid_create_value_raises(self):
+        with self.assertRaises(AnsibleError) as ctx:
+            self.lookup.run([{'name': 'host - db', 'create': 'maybe'}])
+        self.assertIn('Invalid value for "create"', str(ctx.exception))
+        self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_item_in_another_collection_is_not_duplicated(self):
+        _FakeBitwarden.items_elsewhere = [{'id': 'abc'}]
+        with self.assertRaises(AnsibleError) as ctx:
+            self.lookup.run([{'name': 'host - db', 'username': 'dba'}])
+        self.assertIn('elsewhere', str(ctx.exception))
+        self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_allow_duplicate_creates_the_item(self):
+        _FakeBitwarden.items_elsewhere = [{'id': 'abc'}]
+        self.lookup.run([{'name': 'host - db', 'allow_duplicate': True}])
+        self.assertEqual(len(_FakeBitwarden.created_items), 1)
+
+    def test_allow_duplicate_does_not_override_disabled_creation(self):
+        _FakeBitwarden.items_elsewhere = [{'id': 'abc'}]
+        with self.assertRaises(AnsibleError):
+            self.lookup.run(
+                [{'name': 'host - db', 'allow_duplicate': True, 'create': False}]
+            )
+        self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_item_of_an_organization_is_not_created_without_collection(self):
+        for allow_duplicate in (False, True):
+            with self.subTest(allow_duplicate=allow_duplicate):
+                with self.assertRaises(AnsibleError) as ctx:
+                    self.lookup.run(
+                        [
+                            {
+                                'name': 'host - db',
+                                'organization_id': 'o1',
+                                'allow_duplicate': allow_duplicate,
+                            }
+                        ]
+                    )
+                self.assertIn('without a collection', str(ctx.exception))
+                self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_item_of_an_organization_is_created_in_its_collection(self):
+        self.lookup.run(
+            [{'name': 'host - db', 'organization_id': 'o1', 'collection_id': 'c1'}]
+        )
+        self.assertEqual(len(_FakeBitwarden.created_items), 1)
+
+    def test_invalid_allow_duplicate_value_raises(self):
+        with self.assertRaises(AnsibleError) as ctx:
+            self.lookup.run([{'name': 'host - db', 'allow_duplicate': 'maybe'}])
+        self.assertIn('Invalid value for "allow_duplicate"', str(ctx.exception))
+
+    def test_unknown_term_key_raises(self):
+        with self.assertRaises(AnsibleError) as ctx:
+            self.lookup.run([{'name': 'host - db', 'purpse': 'db'}])
+        self.assertIn('purpse', str(ctx.exception))
+        self.assertIn('purpose', str(ctx.exception))
+        self.assertEqual(_FakeBitwarden.created_items, [])
+
+    def test_non_dict_term_raises(self):
+        with self.assertRaises(AnsibleError) as ctx:
+            self.lookup.run(['host - db'])
+        self.assertIn('must be a dictionary', str(ctx.exception))
 
     def test_existing_item_is_returned_when_creation_disabled(self):
         os.environ[CREATE_ENV_VAR] = 'false'

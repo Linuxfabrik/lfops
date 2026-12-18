@@ -24,6 +24,12 @@
       tags:
         - 'always'
 
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-check-before-run.yml'
+      tags:
+        - 'always'
+
 
   roles:
 
@@ -153,7 +159,18 @@
       when:
         - 'not setup_mastodon__skip_apache_httpd | d(false)'
 
+    # deploys the configuration, which the containers load when podman_containers starts them
     - role: 'linuxfabrik.lfops.mastodon'
+
+    - role: 'linuxfabrik.lfops.podman_containers'
+      podman_containers__containers__dependent_var: '{{
+          mastodon__podman_containers__containers__dependent_var
+        }}'
+      podman_containers__networks__dependent_var: '{{
+          mastodon__podman_containers__networks__dependent_var
+        }}'
+      when:
+        - 'not setup_mastodon__skip_podman_containers | d(false)'
 
     # last, so that the port 80 vHost of apache_httpd is up to answer the ACME challenge.
     # replaces the placeholder certificates apache_httpd created for its certificates.
@@ -162,7 +179,30 @@
         - 'not setup_mastodon__skip_acme_sh | d(true)'
 
 
+  tasks:
+
+    # tootctl runs in the containers, so they have to run with the configuration of this run
+    - name: 'Flush the handlers of podman_containers'
+      ansible.builtin.meta: 'flush_handlers'
+      tags:
+        - 'always'
+
+    # imported, not included, so that the tags set in the role apply
+    - name: 'Deploy the Elasticsearch indices and create the Mastodon users'
+      ansible.builtin.import_role:
+        name: 'linuxfabrik.lfops.mastodon'
+        tasks_from: 'after-podman-containers.yml'
+      when:
+        - 'not setup_mastodon__skip_podman_containers | d(false)'
+
+
   post_tasks:
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-update-db-after-run.yml'
+      tags:
+        - 'always'
+
     - ansible.builtin.import_role:
         name: 'shared'
         tasks_from: 'log-end.yml'

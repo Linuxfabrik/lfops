@@ -1,0 +1,6 @@
+# Postfix on the host stands in for the SMTP relay of Bitwarden, see the README of the role.
+- name: 'Converge postfix playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.postfix'
+
+- name: 'Converge setup_bitwarden_server playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.setup_bitwarden_server'

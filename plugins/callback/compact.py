@@ -33,7 +33,7 @@ DOCUMENTATION = r"""
     - Failed and unreachable results are printed as usual, with C(msg), C(stdout), C(stderr), C(module_stdout) and C(module_stderr) as plain text below the JSON, so tracebacks stay readable.
     - Warnings are grouped by text and list the hosts they occurred on. A host name within a warning of Ansible itself (for example from a lookup) is replaced by C(<host>) for the grouping.
     - Failures that a task accepts with C(ignore_errors) are shown in one C(ignored) line per message with the hosts, not as a full result (C(--verbose) shows the full result).
-    - At the end of the run, a report in Markdown lists each distinct message once with the hosts it occurred on, in sections by severity (FATAL, UNREACHABLE, WARNING, IGNORED, CHANGED), within a section one list per role (or playbook) with the task names in task order.
+    - At the end of the run, a report in Markdown lists each distinct message once with the hosts it occurred on, in sections by severity, the most severe last (CHANGED, IGNORED, WARNING, UNREACHABLE, FATAL), within a section one list per role (or playbook) with the task names in task order.
   author:
     - Linuxfabrik GmbH, Zurich, Switzerland, https://www.linuxfabrik.ch
   notes:
@@ -662,18 +662,19 @@ class CallbackModule(Default):
         super().v2_playbook_on_stats(stats)
         self._print_issues()
 
-    # Sections of the report at the end of the run, most severe first
+    # Sections of the report at the end of the run, most severe last: the end of
+    # the output is what is on screen when the run is over
     _REPORT_SECTIONS = (
-        ('failed', 'FATAL', 'COLOR_ERROR'),
-        ('unreachable', 'UNREACHABLE', 'COLOR_UNREACHABLE'),
-        ('warning', 'WARNING', 'COLOR_WARN'),
-        ('ignored', 'IGNORED', 'COLOR_SKIP'),
         ('changed', 'CHANGED', 'COLOR_CHANGED'),
+        ('ignored', 'IGNORED', 'COLOR_SKIP'),
+        ('warning', 'WARNING', 'COLOR_WARN'),
+        ('unreachable', 'UNREACHABLE', 'COLOR_UNREACHABLE'),
+        ('failed', 'FATAL', 'COLOR_ERROR'),
     )
 
     def _print_issues(self):
         """The report at the end of the run, in Markdown: one section per kind,
-        most severe first, the heading in the color of the kind. Within a section,
+        most severe last, the heading in the color of the kind. Within a section,
         one list per role or playbook, and in it each distinct message in task
         order, "* <task>: <message>", with the hosts on the next line, after a hard
         line break.

@@ -1,8 +1,3 @@
-- name: 'postfix: newaliases'
-  ansible.builtin.command: '/usr/bin/newaliases'
-  changed_when: true # must report changed so the chained reload handler is triggered
-  notify: 'postfix: reload postfix'
-
 - name: 'postfix: postmap /etc/postfix/canonical'
   ansible.builtin.command: '/usr/sbin/postmap {{ __postfix__map_type }}:/etc/postfix/canonical'
   changed_when: true # must report changed so the chained reload handler is triggered

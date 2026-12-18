@@ -126,6 +126,13 @@ Calls the following roles (in order):
 * [borg_local](https://github.com/Linuxfabrik/lfops/tree/main/roles/borg_local)
 
 
+## certmonger.yml
+
+Calls the following roles (in order):
+
+* [certmonger](https://github.com/Linuxfabrik/lfops/tree/main/roles/certmonger)
+
+
 ## chromium_headless.yml
 
 Calls the following roles (in order):
@@ -254,6 +261,13 @@ Calls the following roles (in order):
 * [repo_docker](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_docker): `docker__skip_repo_docker`
 * [docker](https://github.com/Linuxfabrik/lfops/tree/main/roles/docker)
 * [kernel_settings](https://github.com/Linuxfabrik/lfops/tree/main/roles/kernel_settings): `docker__skip_kernel_settings`
+
+
+## duplicati.yml
+
+Calls the following roles (in order):
+
+* [duplicati](https://github.com/Linuxfabrik/lfops/tree/main/roles/duplicati)
 
 
 ## duplicity.yml
@@ -416,6 +430,16 @@ Calls the following roles (in order):
 * [python](https://github.com/Linuxfabrik/lfops/tree/main/roles/python): `grafana_server__skip_python`
 * [grafana](https://github.com/Linuxfabrik/lfops/tree/main/roles/grafana): `grafana_server__skip_grafana`
 * [grafana_grizzly](https://github.com/Linuxfabrik/lfops/tree/main/roles/grafana_grizzly)
+
+
+## hapi_fhir.yml
+
+Calls the following roles (in order):
+
+* [hapi_fhir](https://github.com/Linuxfabrik/lfops/tree/main/roles/hapi_fhir)
+* [podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers): `hapi_fhir__skip_podman_containers`
+
+After `podman_containers` has started the container, the playbook runs the `hapi_fhir:resources` tasks of the hapi_fhir role, which need the running server.
 
 
 ## haveged.yml
@@ -784,6 +808,16 @@ Calls the following roles (in order):
 * [nodejs](https://github.com/Linuxfabrik/lfops/tree/main/roles/nodejs)
 
 
+## open_integration_engine.yml
+
+Calls the following roles (in order):
+
+* [open_integration_engine](https://github.com/Linuxfabrik/lfops/tree/main/roles/open_integration_engine)
+* [podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers): `open_integration_engine__skip_podman_containers`
+
+After `podman_containers` has started the container, the playbook waits until the server is up and then removes the files of the previous release.
+
+
 ## open_vm_tools.yml
 
 Calls the following roles (in order):
@@ -1148,6 +1182,13 @@ Calls the following roles (in order):
 
 Before the first role changes the host, the playbook validates the variables of every role it runs, checks that the Firewall Builder repository has a compiled firewall for the host, that the Icinga2 master is reachable, and that the new `sshd_config` still admits the user Ansible logs in as. A missing prerequisite aborts the run there, while the host is still reachable with the bootstrap user. On Red Hat-family hosts it first checks the RPM database, which every package task reads, see the [rpm](https://github.com/Linuxfabrik/lfops/tree/main/roles/rpm) role.
 
+A host that only admits root so far, such as a fresh cloud VM, therefore needs two runs, since `sshd__permit_root_login` defaults to `no`: the first as root with `--tags login`, which creates the users of the [login](https://github.com/Linuxfabrik/lfops/tree/main/roles/login) role, the second without tags as one of these users with sudo:
+
+```bash
+ansible-playbook linuxfabrik.lfops.setup_basic --limit myhost --tags login --extra-vars='ansible_user=root'
+ansible-playbook linuxfabrik.lfops.setup_basic --limit myhost
+```
+
 Calls the following roles (in order):
 
 * [rpm](https://github.com/Linuxfabrik/lfops/tree/main/roles/rpm): `setup_basic__skip_rpm`
@@ -1198,6 +1239,32 @@ Calls the following roles (in order):
 * [repo_icinga](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_icinga): `setup_basic__skip_repo_icinga`
 * [icinga2_agent](https://github.com/Linuxfabrik/lfops/tree/main/roles/icinga2_agent): `setup_basic__skip_icinga2_agent`
 * [aide](https://github.com/Linuxfabrik/lfops/tree/main/roles/aide): `setup_basic__skip_aide`
+
+
+## setup_basic_windows.yml
+
+The counterpart of `setup_basic` for Windows Server. Before the first role changes the host, the playbook validates the variables of every role it runs.
+
+Calls the following roles (in order):
+
+* [hostname](https://github.com/Linuxfabrik/lfops/tree/main/roles/hostname): `setup_basic_windows__skip_hostname`
+* [timezone](https://github.com/Linuxfabrik/lfops/tree/main/roles/timezone): `setup_basic_windows__skip_timezone`
+* [w32time](https://github.com/Linuxfabrik/lfops/tree/main/roles/w32time): `setup_basic_windows__skip_w32time`
+* [windows_settings](https://github.com/Linuxfabrik/lfops/tree/main/roles/windows_settings): `setup_basic_windows__skip_windows_settings`
+
+
+## setup_bitwarden_server.yml
+
+Calls the following roles (in order):
+
+* [login](https://github.com/Linuxfabrik/lfops/tree/main/roles/login): `setup_bitwarden_server__skip_login`
+* [bitwarden_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/bitwarden_server)
+* [podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers): `setup_bitwarden_server__skip_podman_containers`
+* [repo_linuxfabrik](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_linuxfabrik): `setup_bitwarden_server__skip_repo_linuxfabrik` (runs only together with `acme_sh`)
+* [policycoreutils](https://github.com/Linuxfabrik/lfops/tree/main/roles/policycoreutils): `setup_bitwarden_server__skip_policycoreutils`
+* [selinux](https://github.com/Linuxfabrik/lfops/tree/main/roles/selinux): `setup_bitwarden_server__skip_selinux`
+* [apache_httpd](https://github.com/Linuxfabrik/lfops/tree/main/roles/apache_httpd): `setup_bitwarden_server__skip_apache_httpd`
+* [acme_sh](https://github.com/Linuxfabrik/lfops/tree/main/roles/acme_sh): `setup_bitwarden_server__skip_acme_sh` (default: `true`)
 
 
 ## setup_grav.yml
@@ -1371,6 +1438,7 @@ Calls the following roles (in order):
 * [selinux](https://github.com/Linuxfabrik/lfops/tree/main/roles/selinux): `setup_mastodon__skip_selinux`
 * [apache_httpd](https://github.com/Linuxfabrik/lfops/tree/main/roles/apache_httpd): `setup_mastodon__skip_apache_httpd`
 * [mastodon](https://github.com/Linuxfabrik/lfops/tree/main/roles/mastodon)
+* [podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers): `setup_mastodon__skip_podman_containers`
 * [acme_sh](https://github.com/Linuxfabrik/lfops/tree/main/roles/acme_sh): `setup_mastodon__skip_acme_sh` (default: `true`)
 
 
@@ -1593,6 +1661,20 @@ Calls the following roles (in order):
 Calls the following roles (in order):
 
 * [vsftpd](https://github.com/Linuxfabrik/lfops/tree/main/roles/vsftpd)
+
+
+## w32time.yml
+
+Calls the following roles (in order):
+
+* [w32time](https://github.com/Linuxfabrik/lfops/tree/main/roles/w32time)
+
+
+## windows_settings.yml
+
+Calls the following roles (in order):
+
+* [windows_settings](https://github.com/Linuxfabrik/lfops/tree/main/roles/windows_settings)
 
 
 ## yum_utils.yml

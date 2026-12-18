@@ -27,7 +27,6 @@ This role is compatible with the following Tomcat versions:
 * Because of these hashes, web applications cannot authenticate against `tomcat-users.xml` with HTTP DIGEST authentication; BASIC and FORM authentication work. Checking a password costs Tomcat about 0.2 s of CPU time, which adds up for scripts that call the text or JMX interface of the manager without keeping a session.
 * Tomcat's own log rotation is disabled. `/etc/logrotate.d/tomcat` rotates the logs daily instead.
 * The AJP connector is only configured when `apache_tomcat__server_xml_ajp_port` is set. It listens on `127.0.0.1` only and does not require a secret (`secretRequired="false"`), so every local process can use it.
-* On Tomcat 10.1 the access log omits the session ID (`%S`) that the pattern shipped by the RHEL 10 package contains, since anyone who can read the log could take over the session.
 
 
 ## Multiple Tomcat Instances

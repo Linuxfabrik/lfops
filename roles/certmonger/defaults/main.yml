@@ -1,0 +1,14 @@
+certmonger__certificates__combined_var: '{{ (
+      certmonger__certificates__role_var +
+      certmonger__certificates__dependent_var +
+      certmonger__certificates__group_var +
+      certmonger__certificates__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+certmonger__certificates__dependent_var: []
+certmonger__certificates__group_var: []
+certmonger__certificates__host_var: []
+certmonger__certificates__role_var: []
+certmonger__key_size: 3072  # upstream default: 2048
+certmonger__service_enabled: true
+certmonger__service_state: 'started'

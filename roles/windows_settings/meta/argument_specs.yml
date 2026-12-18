@@ -1,0 +1,66 @@
+argument_specs:
+  main:
+    options:
+
+      windows_settings__background_color:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'RGB color of the desktop background. Empty leaves it as it is.'
+
+      windows_settings__cdrom_drive_letter:
+        type: 'str'
+        required: false
+        default: 'Z'
+        description: 'Drive letter of the CD-ROM drive. Empty leaves it as it is.'
+
+      windows_settings__disable_netbios:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Whether to disable NetBIOS over TCP/IP.'
+
+      windows_settings__disable_visual_effects:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Whether to disable the visual effects of the desktop.'
+
+      windows_settings__disabled_services__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Services to stop and disable. Dependent-role injection.'
+
+      windows_settings__disabled_services__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Services to stop and disable. Group-level override.'
+
+      windows_settings__disabled_services__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Services to stop and disable. Host-level override.'
+
+      windows_settings__kms_server:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'The KMS server to activate Windows against. Empty leaves the activation alone.'
+
+      windows_settings__pagefile_drive_letter:
+        type: 'str'
+        required: false
+        default: 'C'
+        description: 'The disk of the paging file.'
+
+      windows_settings__pagefile_size:
+        type: 'int'
+        required: false
+        default: 8192
+        description: 'Size of the paging file in MB. `0` leaves the paging files alone.'

@@ -10,6 +10,7 @@ Ideally, the FreeIPA should be installed on a separate server. If that is not po
 
 ## How the Role Behaves
 
+* The role removes the HBAC rule `allow_all`, which `ipa-server-install` creates and which lets every user log in to every host with every service. Without another HBAC rule, no FreeIPA user can log in to an enrolled host, so define the rules you need in `freeipa_server__hbacrules__host_var` / `freeipa_server__hbacrules__group_var`. To keep `allow_all`, list it there with `state: 'enabled'`, see the example of the variable.
 * The role sets the number of KDC worker processes (`KRB5KDC_ARGS='-w <n>'` in `/etc/sysconfig/krb5kdc`) to the number of online CPUs on every run, as `ipa-server-install` does once at installation, and restarts `krb5kdc` when the number changes. A host that got more CPUs after the installation would otherwise keep a single KDC process, and `ipa-healthcheck` warns about it. On a host with one CPU, `KRB5KDC_ARGS` stays empty.
 
 
@@ -78,9 +79,14 @@ Manual steps:
 * Manages all FreeIPA resources (everything except installation), and sets the number of KDC worker processes to the number of CPUs.
 * Triggers: `systemctl restart krb5kdc`.
 
-`freeipa_server:group`
+`freeipa_server:groups`
 
 * Manages FreeIPA groups.
+* Triggers: none.
+
+`freeipa_server:hbacrules`
+
+* Manages FreeIPA HBAC rules.
 * Triggers: none.
 
 `freeipa_server:healthcheck`
@@ -89,17 +95,12 @@ Manual steps:
 * Runs the healthcheck once if `/var/log/ipa/healthcheck/healthcheck.log` does not exist yet, so the monitoring has a report before the timer first runs.
 * Triggers: none.
 
-`freeipa_server:hbacrule`
-
-* Manages FreeIPA HBAC rules.
-* Triggers: none.
-
-`freeipa_server:hostgroup`
+`freeipa_server:hostgroups`
 
 * Manages FreeIPA host groups.
 * Triggers: none.
 
-`freeipa_server:pwpolicy`
+`freeipa_server:pwpolicies`
 
 * Manages FreeIPA password policies.
 * Triggers: none.
@@ -109,12 +110,12 @@ Manual steps:
 * Manages the state of `ipa-healthcheck.timer` (start, stop, enable, disable).
 * Triggers: none.
 
-`freeipa_server:sudocmd`
+`freeipa_server:sudocmds`
 
 * Manages FreeIPA sudo commands and sudo command groups.
 * Triggers: none.
 
-`freeipa_server:sudorule`
+`freeipa_server:sudorules`
 
 * Manages FreeIPA sudo rules.
 * Triggers: none.
@@ -179,7 +180,8 @@ freeipa_server__ipa_admin_password: 'linuxfabrik'
 * FreeIPA groups to manage.
 * For the usage in `host_vars` / `group_vars` (can only be used in one group at a time).
 * Type: List of dictionaries.
-* Default: `[]`
+* Default: `[]`. The role itself adds `allow_all` with `state: 'absent'`.
+* Deviates from the upstream default, where `allow_all` is enabled: with it, HBAC restricts nothing, and every FreeIPA user can log in to every enrolled host.
 * Subkeys:
 
     * `name`:
@@ -688,6 +690,12 @@ freeipa_server__hbacrules__host_var:
     hbacsvcs:
       - 'sshd'
     state: 'enabled'
+  # to keep the rule that lets every user log in to every host:
+  # - name: 'allow_all'
+  #   usercategory: 'all'
+  #   hostcategory: 'all'
+  #   servicecategory: 'all'
+  #   state: 'enabled'
 freeipa_server__healthcheck_cert_expiration_days: 28
 freeipa_server__healthcheck_excludes__host_var:
   - type: 'source'

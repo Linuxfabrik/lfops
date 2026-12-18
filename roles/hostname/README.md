@@ -14,9 +14,13 @@ cloud-init (with `manage_etc_hosts: true`) and the Debian installer also map the
 
 Set `hostname__manage_etc_hosts: false` to leave `/etc/hosts` untouched.
 
+On Windows, the role sets the computer name to the part of `hostname__full_hostname` before the first dot, and leaves the DNS suffix and the hosts file alone. The new name takes effect with the next reboot. The role does not reboot the host, but reports at the end of the run that a reboot is needed.
+
 
 ## Known Limitations
 
+* Windows: A computer name has at most 15 characters, the role aborts on a longer one.
+* Windows: The role does not rename a domain member or a domain controller, but aborts if the name differs. Rename the host by hand, or adjust `hostname__host_part`.
 * As long as cloud-init is installed and `manage_etc_hosts` is `true`, cloud-init may render `/etc/hosts` from its template again at boot (on every boot with the upstream default, once per instance on Hetzner images). This drops the marker block and maps the hostname to the loopback address again, until the next run of the role. `setup_basic` removes cloud-init with the `cloud_init` role. To keep cloud-init, set `manage_etc_hosts: false` in the user-data. A file in `/etc/cloud/cloud.cfg.d/` does not help, since the vendor-data and user-data of the provider take precedence over it.
 
 

@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026091302
+# 2026121101
 
 # Settings that PostgreSQL applies on a reload (every context other than "postmaster" and
 # "internal" in pg_settings). Settings that need a restart belong in z00-linuxfabrik.conf.
@@ -11,3 +11,15 @@
 # - Authentication -
 
 password_encryption = {{ postgresql_server__conf_password_encryption | d('scram-sha-256') }}
+{% if postgresql_server__conf_ssl_cert_file | length %}
+
+# - SSL -
+
+ssl = on
+{%   if postgresql_server__conf_ssl_ca_file | length %}
+ssl_ca_file = '{{ postgresql_server__conf_ssl_ca_file }}'
+{%   endif %}
+ssl_cert_file = '{{ postgresql_server__conf_ssl_cert_file }}'
+ssl_key_file = '{{ postgresql_server__conf_ssl_key_file }}'
+ssl_min_protocol_version = '{{ postgresql_server__conf_ssl_min_protocol_version }}'
+{% endif %}

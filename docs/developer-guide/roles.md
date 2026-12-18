@@ -90,6 +90,8 @@ A consuming role wires in two task files of the `shared` role and never spells o
 * `shared/tasks/assert-reboot-possible.yml` in the validation block, tagged `always`, not gated on whether this run needs a reboot, so the run is refused before anything is written.
 * `shared/tasks/request-reboot.yml` where the role knows whether it changed something, gated on that, with `shared__reboot_reason` (e.g. the role name) and `shared__reboot_detail` (e.g. `'kernel command line changed'`).
 
+On Windows there is no `schedule_reboot`. A role reports at the end of the play that the operator has to reboot, see [Reporting a Manual Step to the Operator](#reporting-a-manual-step-to-the-operator), and has to stay idempotent while the reboot is pending. References: `hostname`, `windows_settings`.
+
 Reference: [roles/bootloader](https://github.com/Linuxfabrik/lfops/tree/main/roles/bootloader); also `crypto_policy`, `kernel_modules`, `selinux`.
 
 * **Gate on this run having changed something**, not on the host still needing a reboot: `ansible.posix.selinux` reports `reboot_required` until the reboot, which would fail the Molecule `idempotence` step. The spool file in `/run` keeps the first request.
@@ -123,6 +125,17 @@ A playbook that runs many roles, such as `setup_basic`, aborts on a missing prer
 Disk space needs go through `shared/tasks/assert-disk-space.yml`, never into a README alone. A role with a fixed need calls it in its `preflight.yml` (reference: `roles/graylog_server`). A playbook whose roles only fill up the disk together passes all of them at once, since the task adds them up per filesystem (reference: `playbooks/setup_icinga2_master.yml`). Measure the numbers on a real installation, and give every requirement a `creates`, so that an installed host with a full disk can still be re-configured.
 
 
+## Deploying Containers
+
+A role that runs containers exports `<role>__podman_containers__containers__dependent_var` (and `__networks__dependent_var` if needed). Its playbook runs `linuxfabrik.lfops.podman_containers` right after the role, gated by `<playbook>__skip_podman_containers`. The containers are therefore deployed by `--tags podman_containers`, not by `--tags <role>`.
+
+A role restarts its containers with a handler when a file they read at start changes (environment file, configuration, certificate, credential). The handler skips if `lfops__skip_restart_handlers` is set, if the containers should be stopped, or if their Quadlet did not exist when the role started, since `podman_containers` then starts them later in the play with the configuration in place. References: `roles/hapi_fhir` (system unit), `roles/mastodon` (user units), `roles/bitwarden_server` (several containers with different inputs).
+
+Tasks that need the running containers (wait for an API, set an admin password, create objects through the API, run a CLI in the container) go into `tasks/after-podman-containers.yml`. The playbook runs them in `tasks:`, after `meta: flush_handlers` tagged `always` (handlers notified in `roles:` are flushed only at the end of `tasks:`, and an untagged task is skipped under `--tags`), with `ansible.builtin.import_role` and `tasks_from:`, gated by the same skip variable. Reference: `playbooks/setup_mastodon.yml`.
+
+Never call `podman_containers` from within a role. `ansible.builtin.include_role` in particular does not hand the included tasks their own tags, so `--tags podman_containers`, for example in a fleet-wide run of `all.yml`, silently skips the containers (verified with ansible-core 2.16.19).
+
+
 ## Reporting a Manual Step to the Operator
 
 When a role ends with something the operator has to do by hand, it prints the message with `ansible.builtin.debug` and appends it to `__shared__end_of_play_messages` with `ansible.builtin.set_fact`, both under the same condition. `roles/shared/tasks/print-messages.yml` in every playbook's `post_tasks` prints the collected list as one block above the `PLAY RECAP`. The inline `debug` stays for plays outside this collection. Define the text once:
@@ -148,6 +161,7 @@ Known limitation: `post_tasks` do not run when the play fails (`force_handlers` 
 
 * Naming scheme: `role_name` and `role_name:section`, e.g. `apache_httpd:vhosts`.
 * A tag does only what its name says: `mariadb:users` only manages MariaDB users.
+* A section that manages a list of resources is named in the plural, like the variable holding the list: `freeipa_server:hbacrules` for `freeipa_server__hbacrules__*_var`. A tag that matches no task is skipped without a warning, so a mix of singular and plural lets a run end green without having done anything.
 * The README lists the tags and what they do. A tag whose tasks also carry `never` starts its entry with `* Not run by default, only when the tag is given explicitly.`; if only part of it does, that bullet names the part (see `php:update`).
 * Set tags in the role, not in the playbook.
 * Base package installation needs no tag like `apache:install`.
@@ -193,6 +207,7 @@ Before adding an `allow` rule, work out what it buys an attacker **on top of** t
 
 ### Multi-OS coverage (Linux + Windows)
 
+* `hostname`, `timezone`: a `Windows.yml` task file next to the Linux tasks in `main.yml`.
 * `monitoring_plugins`: separate `linux-*.yml` and `windows-*.yml` task files.
 
 
@@ -234,11 +249,14 @@ Before adding an `allow` rule, work out what it buys an attacker **on top of** t
 ### Other
 
 * `apache_solr`: OpenJDK package per platform and Solr major version via `vars/<platform>.yml` (RHEL 10 and Debian 13 ship no Java 17), asserted per platform; `security.json` hashes computed on the controller with a host- and user-derived salt, so the file only changes with a password; `solr.in.sh` and `log4j2.xml` per Solr major (`9-`, `10-`), since Solr 10 renamed their variables.
+* `bitwarden_server`: an application of several rootless containers. The image tag lives in a `.container.d/` drop-in that the role creates once (`force: false`) and the update service rewrites afterwards. The dump and update services are system units with `User=` and the environment of the user's service manager, so that a failure shows up in `systemctl --failed`.
 * `borg_local`: the passphrase and the Icinga2 API login are systemd credentials, see [Secrets for systemd Services](systemd.md#secrets-for-systemd-services).
 * `duplicity`: the backend password is a systemd credential, see [Secrets for systemd Services](systemd.md#secrets-for-systemd-services); `duba exec` runs duplicity with the environment of the backup.
+* `keycloak`: realms, clients and realm roles go through `linuxfabrik.lfops.keycloak_object` instead of the `community.general` modules, which report changes at random and miss changed client attributes under `--check`. The loops run over the index, since Ansible prints the loop item, including the client secret.
 * `mariadb_server`: the dump login is a systemd credential, see [Secrets for systemd Services](systemd.md#secrets-for-systemd-services).
 * `mongodb`: `state: skip` in `mongodb__databases` / `mongodb__users` leaves an entry untouched; the dump login is a systemd credential, see [Secrets for systemd Services](systemd.md#secrets-for-systemd-services).
 * `moodle`: patch tag discovered via `api.github.com/repos/moodle/moodle/tags`, first match of `^v<configured-version>`.
 * `nextcloud`: a state file skips install-only tasks after the initial installation; concise "Tags" README section; the Icinga2 API login of `nextcloud-update` is a systemd credential, see [Secrets for systemd Services](systemd.md#secrets-for-systemd-services).
+* `open_integration_engine`: the project publishes no container image, so the role unpacks the release archive below `/opt/<name>-<version>` and mounts it read-only into an unmodified Java image. The version in the mount path restarts the container on an update. `tasks/after-podman-containers.yml` waits for the server and only then removes the previous release.
 * `php`: present/absent split of `php__modules__combined_var` into two batched package calls.
 * `redis`: installed version via `package_facts` selects `<version>-redis.conf.j2`; systemd via unit-file overrides.

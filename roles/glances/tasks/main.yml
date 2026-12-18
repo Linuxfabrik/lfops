@@ -13,6 +13,22 @@
     when:
       - 'not (ansible_facts["os_family"] == "RedHat" and ansible_facts["distribution_major_version"] | int >= 10)'
 
+  # Glances from the venv logs to ~/.local/share/glances and creates the missing directories
+  # on its first run (glances/logger.py, os.makedirs() with mode 0700). Run as root after the
+  # aide role has created its database, that first run adds /root/.local and
+  # /root/.local/share and changes /root, which AIDE reports. Creating the directory here makes
+  # its parents part of the database; the directory itself is excluded by a rule of the aide
+  # role. Verified with Glances 5.0.0 and aide 0.19.2 on Rocky 10.
+  - name: 'mkdir --parents --mode=0700 /root/.local/share/glances'
+    ansible.builtin.file:
+      path: '/root/.local/share/glances'
+      state: 'directory'
+      owner: 'root'
+      group: 'root'
+      mode: 0o700
+    when:
+      - 'ansible_facts["os_family"] == "RedHat" and ansible_facts["distribution_major_version"] | int >= 10'
+
   - name: 'Deploy /etc/profile.d/glances.sh'
     ansible.builtin.template:
       backup: true

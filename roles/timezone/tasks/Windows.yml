@@ -1,0 +1,10 @@
+- name: 'Assert that the Windows name of the timezone is known'
+  ansible.builtin.assert:
+    that:
+      - 'timezone__windows_timezone | length > 0'
+    quiet: true
+    fail_msg: 'timezone: The role does not know the Windows name of "{{ timezone__timezone }}". Set `timezone__windows_timezone` to one of the names `tzutil /l` lists.'
+
+- name: 'tzutil /s "{{ timezone__windows_timezone }}"'
+  ansible.windows.win_timezone:
+    timezone: '{{ timezone__windows_timezone }}'

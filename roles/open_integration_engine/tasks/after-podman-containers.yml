@@ -1,0 +1,42 @@
+# Not part of tasks/main.yml: the podman_containers role only starts the server after this role has
+# deployed it. The playbook imports this file after podman_containers.
+- block:
+
+  # The first start creates the database schema, the first start of a new release migrates it.
+  # 0: started, 2 and 3: the channels are still being deployed
+  - name: 'curl --insecure https://{{ __open_integration_engine__connect_host }}:{{ open_integration_engine__https_port }}/api/server/status'
+    ansible.builtin.uri:
+      url: 'https://{{ __open_integration_engine__connect_host }}:{{ open_integration_engine__https_port }}/api/server/status'
+      headers:
+        X-Requested-With: 'ansible'
+      return_content: true
+      validate_certs: false # the server generates its certificate itself
+    register: '__open_integration_engine__status_result'
+    retries: 90
+    delay: 10
+    until: '"<int>0</int>" in __open_integration_engine__status_result["content"] | d("")'
+    when:
+      - 'not ansible_check_mode'
+
+  # only now, since the running container still used the files of the previous release
+  - name: 'ls -d /opt/open-integration-engine-*'
+    ansible.builtin.find:
+      paths: '/opt'
+      patterns: 'open-integration-engine-*'
+      file_type: 'directory'
+    register: '__open_integration_engine__installed_result'
+
+  - name: 'rm -rf /opt/open-integration-engine-<previous version>'
+    ansible.builtin.file:
+      path: '{{ item }}'
+      state: 'absent'
+    loop: '{{ __open_integration_engine__installed_result["files"]
+        | map(attribute="path")
+        | reject("equalto", "/opt/open-integration-engine-" ~ open_integration_engine__version)
+        | list
+      }}'
+
+  when:
+    - 'open_integration_engine__container_state == "started"'
+  tags:
+    - 'open_integration_engine'

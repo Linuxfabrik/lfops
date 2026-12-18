@@ -367,7 +367,7 @@ ssh_args = -o ControlMaster=auto -o ControlPersist=60s
 
 The goal of the `linuxfabrik.lfops.compact` stdout callback is the most compact output without repetitions that still carries every detail a Linux system engineer needs from a run against hundreds or thousands of hosts, so that nobody has to scroll through endless walls of text. The details are the same as in the output of `ansible.posix.debug`: every changed, failed and unreachable host, every diff and every warning.
 
-The plugin keeps the output of large runs readable. Every task is one block: the role and the task name on lines of their own, a progress bar with one asterisk per host result in the color of its status (green ok, yellow changed, cyan skipped, red failed), and one line each for the ok and the skipped hosts. Hosts with the same name prefix are merged in bash brace expansion syntax. Changed hosts are listed with their diff, or, without a diff, with the `msg`, `stdout` and `stderr` of the module, and the warnings with the hosts they occurred on, both grouped by identical text, so a change or warning that affects many hosts appears once. Failures that a role accepts with `ignore_errors` are shown in one `ignored` line per message. The output of `ansible.builtin.debug` tasks is shown although their hosts are ok, grouped like the changes; set `display_debug_output = false` in the `[callback_compact]` section of the `ansible.cfg`, or `ANSIBLE_CALLBACK_COMPACT_DISPLAY_DEBUG_OUTPUT=false`, to list those hosts in the `ok` line instead. At the end of the run, a report in Markdown lists each distinct message once with the hosts it occurred on, in sections by severity (FATAL, UNREACHABLE, WARNING, IGNORED, CHANGED) and grouped by role or playbook:
+The plugin keeps the output of large runs readable. Every task is one block: the role and the task name on lines of their own, a progress bar with one asterisk per host result in the color of its status (green ok, yellow changed, cyan skipped, red failed), and one line each for the ok and the skipped hosts. Hosts with the same name prefix are merged in bash brace expansion syntax. Changed hosts are listed with their diff, or, without a diff, with the `msg`, `stdout` and `stderr` of the module, and the warnings with the hosts they occurred on, both grouped by identical text, so a change or warning that affects many hosts appears once. Failures that a role accepts with `ignore_errors` are shown in one `ignored` line per message. The output of `ansible.builtin.debug` tasks is shown although their hosts are ok, grouped like the changes; set `display_debug_output = false` in the `[callback_compact]` section of the `ansible.cfg`, or `ANSIBLE_CALLBACK_COMPACT_DISPLAY_DEBUG_OUTPUT=false`, to list those hosts in the `ok` line instead. At the end of the run, a report in Markdown lists each distinct message once with the hosts it occurred on, in sections by severity, the most severe last (CHANGED, IGNORED, WARNING, UNREACHABLE, FATAL), and grouped by role or playbook:
 
 ```text
 Playbook: linuxfabrik.lfops.setup_basic
@@ -467,6 +467,22 @@ This variable is used as the default across all `repo_*` roles if it is set. Can
 lfops__repo_mirror_url: 'https://mirror.example.com'
 ```
 
+#### `lfops__skip_aide_check_before_run` / `lfops__skip_aide_update_db_after_run`
+
+On a host where the [aide](https://github.com/Linuxfabrik/lfops/tree/main/roles/aide) role runs its check (`aidecheck.timer` is active), every playbook checks the result of the last AIDE check before it changes anything, and has the AIDE database updated after it has finished:
+
+* If the last check reported changes (`aidecheck.service` is failed), the run stops for that host before any role runs. Review `/var/log/aide/aide.log`, accept the current state with `--tags aide:update_db_force` (see the aide role) and run the playbook again. A check that is running when the playbook starts is waited for, 5 minutes at most.
+* If the last check was clean, `aide-update.service` updates the database once the run has finished. The playbook does not wait for it. Playbooks that run back to back share the update: a playbook that starts while it is pending does not check again, and one that ends meanwhile has its changes included.
+
+The update accepts everything that changed on the host since the last clean check, not only the changes of the run. It logs every added, removed and changed file it accepts to the journal of the host, so review them after a deploy with `journalctl --identifier=aide-update`. A failed run gets no update, so the next check reports its changes and the next run stops until they are accepted.
+
+Set `lfops__skip_aide_check_before_run` to `true` to deploy to a host with a pending finding. The database is then not updated after the run either, since nothing vouched for the state before it. Set `lfops__skip_aide_update_db_after_run` to `true` to keep the check before the run, but leave the database as it is afterwards, so that the next check reports the changes of the run.
+
+```bash
+ansible-playbook linuxfabrik.lfops.setup_basic --limit myhost \
+  --extra-vars='lfops__skip_aide_check_before_run=true'
+```
+
 #### `lfops__skip_disk_space_check`
 
 Playbooks and roles with known disk space needs check them before they install anything, and abort naming the filesystem and how much space is missing. Set this variable to `true` if you know that the space suffices.
@@ -562,6 +578,10 @@ LFOPS_BITWARDEN_LOOKUP_ITEM_CREATE=false ansible-playbook linuxfabrik.lfops.setu
 ```
 
 The lookup then aborts as soon as an item does not exist. The same switch is available as `create` in the `[bitwarden_item_lookup]` section of your `ansible.cfg`.
+
+If the organization already has an item with the same name and username in another collection or folder, the lookup and the `bitwarden_item` module abort instead of creating a second one with another password. The usual cause is a run with several inventories that each set `lfops__bitwarden_collection_id` in `group_vars/all`: the last inventory wins for all hosts. Run the playbook once per inventory, or set the variable in a group of its own per inventory. Set `allow_duplicate` to `true` if a second item is intended.
+
+Both also abort instead of creating an item with an `organization_id` but without a `collection_id`. Bitwarden does not list such an item, so every run would create another one.
 
 A TCP port on loopback is open to every user and process on the controller. Where that matters, for example on a controller that runs unattended, let `bw serve` listen on a Unix socket, whose file permissions decide who reaches the vault, and point the lookup at it:
 

@@ -1,0 +1,43 @@
+# Replaces the shared vm-prepare.yml for this scenario (see molecule.yml).
+- name: 'Prepare the VMs and FreeIPA'
+  ansible.builtin.import_playbook: '../prepare-freeipa.yml'
+
+
+- name: 'Prepare what the role is expected to find'
+  hosts: 'systems_under_test'
+  gather_facts: false
+
+  tasks:
+
+    # The role only gets a certificate for a name that has a host entry in FreeIPA which the
+    # requesting host manages (see "Requirements" in the role README).
+    - name: 'ipa host-add ...; ipa host-add-managedby ...'
+      ansible.builtin.shell:
+        cmd: >-
+          set -o errexit -o pipefail;
+          echo "$IPA_ADMIN_PASSWORD" | kinit admin > /dev/null;
+          ipa host-show {{ item }} > /dev/null 2>&1 && exit 0;
+          ipa host-add {{ item }} --force;
+          ipa host-add-managedby {{ item }} --hosts={{ inventory_hostname }}.lfops.test;
+          echo changed
+        executable: '/bin/bash'
+      environment:
+        IPA_ADMIN_PASSWORD: '{{ freeipa_server__ipa_admin_password }}'
+      delegate_to: '{{ __molecule__certmonger_server }}'
+      throttle: 1 # serialize: one Kerberos ticket cache of root on the server
+      loop:
+        - 'alt-{{ inventory_hostname }}.lfops.test'
+        - 'app-{{ inventory_hostname }}.lfops.test'
+      register: '__molecule__certmonger_host_add_result'
+      changed_when: '"changed" in __molecule__certmonger_host_add_result["stdout"]'
+
+    # A certificate the inventory marks as absent. The name is only the label of the request,
+    # the certificate itself is for the VM, so it needs no host entry.
+    - name: 'ipa-getcert request --id obsolete.lfops.test ...'
+      ansible.builtin.command: >-
+        ipa-getcert request --id obsolete.lfops.test
+        --certfile /etc/pki/tls/certs/obsolete.lfops.test.crt
+        --keyfile /etc/pki/tls/private/obsolete.lfops.test.key
+        --wait --wait-timeout 120
+      args:
+        creates: '/etc/pki/tls/certs/obsolete.lfops.test.crt'

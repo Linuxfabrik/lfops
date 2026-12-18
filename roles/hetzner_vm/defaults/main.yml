@@ -4,7 +4,10 @@ hetzner_vm__enable_public_ipv6: false
 hetzner_vm__force: false
 hetzner_vm__name: '{{ inventory_hostname }}'
 hetzner_vm__networks: []
+hetzner_vm__primary_ipv4: ''
+hetzner_vm__primary_ipv6: ''
 hetzner_vm__ssh_keys: []
 hetzner_vm__state: 'started'
 hetzner_vm__upgrade_disk: false
+hetzner_vm__user_data: ''
 hetzner_vm__volumes: []

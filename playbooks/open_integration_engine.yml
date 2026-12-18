@@ -1,0 +1,73 @@
+- name: 'Playbook linuxfabrik.lfops.open_integration_engine'
+  hosts:
+    - 'lfops_open_integration_engine'
+  force_handlers: true
+
+  pre_tasks:
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'log-start.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'global-variables.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-check-before-run.yml'
+      tags:
+        - 'always'
+
+
+  roles:
+
+    # deploys the configuration, which the container loads when podman_containers starts it
+    - role: 'linuxfabrik.lfops.open_integration_engine'
+
+    - role: 'linuxfabrik.lfops.podman_containers'
+      podman_containers__containers__dependent_var: '{{
+          open_integration_engine__podman_containers__containers__dependent_var
+        }}'
+      when:
+        - 'not open_integration_engine__skip_podman_containers | d(false)'
+
+
+  tasks:
+
+    # waits for the server restarted with the configuration of this run
+    - name: 'Restart the container now if its configuration changed'
+      ansible.builtin.meta: 'flush_handlers'
+      tags:
+        - 'always'
+
+    # imported, not included, so that the tags set in the role apply
+    - name: 'Wait for the server and remove the previous release'
+      ansible.builtin.import_role:
+        name: 'linuxfabrik.lfops.open_integration_engine'
+        tasks_from: 'after-podman-containers.yml'
+      when:
+        - 'not open_integration_engine__skip_podman_containers | d(false)'
+
+
+  post_tasks:
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'aide-update-db-after-run.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'log-end.yml'
+      tags:
+        - 'always'
+
+    - ansible.builtin.import_role:
+        name: 'shared'
+        tasks_from: 'print-messages.yml'
+      tags:
+        - 'always'

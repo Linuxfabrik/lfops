@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# 2026121001
+
+[Unit]
+Description=Bitwarden database dump Timer
+
+[Timer]
+OnCalendar={{ bitwarden_server__dump_on_calendar }}
+Unit=bitwarden-server-dump.service
+
+[Install]
+WantedBy=timers.target

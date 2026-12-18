@@ -4,13 +4,14 @@
 * Document all user-facing variables in the README, formatted as in `roles/example/README.md`.
 * No defaults for mandatory variables, and none for secrets (passwords, tokens etc.).
 * Software versions are always mandatory, never role defaults: a bumped default silently changes what an existing inventory deploys.
-* Add variables where needed, but treat renaming a documented variable, changing its default, or making a previously ignored one take effect as a breaking change, even though nothing fails: Ansible ignores unknown inventory variables without a warning, so an inventory still using the old name silently gets the default.
+* Add variables where needed, but treat renaming a documented variable or making a previously ignored one take effect as a breaking change, even though nothing fails: Ansible ignores unknown inventory variables without a warning, so an inventory still using the old name silently gets the default.
+* A changed default is a breaking change if, on an existing host, something that used to work can fail or a function disappears: a tightened limit, a disabled feature, a timeout that now ends requests. A default that keeps everything working and only adds, resizes or relaxes (more log lines, more workers, one more allowed HTTP method) goes under `Changed`. The test: an entry that needs a migration instruction is breaking.
 * Naming: `<role name>__<optional: config file>_<setting name>`, e.g. `apache_httpd__server_admin`, reusing config file key names where possible (`redis__conf_maxmemory`).
 * Prefix role-internal variables with `__`, e.g. `__example__sysconfig_path`.
 * Put large static lists and "magic values" into `vars/main.yml`, not into the playbook.
 * Seed random but idempotent values with `inventory_hostname`: `{{ 59 | random(seed=inventory_hostname) }}`.
 * Guard optional strings or lists with `is defined and my_var | length > 0`. Bare `is defined` is fine for dict subkeys where presence is the signal and for result attributes.
-* Group credentials as subkeys of one dict (e.g. `<role>__login` with `username`, `password`), matching the `linuxfabrik.lfops.bitwarden_item` lookup.
+* Group credentials as subkeys of one dict (e.g. `<role>__login` with `username`, `password`), matching the `linuxfabrik.lfops.bitwarden_item` lookup. A secret without a username of its own, such as a key, a token or the password of a fixed login (`bitwarden_server__mssql_sa_password` for `sa`), is a plain string.
 * Use `ansible_facts["os_family"]`, not `ansible_os_family`.
 
 

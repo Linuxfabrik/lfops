@@ -355,6 +355,74 @@ class TestGetItems(unittest.TestCase):
         self.assertEqual(self.bw.get_items('host - web', username='dba'), [])
 
 
+class TestGetItemsElsewhere(unittest.TestCase):
+    def setUp(self):
+        self.bw = _make_bitwarden()
+        self.item = {
+            'id': 'abc',
+            'type': 1,
+            'name': 'host - db',
+            'login': {'username': 'dba', 'password': 'linuxfabrik'},
+            'folderId': None,
+            'collectionIds': ['c1'],
+            'organizationId': 'o1',
+        }
+        self.bw._cache = {'items': [self.item]}
+
+    def test_finds_the_item_in_another_collection(self):
+        self.assertEqual(self.bw.get_items('host - db', 'dba', None, 'c2', 'o1'), [])
+        self.assertEqual(
+            self.bw.get_items_elsewhere('host - db', 'dba', 'o1'), [self.item]
+        )
+
+    def test_other_name_username_or_organization_does_not_match(self):
+        for args in (
+            ('host - web', 'dba', 'o1'),
+            ('host - db', 'root', 'o1'),
+            ('host - db', None, 'o1'),
+            ('host - db', 'dba', 'o2'),
+            ('host - db', 'dba', None),
+        ):
+            with self.subTest(args=args):
+                self.assertEqual(self.bw.get_items_elsewhere(*args), [])
+
+    def test_empty_and_omitted_username_match(self):
+        del self.item['login']['username']
+        for username in (None, '', ' '):
+            with self.subTest(username=username):
+                self.assertEqual(
+                    self.bw.get_items_elsewhere('host - db', username, 'o1'),
+                    [self.item],
+                )
+
+    def test_message_names_both_places_but_no_password(self):
+        message = self.bw.get_elsewhere_message(
+            'host - db', 'dba', None, 'c2', [self.item]
+        )
+        for expected in ('host - db', 'dba', 'c2', 'c1', 'abc'):
+            self.assertIn(expected, message)
+        self.assertNotIn('linuxfabrik', message)
+
+
+class TestIsCollectionMissing(unittest.TestCase):
+    def test_only_an_organization_needs_a_collection(self):
+        for organization_id, collection_id, missing in (
+            ('o1', None, True),
+            ('o1', '', True),
+            ('o1', ' ', True),
+            ('o1', 'c1', False),
+            (None, None, False),
+            ('', None, False),
+        ):
+            with self.subTest(organization=organization_id, collection=collection_id):
+                self.assertIs(
+                    bitwarden.Bitwarden.is_collection_missing(
+                        organization_id, collection_id
+                    ),
+                    missing,
+                )
+
+
 class TestGetTemplateItem(unittest.TestCase):
     def setUp(self):
         self.bw = _make_bitwarden()

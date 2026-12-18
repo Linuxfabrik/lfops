@@ -156,12 +156,13 @@ duplicity__swift_login:
     * `/data` (Nextcloud and Moodle data)
     * `/etc`
     * `/home`
-    * `/opt`
+    * `/opt`, without the container images in `/opt/bitwarden-server/.local/share/containers` and the live database files in `/opt/bitwarden-server/mssql/data` of the [bitwarden_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/bitwarden_server) role, whose database is dumped to `/backup`, and without the unpacked release of the [open_integration_engine](https://github.com/Linuxfabrik/lfops/tree/main/roles/open_integration_engine) role
     * `/root`
     * `/srv` (Shiny Server apps)
     * `/var/lib/aide` (the AIDE database, see the [aide](https://github.com/Linuxfabrik/lfops/tree/main/roles/aide) role)
     * `/var/lib/grafana` (dashboards, users, API tokens and alerting in `grafana.db`)
     * `/var/lib/icinga2` (the Icinga2 CA and the node certificates)
+    * `/var/lib/open-integration-engine` (the keystore, configuration map and server ID of Open Integration Engine)
     * `/var/lib/shiny-server`
     * `/var/lib/turn` (the coturn user database)
     * `/var/mail` and `/var/spool/mail` (local mailboxes; one of the two is a symlink, depending on the distribution)

@@ -8,10 +8,10 @@ argument_specs:
         required: false
         default: []
         description: >-
-          List of alert contacts to clean up. UptimeRobot API v2 only allows
-          deleting alert contacts (creating / editing must be done via the
-          web UI), so each entry should carry `state: 'absent'` plus either
-          `id` or `friendly_name`.
+          List of alert contacts to manage. Identified by `id` or
+          `friendly_name`. Anything accepted by the
+          `linuxfabrik.lfops.uptimerobot_alert_contact` module (`type`,
+          `value`, `notify_on`, `state`, ...) can be set per item.
 
       uptimerobot__api_key:
         type: 'str'
@@ -29,6 +29,15 @@ argument_specs:
         description: >-
           Path to a file containing the API key (default `~/.uptimerobot`,
           compatible with the `utr` CLI).
+
+      uptimerobot__monitor_defaults:
+        type: 'dict'
+        required: false
+        default: {}
+        description: >-
+          Options that apply to every monitor in `uptimerobot__monitors`
+          that does not set them itself. Takes every option of a monitor
+          except `friendly_name`.
 
       uptimerobot__monitors:
         type: 'list'
@@ -52,6 +61,18 @@ argument_specs:
           window's `friendly_name` as `'<type> [<value>] <start_time>-<end_time>'`
           (e.g. `weekly mon 03:30-05:30`).
 
+      uptimerobot__providers:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: >-
+          List of third-party providers whose status page UptimeRobot tracks.
+          Identified by `name`, the name of the provider in the UptimeRobot
+          catalog. Anything accepted by the
+          `linuxfabrik.lfops.uptimerobot_provider` module (`components`,
+          `severity`, `alert_contacts`, `state`, ...) can be set per item.
+
       uptimerobot__psps:
         type: 'list'
         elements: 'dict'
@@ -59,3 +80,12 @@ argument_specs:
         default: []
         description: >-
           List of public status pages to manage. Identified by `friendly_name`.
+
+      uptimerobot__report_drift:
+        type: 'bool'
+        required: false
+        default: true
+        description: >-
+          Whether the role reports the monitors of the account that are
+          missing in `uptimerobot__monitors` and the maintenance windows no
+          monitor uses.

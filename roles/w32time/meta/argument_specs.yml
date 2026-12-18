@@ -1,0 +1,19 @@
+argument_specs:
+  main:
+    options:
+
+      w32time__ntp_servers:
+        type: 'list'
+        elements: 'str'
+        required: false
+        default:
+          - 'linuxfabrik.pool.ntp.org'
+        description: 'The NTP servers to use as time source.'
+
+      w32time__type:
+        type: 'str'
+        required: false
+        choices:
+          - 'NT5DS'
+          - 'NTP'
+        description: 'Where the host takes its time from, the domain (`NT5DS`) or `w32time__ntp_servers` (`NTP`).'

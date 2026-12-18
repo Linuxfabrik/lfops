@@ -1,0 +1,58 @@
+# Runs before and after side_effect.yml has restarted Apache.
+- name: 'Verify Apache survives the role with a replaced OpenSSL and offers the hybrids after a restart'
+  hosts:
+    - 'systems_under_test'
+  become: true
+  gather_facts: true
+
+  vars:
+    __molecule__service_name: '{{ (ansible_facts["os_family"] == "RedHat") | ternary("httpd", "apache2") }}'
+
+  tasks:
+
+    - name: 'stat /run/molecule-apache-restarted'
+      ansible.builtin.stat:
+        path: '/run/molecule-apache-restarted'
+      register: '__molecule__restarted_result'
+
+    - name: 'grep --count "(deleted)" /proc/<MainPID>/maps'
+      ansible.builtin.shell:
+        cmd: >-
+          grep --count 'libssl.*(deleted)'
+          "/proc/$(systemctl show --property=MainPID --value '{{ __molecule__service_name }}')/maps"
+        executable: '/bin/bash'
+      register: '__molecule__deleted_libssl_result'
+      changed_when: false
+      failed_when: '__molecule__deleted_libssl_result["rc"] not in [0, 1]' # 2: Apache is not running
+
+    - name: 'Assert the scenario tests what it claims to: Apache uses the replaced OpenSSL until the restart'
+      ansible.builtin.assert:
+        that: '(__molecule__deleted_libssl_result["rc"] == 0) == (not __molecule__restarted_result["stat"]["exists"])'
+        quiet: true
+
+    - name: 'openssl s_client -groups <group>'
+      ansible.builtin.shell:
+        cmd: >-
+          openssl s_client -connect 127.0.0.1:443 -servername 'tls.example.com'
+          -groups '{{ item }}' </dev/null 2>&1
+        executable: '/bin/bash'
+      register: '__molecule__tls_groups_result'
+      changed_when: false
+      failed_when: false # a rejected group is an expected outcome, asserted below
+      loop:
+        - 'P-256'
+        - 'P-384'
+        - 'X25519'
+        - 'X25519MLKEM768'
+
+    - name: 'Assert Apache offers P-384 all along and the hybrid only after the restart'
+      ansible.builtin.assert:
+        that: '(item["stdout"] is search("Cipher is TLS_")) == __molecule__accepted'
+        fail_msg: '{{ item["item"] }}: expected accepted={{ __molecule__accepted }}, got: {{ item["stdout"] }}'
+        quiet: true
+      loop: '{{ __molecule__tls_groups_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] }}'
+      vars:
+        __molecule__accepted: '{{ item["item"] == "P-384"
+            or (item["item"] == "X25519MLKEM768" and __molecule__restarted_result["stat"]["exists"]) }}'

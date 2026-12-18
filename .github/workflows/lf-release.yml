@@ -17,12 +17,12 @@ jobs:
     steps:
 
       - name: 'Harden the runner (Audit all outbound calls)'
-        uses: 'step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c' # v2.23.0
+        uses: 'step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab' # v2.24.0
         with:
           egress-policy: 'audit'
 
       - name: 'Create GitHub Release for ${{ github.ref_name }}'
-        uses: 'softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60' # v3.0.5
+        uses: 'softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5' # v3.0.6
         with:
           tag_name: '${{ github.ref_name }}'
           body: |

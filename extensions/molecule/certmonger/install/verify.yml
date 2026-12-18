@@ -1,0 +1,128 @@
+# verify.yml runs after converge and again after the idempotence step. It asserts the observable
+# end state: the certificates are on disk, the FreeIPA certificate authority signed them for the
+# requested names, and certmonger tracks them and runs the reload command on a renewal.
+- name: 'Verify certmonger requested the certificates and renews them'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+
+  vars:
+
+    __molecule__host_name: '{{ inventory_hostname }}.lfops.test'
+    __molecule__app_name: 'app-{{ inventory_hostname }}.lfops.test'
+    __molecule__alt_name: 'alt-{{ inventory_hostname }}.lfops.test'
+    # turned down at the first request, see converge.yml
+    __molecule__late_name: 'late-{{ inventory_hostname }}.lfops.test'
+
+  tasks:
+
+    - name: 'Get the service facts'
+      ansible.builtin.service_facts:  # yamllint disable-line rule:empty-values
+
+    - name: 'Assert the certmonger service is enabled and running'
+      ansible.builtin.assert:
+        that:
+          - 'ansible_facts["services"]["certmonger.service"]["state"] == "running"'
+          - 'ansible_facts["services"]["certmonger.service"]["status"] == "enabled"'
+
+    - name: 'ipa-getcert list --id ...'
+      ansible.builtin.command: 'ipa-getcert list --id {{ item }}'
+      register: '__molecule__certmonger_list_result'
+      changed_when: false
+      loop:
+        - '{{ __molecule__host_name }}'
+        - '{{ __molecule__app_name }}'
+        - '{{ __molecule__late_name }}'
+
+    - name: 'Assert certmonger tracks the certificates without an error'
+      ansible.builtin.assert:
+        that:
+          - 'item["stdout"] is search("status: MONITORING")'
+          - 'item["stdout"] is search("auto-renew: yes")'
+        fail_msg: '{{ item["stdout"] }}'
+      loop: '{{ __molecule__certmonger_list_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] }}'
+
+    - name: 'ipa-getcert list --id obsolete.lfops.test'
+      ansible.builtin.command: 'ipa-getcert list --id obsolete.lfops.test'
+      register: '__molecule__certmonger_obsolete_result'
+      changed_when: false
+      failed_when: false
+
+    - name: 'Assert certmonger no longer tracks the certificate that is absent in the inventory'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__certmonger_obsolete_result["rc"] == 1'
+          - '"No request found" in __molecule__certmonger_obsolete_result["stdout"]'
+        fail_msg: '{{ __molecule__certmonger_obsolete_result["stdout"] }}'
+
+    - name: 'openssl verify -CAfile /etc/ipa/ca.crt ...'
+      ansible.builtin.command: >-
+        openssl verify -CAfile /etc/ipa/ca.crt -verify_hostname {{ item }}
+        /etc/pki/tls/certs/{{ (item == __molecule__alt_name) | ternary(__molecule__app_name, item) }}.crt
+      changed_when: false
+      loop:
+        - '{{ __molecule__host_name }}'
+        - '{{ __molecule__app_name }}'
+        - '{{ __molecule__late_name }}'
+        - '{{ __molecule__alt_name }}'
+
+    - name: 'openssl x509 -noout -text ...'
+      ansible.builtin.command: 'openssl x509 -noout -text -in /etc/pki/tls/certs/{{ __molecule__app_name }}.crt'
+      register: '__molecule__certmonger_text_result'
+      changed_when: false
+
+    - name: 'Assert the key has the configured size'
+      ansible.builtin.assert:
+        that: '__molecule__certmonger_text_result["stdout"] is search("Public-Key: \(" ~ certmonger__key_size ~ " bit\)")'
+        fail_msg: '{{ __molecule__certmonger_text_result["stdout"] | regex_search("Public-Key.*") }}'
+
+    - name: 'Check that the key belongs to the certificate'
+      ansible.builtin.shell:
+        cmd: >-
+          set -o errexit -o pipefail;
+          test "$(openssl x509 -noout -pubkey -in /etc/pki/tls/certs/{{ item }}.crt | sha256sum)"
+          = "$(openssl pkey -pubout -in /etc/pki/tls/private/{{ item }}.key | sha256sum)"
+        executable: '/bin/bash'
+      changed_when: false
+      loop:
+        - '{{ __molecule__host_name }}'
+        - '{{ __molecule__app_name }}'
+        - '{{ __molecule__late_name }}'
+
+    - name: 'stat the key and the certificate'
+      ansible.builtin.stat:
+        path: '{{ item }}'
+      register: '__molecule__certmonger_stat_result'
+      loop:
+        - '/etc/pki/tls/private/{{ __molecule__host_name }}.key'
+        - '/etc/pki/tls/certs/{{ __molecule__host_name }}.crt'
+
+    - name: 'Assert the key is readable by root only and the certificate by everyone'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__certmonger_stat_result["results"][0]["stat"]["pw_name"] == "root"'
+          - '__molecule__certmonger_stat_result["results"][0]["stat"]["mode"] == "0600"'
+          - '__molecule__certmonger_stat_result["results"][1]["stat"]["mode"] == "0644"'
+
+    # A renewal: certmonger asks the certificate authority for a new certificate, saves it and
+    # then has to run the reload command.
+    - name: 'rm /var/tmp/molecule-certmonger-reload'
+      ansible.builtin.file:
+        path: '/var/tmp/molecule-certmonger-reload'
+        state: 'absent'
+      changed_when: false
+
+    - name: 'ipa-getcert resubmit --id ... --wait'
+      ansible.builtin.command: 'ipa-getcert resubmit --id {{ __molecule__host_name }} --wait --wait-timeout 120'
+      changed_when: false
+
+    - name: 'stat /var/tmp/molecule-certmonger-reload'
+      ansible.builtin.stat:
+        path: '/var/tmp/molecule-certmonger-reload'
+      register: '__molecule__certmonger_reload_result'
+
+    - name: 'Assert certmonger ran the reload command after the renewal'
+      ansible.builtin.assert:
+        that: '__molecule__certmonger_reload_result["stat"]["exists"]'

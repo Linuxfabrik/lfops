@@ -1,0 +1,157 @@
+open_integration_engine__ca_files: []
+open_integration_engine__container_enabled: true
+open_integration_engine__container_state: 'started'
+open_integration_engine__database_ca_file: ''
+open_integration_engine__database_name: 'open_integration_engine'
+open_integration_engine__database_port: 5432
+open_integration_engine__https_host: '0.0.0.0'
+open_integration_engine__https_port: 8443
+open_integration_engine__java_max_heap: '1g'  # upstream default: 256m
+open_integration_engine__properties__combined_var: '{{ (
+      open_integration_engine__properties__role_var +
+      open_integration_engine__properties__dependent_var +
+      open_integration_engine__properties__group_var +
+      open_integration_engine__properties__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+open_integration_engine__properties__dependent_var: []
+open_integration_engine__properties__group_var: []
+open_integration_engine__properties__host_var: []
+
+# conf/mirth.properties of Open Integration Engine 4.7.0, without the properties the template sets
+# from variables of their own. All of them are listed, since some have another default in the code
+# than in the file: without password.minlength, for example, any password is accepted.
+open_integration_engine__properties__role_var:
+  - name: 'administrator.maxheapsize'
+    value: '512m'
+  - name: 'configurationmap.path'
+    value: '${dir.appdata}/configuration.properties'
+  - name: 'database-readonly.max-connections'
+    value: '20'
+  - name: 'database.connection.maxretry'
+    value: '2'
+  - name: 'database.connection.retrywaitinmilliseconds'
+    value: '10000'
+  - name: 'database.enable-read-write-split'
+    value: 'true'
+  - name: 'database.max-connections'
+    value: '20'
+  - name: 'http.contextpath'
+    value: '/'
+  - name: 'http.port'
+    value: '0'  # upstream default: 8080
+  - name: 'https.ciphersuites'
+    value: 'TLS_CHACHA20_POLY1305_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,TLS_DHE_RSA_WITH_CHACHA20_POLY1305_SHA256,TLS_AES_256_GCM_SHA384,TLS_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDH_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDH_RSA_WITH_AES_256_GCM_SHA384,TLS_DHE_RSA_WITH_AES_256_GCM_SHA384,TLS_DHE_DSS_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDH_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDH_RSA_WITH_AES_128_GCM_SHA256,TLS_DHE_RSA_WITH_AES_128_GCM_SHA256,TLS_DHE_DSS_WITH_AES_128_GCM_SHA256,TLS_EMPTY_RENEGOTIATION_INFO_SCSV'
+  - name: 'https.client.protocols'
+    value: 'TLSv1.3,TLSv1.2'
+  - name: 'https.ephemeraldhkeysize'
+    value: '2048'
+  - name: 'https.server.protocols'
+    value: 'TLSv1.3,TLSv1.2,SSLv2Hello'
+  - name: 'password.expiration'
+    value: '0'
+  - name: 'password.graceperiod'
+    value: '0'
+  - name: 'password.lockoutperiod'
+    value: '1'
+  - name: 'password.minlength'
+    value: '15'
+  - name: 'password.minlower'
+    value: '0'
+  - name: 'password.minnumeric'
+    value: '0'
+  - name: 'password.minspecial'
+    value: '0'
+  - name: 'password.minupper'
+    value: '0'
+  - name: 'password.retrylimit'
+    value: '100'
+  - name: 'password.reuselimit'
+    value: '0'
+  - name: 'password.reuseperiod'
+    value: '0'
+  - name: 'rhino.languageversion'
+    value: 'es6'
+  - name: 'server.api.accesscontrolallowcredentials'
+    value: 'false'
+  - name: 'server.api.accesscontrolallowheaders'
+    value: 'Content-Type'
+  - name: 'server.api.accesscontrolallowmethods'
+    value: 'GET, POST, DELETE, PUT'
+  - name: 'server.api.accesscontrolalloworigin'
+    value: '*'
+  - name: 'server.api.accesscontrolexposeheaders'
+    value: ''
+  - name: 'server.api.accesscontrolmaxage'
+    value: ''
+  - name: 'server.api.require-requested-with'
+    value: 'true'
+  - name: 'server.includecustomlib'
+    value: 'false'
+  - name: 'server.startupdeploy'
+    value: 'true'
+  - name: 'server.url'
+    value: ''
+
+# -----------------------------------------------------------------------------
+
+# There is no maintained upstream image: the release archive is mounted read-only into the
+# unmodified Eclipse Temurin image instead, so that Java updates only take another image tag.
+# Verified with Open Integration Engine 4.7.0, eclipse-temurin:21-jre-ubi10-minimal and Podman 5.8.
+# Network=host instead of PublishPort=: a published port is forwarded by netavark's own nftables
+# rules, past the input rules of the host firewall, and the operator opens further ports with
+# every channel that listens.
+# mirth.properties holds all passwords and reaches the container as a file on a tmpfs, never as a
+# container environment variable, which Podman keeps in plain text in its storage. It is mounted
+# writable, since the server saves it on every start. U hands it to the user of the container.
+# HOME=/tmp: the launcher script caches the Java version it found in the home directory.
+# HealthCmd= asks the status endpoint, which needs no login and is only there once the web server
+# runs. A server that could not read its keystore or migrate its database logs the error, but
+# keeps running without a web server, so the health check is what restarts it.
+# HealthStartPeriod= covers the migration of a large database after an update.
+# Restart=always: the server exits with code 0 if it cannot reach the database on startup.
+# SuccessExitStatus=143: the JVM ends with this code after a regular stop (SIGTERM).
+open_integration_engine__podman_containers__containers__dependent_var:
+  - name: 'open-integration-engine'
+    description: 'Open Integration Engine'
+    raw_container: |
+      ContainerName=open-integration-engine
+      DropCapability=ALL
+      Environment=HOME=/tmp
+      {% if open_integration_engine__ca_files | length > 0 %}
+      Environment=USE_SYSTEM_CA_CERTS=1
+      {% endif %}
+      Exec=./oieserver
+      HealthCmd=["curl", "--fail", "--header", "X-Requested-With: podman", "--insecure", "--output", "/dev/null", "--silent", "https://{{ __open_integration_engine__connect_host }}:{{ open_integration_engine__https_port }}/api/server/status"]
+      HealthInterval=30s
+      HealthOnFailure=kill
+      HealthRetries=5
+      HealthStartPeriod=15m
+      HealthTimeout=10s
+      Image=docker.io/library/eclipse-temurin:{{ open_integration_engine__java_image_tag }}
+      LogDriver=journald
+      Network=host
+      NoNewPrivileges=true
+      PodmanArgs=--stop-timeout=60
+      ReadOnly=true
+      Tmpfs=/opt/engine/logs:mode=1777
+      Tmpfs=/tmp
+      User=65532:65532
+      Volume=/etc/open-integration-engine:/etc/open-integration-engine:ro,Z
+      Volume=/etc/open-integration-engine/certificates:/certificates:ro,Z
+      Volume=/opt/open-integration-engine-{{ open_integration_engine__version }}:/opt/engine:ro,Z
+      Volume=/etc/open-integration-engine/custom.vmoptions:/opt/engine/conf/custom.vmoptions:ro,Z
+      Volume=/var/lib/open-integration-engine:/opt/engine/appdata:Z
+      Volume=%t/open-integration-engine/mirth.properties:/opt/engine/conf/mirth.properties:Z,U
+      WorkingDir=/opt/engine
+    raw_service: |
+      ExecStartPre=/usr/local/libexec/open-integration-engine-properties {{ open_integration_engine__version }}
+      Restart=always
+      RestartSec=10
+      RuntimeDirectory=open-integration-engine
+      RuntimeDirectoryMode=0700
+      SuccessExitStatus=143
+      TimeoutStartSec=900
+    wanted_by: 'multi-user.target'
+    state: '{{ open_integration_engine__container_state }}'
+    enabled: '{{ open_integration_engine__container_enabled | bool }}'

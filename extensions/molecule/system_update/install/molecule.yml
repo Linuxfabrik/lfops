@@ -4,7 +4,8 @@
 #
 # Covers the defaults: daily updates without an announcement, and on Rocky the security
 # lane four times a day. The 'notify' sub-scenario covers weekly updates with the
-# announcement the day before.
+# announcement the day before. The hosts also run the AIDE check of the aide role, so
+# the AIDE handling of both update scripts is covered.
 #
 # The prepare playbook is overridden to leave a scratch file of an earlier role version in
 # /tmp; see the scenario-local prepare.yml. It imports the shared vm-prepare.yml first, so the

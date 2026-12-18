@@ -17,7 +17,7 @@ short_description: Create, update or fetch a Bitwarden login item
 
 description:
     - Looks up a Bitwarden login item by name (and optional username, folder, collection and organization), or directly by Bitwarden item ID, and creates or updates it as needed to match the given parameters.
-    - When the item does not yet exist, it is created with the supplied values. When it exists but differs from the supplied values, it is updated in place. When it already matches, no API call is made and the module reports C(changed=false).
+    - When the item does not yet exist, it is created with the supplied values, unless the organization has an item with the same name and username in another collection or folder (see I(allow_duplicate)). When it exists but differs from the supplied values, it is updated in place. When it already matches, no API call is made and the module reports C(changed=false).
     - When I(id) is set, only the lookup-by-ID path is used and all other search filters are ignored. The module fails if the ID does not exist - IDs are never auto-created.
     - When the lookup is by name and matches more than one item, the module fails because it cannot decide which item to operate on.
     - When I(name) is omitted, a title is generated automatically as C(hostname - purpose) (e.g. C(appsrv01 - MariaDB)) or just C(hostname) when no purpose is given.
@@ -47,6 +47,14 @@ author:
 version_added: "1.0.0"
 
 options:
+    allow_duplicate:
+        description:
+            - Whether a missing item may be created although the organization already has an item with the same name and username in another collection or folder.
+            - By default the module fails in that case, because the collection or folder ID is most likely wrong, and a second item would carry another password. This happens for example when several inventories in one run each set the collection ID in C(group_vars/all), where the last inventory wins.
+        default: False
+        required: False
+        type: bool
+        version_added: "11.0.0"
     attachments:
         description:
             - List of local file paths to upload as attachments. The basename of each path is used as the attachment name in Bitwarden.
@@ -55,7 +63,7 @@ options:
         required: False
         type: list
     collection_id:
-        description: Bitwarden collection ID the item belongs to. Used both as a search filter and, if the item has to be created, as the target collection.
+        description: Bitwarden collection ID the item belongs to. Used both as a search filter and, if the item has to be created, as the target collection. Creating an item in an organization requires it, because Bitwarden does not list an item without a collection, so it would be created again on every run.
         required: False
         type: str
     folder_id:
@@ -307,6 +315,7 @@ def diff_and_update(current, target):
 def run_module():
     # define available arguments/parameters a user can pass to this module
     module_args = dict(
+        allow_duplicate=dict(type='bool', required=False, default=False),
         attachments=dict(type='list', required=False, default=[]),
         collection_id=dict(type='str', required=False, default=None),
         folder_id=dict(type='str', required=False, default=None),
@@ -350,6 +359,7 @@ def run_module():
                 )
 
     # extract the variables to make the code more readable
+    allow_duplicate = module.params['allow_duplicate']
     collection_id = module.params['collection_id']
     folder_id = module.params['folder_id']
     hostname = module.params['hostname']
@@ -386,6 +396,20 @@ def run_module():
                 module.fail_json(
                     msg='Found multiple Bitwarden items with the same name/title and username, cannot decide which one to use. Aborting.'
                 )
+
+            if not current_items and not allow_duplicate:
+                elsewhere = bw.get_items_elsewhere(name, username, organization_id)
+                if elsewhere:
+                    module.fail_json(
+                        msg=bw.get_elsewhere_message(
+                            name, username, folder_id, collection_id, elsewhere
+                        )
+                    )
+
+            if not current_items and bw.is_collection_missing(
+                organization_id, collection_id
+            ):
+                module.fail_json(msg=bw.get_collection_missing_message(name))
 
             current_item = current_items[0] if current_items else None
 

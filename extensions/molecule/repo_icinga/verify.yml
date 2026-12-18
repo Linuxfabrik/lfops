@@ -1,0 +1,26 @@
+# verify.yml runs after converge and again after the idempotence step, so the update is only
+# simulated. A deployed vendor file proves nothing on its own; zypper has to resolve the update
+# of all three packages from the deployed repository without asking.
+- name: 'Verify repo_icinga lets zypper update packages of the former vendor'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  tasks:
+
+    # Also fails if the metadata signature does not match the key the role imported
+    - name: 'zypper --non-interactive refresh --force icinga-stable-release'
+      ansible.builtin.command: 'zypper --non-interactive refresh --force icinga-stable-release'
+      changed_when: false
+
+    - name: 'zypper --non-interactive update --dry-run --details icinga2'
+      ansible.builtin.command: 'zypper --non-interactive update --dry-run --details icinga2'
+      register: '__molecule__update_result'
+      changed_when: false
+
+    - name: 'Assert that zypper updates every package to the current vendor'
+      ansible.builtin.assert:
+        that: '__molecule__update_result["stdout"] is search("(?m)^" ~ item ~ "\s+2\.13\.5-1\.icinga -> \S+\s+\S+\s+ICINGA \(stable release\)\s+Icinga GmbH")'
+        fail_msg: '{{ __molecule__update_result["stdout"] }}'
+      loop:
+        - 'icinga2'
+        - 'icinga2-bin'
+        - 'icinga2-common'

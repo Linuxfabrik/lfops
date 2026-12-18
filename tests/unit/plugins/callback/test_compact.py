@@ -291,37 +291,11 @@ class TestCompactOutput(unittest.TestCase):
 
     def test_report_per_message_by_severity(self):
         # the report follows the recap
-        i = self.lines.index('# FATAL')
+        i = self.lines.index('# CHANGED')
         play = 'linuxfabrik.lfops.test'
         self.assertEqual(
             self.lines[i:],
             [
-                '# FATAL',
-                '',
-                f'{play}:',
-                '',
-                # two trailing spaces are a hard line break in Markdown
-                '* Final failure: linuxfabrik-final  ',
-                '  t-h04',
-                '',
-                '# WARNING',
-                '',
-                f'{play}:',
-                '',
-                '* Warning task: linuxfabrik-warning  ',
-                '  t-{h02,h03}',
-                # once, although the loop repeats it with its final result, and
-                # ansible-core 2.19+ does not render the loop variable here
-                f'* Warning per {_LOOP_NAME}: linuxfabrik-warning x  ',
-                '  t-h01',
-                '',
-                '# IGNORED',
-                '',
-                f'{play}:',
-                '',
-                '* Failing task: linuxfabrik-boom  ',
-                '  t-h03',
-                '',
                 '# CHANGED',
                 '',
                 # one list per role or playbook, in order of first appearance
@@ -338,6 +312,32 @@ class TestCompactOutput(unittest.TestCase):
                 '  t-h01',
                 '* Grouped changes  ',
                 '  t-{h01,h02}',
+                '',
+                '# IGNORED',
+                '',
+                f'{play}:',
+                '',
+                '* Failing task: linuxfabrik-boom  ',
+                '  t-h03',
+                '',
+                '# WARNING',
+                '',
+                f'{play}:',
+                '',
+                '* Warning task: linuxfabrik-warning  ',
+                '  t-{h02,h03}',
+                # once, although the loop repeats it with its final result, and
+                # ansible-core 2.19+ does not render the loop variable here
+                f'* Warning per {_LOOP_NAME}: linuxfabrik-warning x  ',
+                '  t-h01',
+                '',
+                '# FATAL',
+                '',
+                f'{play}:',
+                '',
+                # two trailing spaces are a hard line break in Markdown
+                '* Final failure: linuxfabrik-final  ',
+                '  t-h04',
                 '',
             ],
         )

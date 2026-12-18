@@ -10,3 +10,10 @@ argument_specs:
           The system timezone, e.g. `Europe/Zurich`, `UTC` or
           `America/New_York`. Anything `community.general.timezone`
           accepts is allowed.
+
+      timezone__windows_timezone:
+        type: 'str'
+        required: false
+        description: >-
+          The Windows name of the timezone, as listed by `tzutil /l`.
+          Defaults to the Windows name of `timezone__timezone`.
