@@ -536,6 +536,15 @@ argument_specs:
           Certificates that get a self-signed placeholder while missing.
           Host-level override.
 
+      apache_httpd__report_unmanaged:
+        type: 'bool'
+        required: false
+        default: true
+        description: >-
+          Report the files in conf-*, mods-* and sites-* that
+          `apache_httpd__conf__*_var`, `apache_httpd__mods__*_var` and
+          `apache_httpd__vhosts__*_var` do not define.
+
       apache_httpd__skip_mod_security_coreruleset:
         type: 'bool'
         required: false

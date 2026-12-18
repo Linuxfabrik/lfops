@@ -836,3 +836,24 @@
       loop: '{{ __molecule__apache_httpd_timeout_result["results"] }}'
       loop_control:
         label: '{{ item["item"] }}'
+
+
+# The report of the files the inventory does not define, for conf-*, mods-* and sites-*. On the
+# converged host it has to stay empty: the confs, mods and the localhost vHost of the role, the
+# removed gone.example.com and the disabled disabled.example.com are all defined. A file created by
+# hand and its link have to be reported then, and nothing else. They are removed in any case, so
+# that the idempotence step and the second verify run start from the converged host.
+- name: 'Verify apache_httpd reports the files the inventory does not define'
+  hosts: 'systems_under_test'
+  gather_facts: true
+  become: true
+  tasks:
+
+    - name: 'Check the report for each type'
+      ansible.builtin.include_tasks: 'tasks/check-unmanaged.yml'
+      loop:
+        - 'conf'
+        - 'mods'
+        - 'sites'
+      loop_control:
+        loop_var: '__molecule__unmanaged_type'

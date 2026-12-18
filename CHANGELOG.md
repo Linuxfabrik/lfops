@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **role:uptimerobot**: The tags of the resources are in the plural like the `uptimerobot__*` variables: `uptimerobot:alert_contacts`, `:monitors`, `:mwindows` and `:psps`. A run with one of the former singular tags skips the tasks without a warning, so change the tags in scripts and notes.
+* **role:lvm**: The tags of the resources are in the plural like the `lvm__*` variables: `lvm:filesystems`, `:lvs`, `:mounts` and `:vgs`. A run with one of the former singular tags skips the tasks without a warning, so change the tags in scripts and notes.
+* **role:freeipa_server**: The role removes the HBAC rule `allow_all`, which lets every user log in to every host. Before the next run, make sure `freeipa_server__hbacrules__*_var` or FreeIPA itself holds the HBAC rules your users need, otherwise they can no longer log in to enrolled hosts. To keep the rule, add `- name: 'allow_all'` with `state: 'enabled'` to `freeipa_server__hbacrules__host_var` or `freeipa_server__hbacrules__group_var`.
 * **playbook:setup_mastodon**: The Mastodon containers are deployed by `--tags podman_containers`, which used to skip them, and no longer by `--tags mastodon` or `--tags mastodon:containers`, which is gone. Use `--tags mastodon,podman_containers` to update configuration and containers together; `setup_mastodon__skip_podman_containers` leaves the containers alone.
 * **role:freeipa_server**: The tags of the resources are in the plural like `freeipa_server:users` and the `freeipa_server__limit_*` variables: `freeipa_server:groups`, `:hbacrules`, `:hostgroups`, `:pwpolicies`, `:sudocmds` and `:sudorules`. A run with one of the former singular tags skips the tasks without a warning, so change the tags in scripts and notes.
 * **playbook:setup_keycloak**: MariaDB runs with `skip_name_resolve = ON`, so accounts bound to a host name no longer log in over the network. Move them to an IP address, or set `mariadb_server__cnf_skip_name_resolve__host_var: 'OFF'`.
@@ -62,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:apache_httpd**: At the end of a run the role reports config, module and vHost files that the inventory does not define, for example ones created by hand. It only reports; switch it off with `apache_httpd__report_unmanaged: false`.
 * **role:postgresql_server**: The `contrib` package is installed alongside the server, so applications can create the extensions they expect (hstore, pgcrypto, pg_trgm and the rest). Existing hosts pick up one additional package on their next run. Nothing is enabled by installing it: an extension only becomes live once it is created inside a database, and those that reach outside the server stay superuser-only.
 * **plugin:uptimerobot_alert_contact, plugin:uptimerobot_psp, role:uptimerobot**: Alert contacts and public status pages are managed through API v3 of UptimeRobot. With that, the role no longer uses the legacy API v2 at all. `status: 'paused'` also works for a status page that is created in the same run.
 * **plugin:uptimerobot_mwindow, plugin:uptimerobot_mwindow_info, role:uptimerobot**: Maintenance windows are managed through API v3 of UptimeRobot. The whole schedule (type, days, start time, duration) is compared and changed in place, `status: 'paused'` also works for a window that is created in the same run, and `uptimerobot_mwindow_info` also returns the monitors that reference a window.
@@ -80,6 +84,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 * **role:mastodon**: The containers restart when `mastodon.env` changes, so that configuration changes take effect.
+* **playbook:hapi_fhir, playbook:open_integration_engine**: With `hapi_fhir__skip_podman_containers` or `open_integration_engine__skip_podman_containers`, the playbooks no longer wait for a server that is not started and then fail, and under `--tags` the tasks after the container start work against the server restarted with the new configuration.
+* **role:mastodon**: The containers restart when `mastodon.env` changes, so that configuration changes take effect; this restarts them once on the first run after the update.
 * **role:aide**: On a host the role is deployed to for the first time, the jobs of the system_update role no longer mail that the AIDE check could not run because the database is missing.
 * **role:aide**: The check no longer reports `/root/.gnupg/random_seed`, which appears with the first backup of the duplicity role on a new host.
 * **role:repo_icinga**: On openSUSE and SLES, `zypper update` no longer skips older Icinga packages because their vendor changed from `Icinga.com` to `Icinga GmbH`.
