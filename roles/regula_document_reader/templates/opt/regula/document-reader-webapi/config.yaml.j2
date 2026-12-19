@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026121801
+# 2026121802
 
 {# What the role sets. The service takes its built-in default for every key that is missing.
    Built here and not in vars/, where Ansible would turn the numbers into strings.
@@ -13,6 +13,13 @@
         ~ ':' ~ (regula_document_reader__database_login['password'] | urlencode | replace('/', '%2F'))
         ~ '@' ~ regula_document_reader__database_host ~ ':' ~ regula_document_reader__database_port
         ~ '/' ~ regula_document_reader__database_name,
+    },
+    'houseKeeper': {
+      'enabled': regula_document_reader__session_api_cleanup_enabled | bool,
+      'sessionApi': {
+        'enabled': regula_document_reader__session_api_cleanup_enabled | bool,
+        'keepFor': regula_document_reader__session_api_keep_for | int,
+      },
     },
     'sessionApi': {
       'enabled': regula_document_reader__session_api_enabled | bool,

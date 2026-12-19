@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026121801
+# 2026121802
 
 {# What the role sets. The service takes its built-in default for every key that is missing.
    Built here and not in vars/, where Ansible would turn the numbers into strings. #}
@@ -10,6 +10,16 @@
         ~ regula_face__database_login['username'] ~ ':' ~ regula_face__database_login['password']
         ~ '@' ~ regula_face__database_host ~ ':' ~ regula_face__database_port
         ~ '/' ~ regula_face__database_name,
+    },
+    'houseKeeper': {
+      'liveness': {
+        'enabled': regula_face__liveness_cleanup_enabled | bool,
+        'keepFor': regula_face__liveness_keep_for | int,
+      },
+      'search': {
+        'enabled': regula_face__search_cleanup_enabled | bool,
+        'keepFor': regula_face__search_keep_for | int,
+      },
     },
     'liveness': {
       'enabled': regula_face__liveness_enabled | bool,

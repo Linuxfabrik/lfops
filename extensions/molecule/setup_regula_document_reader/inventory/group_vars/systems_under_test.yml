@@ -18,8 +18,13 @@ regula_document_reader__license_b64: '{{ lookup("ansible.builtin.env", "LFOPS_TE
 # Not the default, so that verify.yml proves the service reads config.yaml.
 regula_document_reader__port: 8081
 
+# Not the defaults, so that verify.yml finds the HouseKeeper of the service at work.
+regula_document_reader__session_api_cleanup_enabled: true
+
 # Makes the service use the database: it creates its tables on start.
 regula_document_reader__session_api_enabled: true
+
+regula_document_reader__session_api_keep_for: 2592000
 
 regula_document_reader__version: '9.11.324220.2422'
 
