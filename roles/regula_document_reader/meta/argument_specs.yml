@@ -111,7 +111,7 @@ argument_specs:
       regula_document_reader__version:
         type: 'str'
         required: true
-        description: 'The version of regula-document-reader-webapi to install.'
+        description: 'The version of regula-document-reader-webapi to install, either a full version or major.minor.'
 
       regula_document_reader__workers:
         type: 'int'

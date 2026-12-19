@@ -23,13 +23,17 @@
         url: 'http://127.0.0.1:{{ regula_document_reader__port }}/api/healthz'
         status_code: 200
       register: '__molecule__healthz_result'
-      until: '__molecule__healthz_result["json"]["version"] | d("") == regula_document_reader__version'
+      until: >-
+        __molecule__healthz_result["json"]["version"] | d("") == regula_document_reader__version
+        or (__molecule__healthz_result["json"]["version"] | d("")).startswith(regula_document_reader__version ~ ".")
       retries: 12
       delay: 5
 
     - name: 'Assert that the running service is the pinned version'
       ansible.builtin.assert:
-        that: '__molecule__healthz_result["json"]["version"] == regula_document_reader__version'
+        that: >-
+          __molecule__healthz_result["json"]["version"] == regula_document_reader__version
+          or __molecule__healthz_result["json"]["version"].startswith(regula_document_reader__version ~ ".")
         fail_msg: '{{ __molecule__healthz_result["json"] | to_json }}'
 
     - name: 'curl http://127.0.0.1:{{ regula_document_reader__port }}/'
@@ -84,5 +88,9 @@
 
     - name: 'Assert that the package is locked to the pinned version'
       ansible.builtin.assert:
-        that: '("regula-document-reader-webapi-0:" ~ regula_document_reader__version) in __molecule__versionlock_result["stdout"]'
+        # a major.minor version is locked with all its builds
+        that: >-
+          ("regula-document-reader-webapi-0:" ~ regula_document_reader__version
+          ~ ((regula_document_reader__version is regex("^[0-9]+\.[0-9]+$")) | ternary(".*", "")) ~ "-*")
+          in __molecule__versionlock_result["stdout"]
         fail_msg: '{{ __molecule__versionlock_result["stdout"] }}'

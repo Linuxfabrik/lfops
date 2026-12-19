@@ -26,6 +26,6 @@ regula_document_reader__session_api_enabled: true
 
 regula_document_reader__session_api_keep_for: 2592000
 
-regula_document_reader__version: '9.11.324220.2422'
+regula_document_reader__version: '9.11'
 
 repo_mariadb__version: '11.4'

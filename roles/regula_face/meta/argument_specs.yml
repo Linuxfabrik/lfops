@@ -160,7 +160,7 @@ argument_specs:
       regula_face__version:
         type: 'str'
         required: true
-        description: 'The version of face-rec-service-cpu to install.'
+        description: 'The version of face-rec-service-cpu to install, either a full version or major.minor.'
 
       regula_face__workers:
         type: 'int'

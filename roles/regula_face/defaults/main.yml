@@ -28,9 +28,11 @@ regula_face__workers: 1
 # written verbatim (`raw`), so that the lock is in place before the package is installed
 # and an update finds the new version: dnf refuses every version of a locked package that
 # no entry of the lock list matches, and several entries add up (verified against dnf 4.14
-# on Rocky 9).
+# on Rocky 9). a major.minor version gets `.*` appended and so locks to all builds of that
+# minor release: dnf then installs the newest of them, updates within them and refuses the
+# next minor release (verified against dnf 4.20 on Rocky 10).
 regula_face__dnf_versionlock__versionlocks__dependent_var:
-  - name: 'face-rec-service-cpu-0:{{ regula_face__version }}-*'
+  - name: 'face-rec-service-cpu-0:{{ regula_face__version }}{{ (regula_face__version is regex("^[0-9]+\.[0-9]+$")) | ternary(".*", "") }}-*'
     raw: true
     state: 'present'
 
