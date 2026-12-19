@@ -8,7 +8,7 @@ This role installs and configures the web service of the [Regula Document Reader
 
 ## How the Role Behaves
 
-* The package is installed in exactly `regula_document_reader__version`, and the playbook locks it to that version with `dnf versionlock`, so that a system update does not move it. To update, raise the variable and run the whole playbook, or at least `--tags dnf_versionlock,regula_document_reader`: without the lock for the new version, dnf does not find it. Regula asks for a backup of the database before an update. The lock of the former version stays in the lock list; remove it through [dnf_versionlock](https://github.com/Linuxfabrik/lfops/tree/main/roles/dnf_versionlock) with `state: 'absent'`.
+* The package is installed in `regula_document_reader__version`, and the playbook locks it to that version with `dnf versionlock`. A full version such as `'9.11.324220.2422'` is installed exactly, and no system update moves it. A minor release such as `'9.11'` installs its newest build and locks to the minor release: a system update then installs newer builds of it on its own, restarts the service and has it migrate its database, while the role leaves an installed build alone. To move to another version or minor release, raise the variable and run the whole playbook, or at least `--tags dnf_versionlock,regula_document_reader`: without the lock for the new version, dnf does not find it, and the role stops. Regula asks for a backup of the database before an update. The lock of the former version stays in the lock list; remove it through [dnf_versionlock](https://github.com/Linuxfabrik/lfops/tree/main/roles/dnf_versionlock) with `state: 'absent'`.
 * The package starts `regula-document-reader-webapi.service` right after its installation and restarts it after an update, and the service then creates or migrates its tables in the database. The role therefore creates the user `regula` and deploys the configuration before it installs the package, so that the first start finds its final settings. Never restart the service while it migrates: MariaDB cannot roll back a half-done migration, and the service does not start again until the database is restored.
 * `/opt/regula/document-reader-webapi/config.yaml` is re-rendered on every run and holds only what the role sets; the service uses its built-in default for everything else. Settings the role has no variable for go into `regula_document_reader__raw`. No backup copy is kept, as the file holds the database password.
 * The service has no authentication, listens on all addresses of the host and speaks plain HTTP. The role manages neither the firewall nor TLS: restrict `regula_document_reader__port` to the hosts of the applications, or put a reverse proxy in front of it.
@@ -81,7 +81,7 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 
 `regula_document_reader__version`
 
-* The version of `regula-document-reader-webapi` to install. `dnf list --showduplicates regula-document-reader-webapi` lists what the repository offers.
+* The version of `regula-document-reader-webapi` to install: a full version, or major.minor for the newest build of that minor release, see "How the Role Behaves". `dnf list --showduplicates regula-document-reader-webapi` lists what the repository offers.
 * Type: String.
 
 Example:

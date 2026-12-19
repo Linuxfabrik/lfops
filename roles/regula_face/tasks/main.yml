@@ -40,6 +40,15 @@
     when:
       - 'regula_face__search_enabled | bool'
 
+  - name: 'Assert that regula_face__version is a full version or major.minor'
+    ansible.builtin.assert:
+      that:
+        - 'regula_face__version is regex("^[0-9]+\.[0-9]+(\.[0-9]+\.[0-9]+)?$")'
+      quiet: true
+      fail_msg: >-
+        regula_face__version is "{{ regula_face__version }}", expected a full version such as "1.2.345.6789"
+        or a minor release such as "1.2".
+
   tags:
     - 'always'
 
@@ -185,12 +194,39 @@
 
 - block:
 
+  # a major.minor version gets `.*` appended: the newest build of that minor release is
+  # installed, and an installed one is left alone (verified with ansible-core 2.16 and dnf
+  # 4.20 on Rocky 10)
   - name: 'dnf install face-rec-service-cpu-{{ regula_face__version }}'
     ansible.builtin.package:
-      name: 'face-rec-service-cpu-{{ regula_face__version }}'
+      name: 'face-rec-service-cpu-{{ regula_face__version }}{{ (regula_face__version is regex("^[0-9]+\.[0-9]+$")) | ternary(".*", "") }}'
       state: 'present'
     retries: 3 # ride out a brief outage of the package repository
     delay: 10
+
+  # The dnf module reports success without installing anything if no package matches, which
+  # is the case if the lock list has no entry for the version (playbook run without
+  # `dnf_versionlock`), if it is older than the installed one, or if the repository does not
+  # offer it. Verified with ansible-core 2.16 and dnf 4.20 on Rocky 10.
+  - name: 'rpm --query --all'
+    ansible.builtin.package_facts:  # yamllint disable-line rule:empty-values
+
+  - name: 'Assert that face-rec-service-cpu is installed in regula_face__version'
+    ansible.builtin.assert:
+      that:
+        - '"face-rec-service-cpu" in ansible_facts["packages"]'
+        - >-
+          ansible_facts["packages"]["face-rec-service-cpu"][0]["version"] == regula_face__version
+          or ansible_facts["packages"]["face-rec-service-cpu"][0]["version"].startswith(regula_face__version ~ ".")
+      quiet: true
+      fail_msg: >-
+        face-rec-service-cpu is expected in version "{{ regula_face__version }}", but
+        {{ (ansible_facts["packages"]["face-rec-service-cpu"] | d([{"version": "no"}]))[0]["version"] }}
+        version is installed. dnf installs nothing if the lock list of `dnf versionlock` has
+        no entry for that version (run the playbook with the tag `dnf_versionlock`), if the
+        repository does not offer it, or if a newer version is installed already.
+    when:
+      - 'not ansible_check_mode'
 
   # the package keeps the .env of the role and puts its own next to it
   - name: 'Remove rpmnew / rpmsave (and Debian equivalents)'
