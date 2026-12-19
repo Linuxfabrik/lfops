@@ -104,6 +104,31 @@
 
 - block:
 
+  - name: 'mkdir -p /etc/systemd/system/fail2ban.service.d/'
+    ansible.builtin.file:
+      path: '/etc/systemd/system/fail2ban.service.d/'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+      state: 'directory'
+
+  - name: 'Deploy /etc/systemd/system/fail2ban.service.d/z00-linuxfabrik.conf'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/systemd/system/fail2ban.service.d/z00-linuxfabrik.conf.j2'
+      dest: '/etc/systemd/system/fail2ban.service.d/z00-linuxfabrik.conf'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+    register: '__fail2ban__z00_linuxfabrik_result'
+    notify:
+      - 'fail2ban: restart fail2ban'
+
+  - name: 'systemctl daemon-reload' # noqa no-handler would require flush_handlers here anyway
+    ansible.builtin.systemd:
+      daemon_reload: true
+    when: '__fail2ban__z00_linuxfabrik_result is changed'
+
   - name: 'Deploy /etc/fail2ban/action.d/rocketchat.conf'
     ansible.builtin.template:
       backup: true

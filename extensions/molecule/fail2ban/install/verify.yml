@@ -727,3 +727,25 @@
         fail_msg: 'nis_enabled is {{ __molecule__fail2ban_nis_enabled_result["stdout"] }}'
       when:
         - 'ansible_facts["selinux"]["status"] != "disabled"'
+
+    # Without the drop-in of the role, fail2ban also opens the journals of the users, and on
+    # RHEL 8 loses the system journal when that rotates on its own. The server must run with
+    # the switch and hold no user journal open.
+    - name: 'Read the environment and the open journal files of the fail2ban server'
+      ansible.builtin.shell: |
+        set -o errexit -o pipefail
+        pid="$(systemctl show fail2ban.service --property=MainPID --value)"
+        tr '\0' '\n' < "/proc/${pid}/environ" | grep '^F2B_SYSTEMD_DEFAULT_FLAGS=' || true
+        find "/proc/${pid}/fd" -lname '*.journal' -printf '%l\n'
+      args:
+        executable: '/bin/bash'
+      changed_when: false
+      register: '__molecule__fail2ban_journal_result'
+
+    - name: 'Assert the server opens the system journal only'
+      ansible.builtin.assert:
+        that:
+          - '"F2B_SYSTEMD_DEFAULT_FLAGS=4" in __molecule__fail2ban_journal_result["stdout_lines"]'
+          - '__molecule__fail2ban_journal_result["stdout_lines"] | select("search", "/system\\.journal$") | list | length > 0'
+          - '__molecule__fail2ban_journal_result["stdout_lines"] | select("search", "/user-") | list | length == 0'
+        fail_msg: '{{ __molecule__fail2ban_journal_result["stdout_lines"] }}'

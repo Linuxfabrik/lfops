@@ -90,6 +90,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:fail2ban**: Jails that read the journal, such as `sshd`, no longer go blind on RHEL 8 after the system journal rotates; until then fail2ban kept running without banning anyone.
 * **role:aide**: A run with `--tags aide,aide:update_db_force` no longer ends with the message that the AIDE database was not updated, although it was.
 * **role:aide**: The AIDE check no longer reports `/etc/ld.so.cache` when its SELinux user changes, which happens when a nightly update rebuilds the linker cache after Ansible did.
 * **role:aide**: The AIDE check no longer reports `/etc/lvm/devices/system.devices` and its backups when LVM rewrites its devices file on its own.

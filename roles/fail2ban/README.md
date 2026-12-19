@@ -43,6 +43,8 @@ The `apache-badbots` and `apache-botsearch` templates are not enabled by default
 
 The role deploys `skip_if_nologs = true`, so a jail whose `logpath` matches no file is skipped instead of keeping fail2ban from starting with all its other jails, for example on an Apache host before the first vHost is deployed. This needs fail2ban 1.1.1 or newer; older releases ignore the option, and there such a jail still keeps fail2ban from starting.
 
+Jails that read the journal, such as `sshd` and `portscan`, only open the system journal, not the journals of the users (`F2B_SYSTEMD_DEFAULT_FLAGS=4` in the drop-in `fail2ban.service.d/z00-linuxfabrik.conf`). With a user journal open as well, fail2ban on RHEL 8 stops reading the system journal once it rotates on its own, and from then on bans nobody while the service looks healthy. A jail that has to read what a user's processes log sets `backend = systemd[journalflags=1]`.
+
 The sshd jail runs the filter in `aggressive` mode, which also bans clients that connect and leave without trying to log in, such as scanners and clients sending a broken protocol banner.
 
 The bans go into the table `inet f2b-table` of nftables, next to the tables of the host's firewall, with one set of banned addresses per jail (`nft list set inet f2b-table addr-set-sshd`). A firewall reload that flushes the whole ruleset removes the table, and with it every ban: fail2ban rebuilds the table at its next ban, but bans an address it already lists as banned again only when that address shows up in the log once more. Restart fail2ban after such a reload.

@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+# 2026121901
+
+[Service]
+# Jails that read the journal open the system journal only (4 = SD_JOURNAL_SYSTEM), not the
+# journals of the users as well. fail2ban hands the journal a fixed list of files and reopens
+# it only once no file in it is readable any more. With a user journal in the list, a system
+# journal that rotates on its own (it is full) drops out for good: the jail keeps running and
+# never sees a log line again. Seen on Rocky 8 only; Rocky 9 and 10 kept reading. Verified
+# with fail2ban 1.1.1 on Rocky 8, 9 and 10 (server/filtersystemd.py).
+Environment=F2B_SYSTEMD_DEFAULT_FLAGS=4
