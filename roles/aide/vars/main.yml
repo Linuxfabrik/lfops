@@ -35,10 +35,13 @@ __aide__update_db_allowed: '{{
     and __aide__check_unit_stat_result["stat"]["exists"]
     and __aide__check_failed_result["rc"] != 0
   }}'
-# a database exists, but the guard keeps it as it is, which the operator is told about
+# a database exists, but the guard keeps it as it is, which the operator is told about. not
+# under `--tags aide,aide:update_db_force`, where the tasks of the second tag update the
+# database right after the handler, so the message would be wrong.
 __aide__update_db_refused: '{{
     __aide__db_stat_result["stat"]["exists"]
     and not (__aide__update_db_allowed | bool)
+    and "aide:update_db_force" not in ansible_run_tags
   }}'
 
 __aide__update_db_left_alone_message: 'aide: The AIDE database was not updated, since the last AIDE check had reported changes or no check deployed by this role has run against the database yet. Review /var/log/aide/aide.log or the output of `aide --check`, then run the playbook with `--tags aide:update_db_force` to accept the current state as the new baseline.'

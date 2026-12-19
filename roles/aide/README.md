@@ -73,7 +73,7 @@ This role is compatible with the following aide versions:
 `aide:update_db_force`
 
 * Not run by default, only when the tag is given explicitly.
-* Updates the AIDE database to the current state of the host, whatever the last check reported, and clears the failed state of `aidecheck.service`. Use it after reviewing a finding, to accept the reported changes. Fails on a host without an AIDE database, which the role creates on its first run.
+* Updates the AIDE database to the current state of the host, whatever the last check reported, and clears the failed state of `aidecheck.service`. Use it after reviewing a finding, to accept the reported changes. Fails on a host without an AIDE database, which the role creates on its first run. Together with `aide` (`--tags aide,aide:update_db_force`), one run deploys a changed configuration to a host with a pending finding and accepts the finding with it.
 * Triggers: none.
 
 
