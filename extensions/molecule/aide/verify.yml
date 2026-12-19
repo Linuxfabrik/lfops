@@ -10,7 +10,7 @@
 # its negative rules (one in the rule list, one in aide__conf_raw) do not, and neither does a file
 # below /opt, whose default rule the scenario removes, nor the sockets and locks of gpg-agent and
 # keyboxd, a new LVM metadata archive or a new backup of the LVM devices file, while a new file
-# next to the sockets is. The LVM devices file with another SELinux user is not reported either. A content
+# next to the sockets is. The LVM devices file and the linker cache with another SELinux user are not reported either. A content
 # change of /root/.lfops-molecule is reported, which only its own rule does, not the default
 # '/root/\..* PERMS' of the same directory, and so is a content change of
 # /boot/efi/lfops-molecule, but not of a grubenv below /boot/efi/EFI. A certificate renewed in place is not reported, while a certificate
@@ -479,6 +479,13 @@
       when:
         - 'ansible_facts["selinux"]["status"] == "enabled"'
 
+    # what ldconfig does when a service rebuilds the linker cache that Ansible built
+    - name: 'chcon --user system_u /etc/ld.so.cache'
+      ansible.builtin.command: 'chcon --user system_u /etc/ld.so.cache'
+      changed_when: true # the SELinux user changes on every run
+      when:
+        - 'ansible_facts["selinux"]["status"] == "enabled"'
+
     - name: 'chmod 0600 lfops-molecule.csr.conf'
       ansible.builtin.file:
         path: '/etc/acme.sh/certs/lfops-molecule_ecc/lfops-molecule.csr.conf'
@@ -516,6 +523,7 @@
           - '"/var/log/lfops-molecule" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/etc/lvm/archive/lfops-molecule" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/etc/lvm/devices" not in __molecule__aide_changed_log_result["stdout"]'
+          - '"/etc/ld.so.cache" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/root/.gnupg/S.gpg-agent" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/root/.gnupg/public-keys.d/.#lk" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/root/.gnupg/public-keys.d/pubring.db.lock" not in __molecule__aide_changed_log_result["stdout"]'
@@ -645,6 +653,13 @@
     - name: 'chcon --user unconfined_u /etc/lvm/devices/system.devices'
       ansible.builtin.file:
         path: '/etc/lvm/devices/system.devices'
+        seuser: 'unconfined_u'
+      when:
+        - 'ansible_facts["selinux"]["status"] == "enabled"'
+
+    - name: 'chcon --user unconfined_u /etc/ld.so.cache'
+      ansible.builtin.file:
+        path: '/etc/ld.so.cache'
         seuser: 'unconfined_u'
       when:
         - 'ansible_facts["selinux"]["status"] == "enabled"'

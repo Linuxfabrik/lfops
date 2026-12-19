@@ -90,6 +90,20 @@ aide__rules__role_var:
     type: 'negative'
   - path: '/opt/librenms/storage'
     type: 'negative'
+  # Not in the shipped list. The runtime data of the Regula services (regula_document_reader and
+  # regula_face roles): the logs, which they rotate daily, the transactions they store, and the
+  # directory the Document Reader unpacks itself into under a new name on every start
+  # (PyInstaller). The binaries, the configuration and the license stay covered. Seen with
+  # regula-document-reader-webapi 9.5 and face-rec-service-cpu 8.2 on Rocky 10, the rules verified
+  # with `aide --path-check` and aide 0.19.2.
+  - path: '/opt/regula/[^/]+/_MEI[^/]+'
+    type: 'negative'
+  - path: '/opt/regula/[^/]+/logs'
+    type: 'negative'
+  - path: '/opt/regula/document-reader-webapi/docreader-transactions'
+    type: 'negative'
+  - path: '/opt/regula/face-rec-service/faceapi-sessions'
+    type: 'negative'
   - path: '/usr'
     attributes: 'NORMAL'
   # These are too volatile
@@ -469,9 +483,12 @@ aide__rules__role_var:
   # glibc linker
   # DATAONLY instead of the shipped NORMAL: ldconfig.service rebuilds the file on the first boot
   # after an update (ConditionNeedsUpdate=/etc), with the same content in a new inode. DATAONLY
-  # still reports a changed content. Verified on Rocky 8, 9 and 10.
+  # still reports a changed content. Verified on Rocky 8, 9 and 10. Without the SELinux context:
+  # ldconfig writes a temporary file that it renames over the cache, which gets the SELinux user
+  # of whoever runs it, `unconfined_u` from Ansible or an SSH session, `system_u` from a service
+  # such as the update timer of the system_update role. Seen with glibc 2.39 on Rocky 10.
   - path: '/etc/ld.so.cache$'
-    attributes: 'DATAONLY'
+    attributes: 'DATAONLY-selinux-xattrs'
   - path: '/etc/ld.so.conf$'
     attributes: 'NORMAL'
   - path: '/etc/ld.so.conf.d'
