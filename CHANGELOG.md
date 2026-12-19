@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:sudoers, playbook:sudoers, playbook:setup_basic**: Add a role and playbook that manage files in `/etc/sudoers.d` and have `visudo` check each file before it goes live, so that a syntax error no longer locks everyone out of sudo.
 * **role:regula_face, playbook:setup_regula_face**: Regula Face SDK web service from its RPM package, with MariaDB and optionally OpenSearch.
 * **role:regula_document_reader, playbook:setup_regula_document_reader**: Regula Document Reader SDK web service from its RPM package, with MariaDB.
 * **role:repo_regula**: Package repository of Regula.

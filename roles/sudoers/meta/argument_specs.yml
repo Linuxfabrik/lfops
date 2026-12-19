@@ -1,0 +1,24 @@
+argument_specs:
+  main:
+    options:
+
+      sudoers__files__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Files to manage in /etc/sudoers.d. Dependent-role injection.'
+
+      sudoers__files__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Files to manage in /etc/sudoers.d. Group-level override.'
+
+      sudoers__files__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Files to manage in /etc/sudoers.d. Host-level override.'

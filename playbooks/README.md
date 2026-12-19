@@ -1236,6 +1236,7 @@ Calls the following roles (in order):
 * [lvm](https://github.com/Linuxfabrik/lfops/tree/main/roles/lvm): `setup_basic__skip_lvm`
 * [sshd](https://github.com/Linuxfabrik/lfops/tree/main/roles/sshd): `setup_basic__skip_sshd`
 * [login](https://github.com/Linuxfabrik/lfops/tree/main/roles/login): `setup_basic__skip_login`
+* [sudoers](https://github.com/Linuxfabrik/lfops/tree/main/roles/sudoers): `setup_basic__skip_sudoers`
 * [firewall](https://github.com/Linuxfabrik/lfops/tree/main/roles/firewall): `setup_basic__skip_firewall`
 * [system_update](https://github.com/Linuxfabrik/lfops/tree/main/roles/system_update): `setup_basic__skip_system_update`
 * [python_venv](https://github.com/Linuxfabrik/lfops/tree/main/roles/python_venv): `setup_basic__skip_python_venv`
@@ -1618,6 +1619,13 @@ Calls the following roles (in order):
 
 * [policycoreutils](https://github.com/Linuxfabrik/lfops/tree/main/roles/policycoreutils)
 * [sshd](https://github.com/Linuxfabrik/lfops/tree/main/roles/sshd)
+
+
+## sudoers.yml
+
+Calls the following roles (in order):
+
+* [sudoers](https://github.com/Linuxfabrik/lfops/tree/main/roles/sudoers)
 
 
 ## system_update.yml

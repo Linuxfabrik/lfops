@@ -1,0 +1,27 @@
+# Wait for the systems under test and gather their facts, exactly as every other scenario does.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../playbooks/vm-prepare.yml'
+
+
+# One user the role grants a command, and one whose rule sits in a file the role has to
+# remove, so verify.yml can check both from the point of view of sudo.
+- name: 'Create the users that verify.yml runs sudo as, and the file the role removes'
+  hosts: 'systems_under_test'
+
+  tasks:
+
+    - name: 'useradd {{ item }}'
+      ansible.builtin.user:
+        name: '{{ item }}'
+      loop:
+        - 'lfops-sudo-allowed'
+        - 'lfops-sudo-removed'
+
+    - name: 'Deploy /etc/sudoers.d/50-lfops-molecule-removed'
+      ansible.builtin.copy:
+        content: "lfops-sudo-removed ALL=(root) NOPASSWD: /usr/bin/id\n"
+        dest: '/etc/sudoers.d/50-lfops-molecule-removed'
+        owner: 'root'
+        group: 'root'
+        mode: 0o440
+        validate: 'visudo --check --file=%s'
