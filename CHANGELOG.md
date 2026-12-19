@@ -89,6 +89,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:aide**: The AIDE check no longer reports `/etc/ld.so.cache` when its SELinux user changes, which happens when a nightly update rebuilds the linker cache after Ansible did.
 * **role:aide**: The AIDE check no longer reports `/etc/lvm/devices/system.devices` and its backups when LVM rewrites its devices file on its own.
 * **role:mastodon**: The containers restart when `mastodon.env` changes, so that configuration changes take effect.
 * **playbook:hapi_fhir, playbook:open_integration_engine**: With `hapi_fhir__skip_podman_containers` or `open_integration_engine__skip_podman_containers`, the playbooks no longer wait for a server that is not started and then fail, and under `--tags` the tasks after the container start work against the server restarted with the new configuration.

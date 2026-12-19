@@ -221,6 +221,16 @@
       when:
         - 'ansible_facts["selinux"]["status"] == "enabled"'
 
+    # the linker cache as ldconfig leaves it when Ansible installs a package, so that verify.yml
+    # can change its SELinux user, as ldconfig does when a service runs it, which the default
+    # rule '/etc/ld.so.cache$ DATAONLY-selinux-xattrs' does not report
+    - name: 'chcon --user unconfined_u /etc/ld.so.cache'
+      ansible.builtin.file:
+        path: '/etc/ld.so.cache'
+        seuser: 'unconfined_u'
+      when:
+        - 'ansible_facts["selinux"]["status"] == "enabled"'
+
 
 # A file on the EFI system partition that the database has to contain from the start, so that
 # verify.yml can show that the default rule '/boot/efi DATAONLY' ignores the inode numbers vfat

@@ -126,6 +126,7 @@ This role is compatible with the following aide versions:
     * `!/opt/gitlab/sv/[^/]+/(log/)?supervise` and `!/opt/gitlab/var` are added. GitLab writes the pid and the state of its services there whenever it starts them.
     * `!/opt/librenms/\.cache`, `!/opt/librenms/\.git`, `!/opt/librenms/bootstrap/cache`, `!/opt/librenms/logs`, `!/opt/librenms/rrd` and `!/opt/librenms/storage` are added. LibreNMS writes its time series, logs and caches there with every poll, and its nightly `daily.sh` fetches the git metadata and refreshes the caches of Composer and pip. The code and `.env` stay covered, so an update to a new release is reported.
     * `!/opt/[^/]+/\.local/share/containers` is added. Rootless podman of service users with their home below `/opt` rewrites its container storage on every container start and image update.
+    * `!/opt/regula/[^/]+/_MEI[^/]+`, `!/opt/regula/[^/]+/logs`, `!/opt/regula/document-reader-webapi/docreader-transactions` and `!/opt/regula/face-rec-service/faceapi-sessions` are added. The Regula services rotate their logs daily, store their transactions there, and the Document Reader unpacks itself into a directory with a new name on every start.
     * `!/root/\.local/share/glances` is added. Glances keeps and rotates its log file there when run as root.
     * `!/root/\.mongodb/mongosh` is added. mongosh writes a log file per session there and removes the old ones itself.
     * `!/root/\.wp-cli/cache` is added. WP-CLI keeps every WordPress release that the wordpress role downloads as root there.
@@ -136,6 +137,7 @@ This role is compatible with the following aide versions:
     * `/usr/share/GeoIP/GeoLite2-ASN.mmdb`, `GeoLite2-City.mmdb` and `GeoLite2-Country.mmdb` are checked for permissions only (`PERMS`), since the maxmind_geoip role replaces them with a new download every week.
     * The audit tool rules of the CIS benchmarks are added.
     * `/etc/ld.so.cache` and `/etc/udev/hwdb.bin` are checked without their inode (`DATAONLY`), since systemd rebuilds both on the first boot after an update.
+    * `/etc/ld.so.cache` is also checked without its SELinux context, since ldconfig replaces the file, and each copy gets the SELinux user of whoever ran it, Ansible or a service such as the update timer.
     * `/boot/efi` is checked without the inode (`DATAONLY`), since the kernel assigns new inode numbers on the vfat EFI system partition at runtime.
     * `!/boot/efi/EFI/[^/]+/grubenv$` and `!/boot/efi/NvVars$` are added. On RHEL 8 with UEFI, `/boot/grub2/grubenv` is a symlink to the grubenv on the EFI system partition, which GRUB rewrites on every boot, and the UEFI firmware of KVM guests without a flash variable store keeps its variables in `NvVars`.
     * `/etc/aliases.db` is checked for permissions only (`PERMS`), since postfix on the Red Hat family rebuilds it on its start.
