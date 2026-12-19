@@ -26,6 +26,12 @@ regula_face__license_b64: '{{ lookup("ansible.builtin.env", "LFOPS_TEST_REGULA_L
 regula_face__liveness_enabled: true
 regula_face__search_enabled: true
 
+# Not the defaults, so that verify.yml finds the HouseKeeper of the service at work.
+regula_face__liveness_cleanup_enabled: true
+regula_face__liveness_keep_for: 2592000
+regula_face__search_cleanup_enabled: true
+regula_face__search_keep_for: 2592000
+
 regula_face__opensearch_login:
   username: 'admin'
   password: 'Linuxfabrik-1'

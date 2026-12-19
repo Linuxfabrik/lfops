@@ -45,6 +45,22 @@
         that: '__molecule__demo_app_result["status"] == 404'
         fail_msg: 'The demo application answers with {{ __molecule__demo_app_result["status"] }}.'
 
+    # The HouseKeeper has to work with the retention settings of the scenario.
+    - name: 'curl http://127.0.0.1:41102/api/task/statistics'
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:41102/api/task/statistics'
+        return_content: true
+      register: '__molecule__housekeeper_result'
+      retries: 12
+      delay: 5
+      until:
+        - '__molecule__housekeeper_result["json"] is defined'
+        - >-
+          __molecule__housekeeper_result["json"]["statistics"]
+          | selectattr("status", "equalto", "COMPLETED")
+          | selectattr("count", "gt", 0)
+          | list | length > 0
+
     # The tables prove that the service logged in with the connection string of the role.
     - name: 'mariadb --execute="SELECT COUNT(*) FROM information_schema.tables"'
       ansible.builtin.command: >-

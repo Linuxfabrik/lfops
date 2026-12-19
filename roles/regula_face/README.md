@@ -16,7 +16,7 @@ This role installs and configures the web service of the [Regula Face SDK](https
 * The service has no authentication, listens on all addresses of the host and speaks plain HTTP. The role manages neither the firewall nor TLS: restrict `regula_face__port` to the hosts of the applications, or put a reverse proxy in front of it.
 * The demo web application is off, see `regula_face__demo_app_enabled`.
 * The license is an online license: the host has to reach `lic.regulaforensics.com` and `lic2.regulaforensics.com` on port 443. Without a valid license, the service starts, but `/api/readyz` answers `400`. If `regula_face__license_b64` is set, the run fails in that case.
-* The service keeps its data below `/opt/regula/face-rec-service`: the liveness sessions in `faceapi-sessions` and the persons of the identification in `faceapi-persons`, and its log files in `logs/`. Nothing removes them by default; the `houseKeeper` section of `config.yaml` does, see `regula_face__raw`. [duplicity](https://github.com/Linuxfabrik/lfops/tree/main/roles/duplicity) backs up `/opt`, the database is covered by the dump of [mariadb_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/mariadb_server).
+* The service keeps its data below `/opt/regula/face-rec-service`: the liveness sessions in `faceapi-sessions` and the persons of the identification in `faceapi-persons`, and its log files in `logs/`. The service rotates its log files daily and keeps 30 of them. It keeps sessions and persons for good, as Regula ships it, unless `regula_face__liveness_cleanup_enabled` or `regula_face__search_cleanup_enabled` is set. [duplicity](https://github.com/Linuxfabrik/lfops/tree/main/roles/duplicity) backs up `/opt`, the database is covered by the dump of [mariadb_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/mariadb_server).
 
 
 ## Known Limitations
@@ -142,11 +142,23 @@ regula_face__license_b64: 'bGludXhmYWJyaWs='
 * Default: `false`
 * Deviates from the upstream default `true`: Regula recommends to turn it off in production, since it is meant for testing and adds a web frontend to a service without authentication.
 
+`regula_face__liveness_cleanup_enabled`
+
+* Lets the HouseKeeper of the service remove the liveness transactions that are older than `regula_face__liveness_keep_for`, from the database and from `faceapi-sessions`.
+* Type: Bool.
+* Default: `false`
+
 `regula_face__liveness_enabled`
 
 * Enables the liveness detection, which stores its sessions in the database and below `faceapi-sessions`.
 * Type: Bool.
 * Default: `false`
+
+`regula_face__liveness_keep_for`
+
+* Seconds after which a liveness transaction is removed. Only has an effect together with `regula_face__liveness_cleanup_enabled`. The default is one year.
+* Type: Number.
+* Default: `31536000`
 
 `regula_face__logging_level`
 
@@ -215,11 +227,23 @@ regula_face__license_b64: 'bGludXhmYWJyaWs='
 * Type: Dictionary.
 * Default: `{}`
 
+`regula_face__search_cleanup_enabled`
+
+* Lets the HouseKeeper of the service remove the persons of the identification that are older than `regula_face__search_keep_for`, from the database, the vector database and `faceapi-persons`. These are the persons a search runs against.
+* Type: Bool.
+* Default: `false`
+
 `regula_face__search_enabled`
 
 * Enables the identification (1:N search), which stores its persons in the database, below `faceapi-persons` and in OpenSearch.
 * Type: Bool.
 * Default: `false`
+
+`regula_face__search_keep_for`
+
+* Seconds after which a person of the identification is removed. Only has an effect together with `regula_face__search_cleanup_enabled`. The default is one year.
+* Type: Number.
+* Default: `31536000`
 
 `regula_face__service_enabled`
 
@@ -252,7 +276,9 @@ regula_face__database_host: '192.0.2.10'
 regula_face__database_name: 'regula_faceapi_db'
 regula_face__database_port: 3306
 regula_face__demo_app_enabled: false
+regula_face__liveness_cleanup_enabled: true
 regula_face__liveness_enabled: true
+regula_face__liveness_keep_for: 2592000 # 30 days
 regula_face__logging_level: 'WARNING'
 regula_face__metrics_enabled: true
 regula_face__opensearch_host: '127.0.0.1'
@@ -265,8 +291,9 @@ regula_face__opensearch_verify_certs: true
 regula_face__port: 41101
 regula_face__raw:
   service:
-    houseKeeper:
-      enabled: true
+    webServer:
+      logging:
+        formatter: 'json'
 regula_face__search_enabled: true
 regula_face__service_enabled: true
 regula_face__service_state: 'started'

@@ -84,11 +84,23 @@ argument_specs:
           - 'stopped'
         description: 'Desired state of the service.'
 
+      regula_document_reader__session_api_cleanup_enabled:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Removes Session API transactions older than session_api_keep_for.'
+
       regula_document_reader__session_api_enabled:
         type: 'bool'
         required: false
         default: false
         description: 'Enables server-side verification (Session API).'
+
+      regula_document_reader__session_api_keep_for:
+        type: 'int'
+        required: false
+        default: 31536000
+        description: 'Seconds to keep Session API transactions.'
 
       regula_document_reader__timeout:
         type: 'int'

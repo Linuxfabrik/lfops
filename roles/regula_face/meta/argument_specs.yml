@@ -38,11 +38,23 @@ argument_specs:
         required: false
         description: 'The Base64-encoded content of the license file `regula.license`.'
 
+      regula_face__liveness_cleanup_enabled:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Removes liveness transactions older than liveness_keep_for.'
+
       regula_face__liveness_enabled:
         type: 'bool'
         required: false
         default: false
         description: 'Enables the liveness detection.'
+
+      regula_face__liveness_keep_for:
+        type: 'int'
+        required: false
+        default: 31536000
+        description: 'Seconds to keep liveness transactions.'
 
       regula_face__logging_level:
         type: 'str'
@@ -105,11 +117,23 @@ argument_specs:
         default: {}
         description: 'Settings for `config.yaml` the role has no variable for.'
 
+      regula_face__search_cleanup_enabled:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Removes persons of the identification older than search_keep_for.'
+
       regula_face__search_enabled:
         type: 'bool'
         required: false
         default: false
         description: 'Enables the identification (1:N search), which needs OpenSearch.'
+
+      regula_face__search_keep_for:
+        type: 'int'
+        required: false
+        default: 31536000
+        description: 'Seconds to keep persons of the identification.'
 
       regula_face__service_enabled:
         type: 'bool'

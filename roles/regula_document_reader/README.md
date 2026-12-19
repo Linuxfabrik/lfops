@@ -14,7 +14,7 @@ This role installs and configures the web service of the [Regula Document Reader
 * The service has no authentication, listens on all addresses of the host and speaks plain HTTP. The role manages neither the firewall nor TLS: restrict `regula_document_reader__port` to the hosts of the applications, or put a reverse proxy in front of it.
 * The demo web application is off, see `regula_document_reader__demo_app_enabled`.
 * The license is an online license: the host has to reach `lic.regulaforensics.com` and `lic2.regulaforensics.com` on port 443. Without a valid license, the service starts, but `/api/readyz` answers `400`. If `regula_document_reader__license_b64` is set, the run fails in that case.
-* The service keeps its data below `/opt/regula/document-reader-webapi`: the transactions of the Session API in `docreader-transactions`, and its log files in `logs/`. Nothing removes them by default; the `houseKeeper` section of `config.yaml` does, see `regula_document_reader__raw`. [duplicity](https://github.com/Linuxfabrik/lfops/tree/main/roles/duplicity) backs up `/opt`, the database is covered by the dump of [mariadb_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/mariadb_server).
+* The service keeps its data below `/opt/regula/document-reader-webapi`: the transactions of the Session API in `docreader-transactions`, and its log files in `logs/`. The service rotates its log files daily and keeps 30 of them. It keeps the transactions for good, as Regula ships it, unless `regula_document_reader__session_api_cleanup_enabled` is set. [duplicity](https://github.com/Linuxfabrik/lfops/tree/main/roles/duplicity) backs up `/opt`, the database is covered by the dump of [mariadb_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/mariadb_server).
 
 
 ## Known Limitations
@@ -172,11 +172,23 @@ regula_document_reader__license_b64: 'bGludXhmYWJyaWs='
 * Type: String. One of `restarted`, `started`, `stopped`.
 * Default: `'started'`
 
+`regula_document_reader__session_api_cleanup_enabled`
+
+* Lets the HouseKeeper of the service remove the transactions of the Session API that are older than `regula_document_reader__session_api_keep_for`, from the database and from `docreader-transactions`.
+* Type: Bool.
+* Default: `false`
+
 `regula_document_reader__session_api_enabled`
 
 * Enables the server-side verification (Session API), which stores its transactions in the database and below `docreader-transactions`.
 * Type: Bool.
 * Default: `false`
+
+`regula_document_reader__session_api_keep_for`
+
+* Seconds after which a transaction of the Session API is removed. Only has an effect together with `regula_document_reader__session_api_cleanup_enabled`. The default is one year.
+* Type: Number.
+* Default: `31536000`
 
 `regula_document_reader__timeout`
 
@@ -202,11 +214,14 @@ regula_document_reader__metrics_enabled: true
 regula_document_reader__port: 8080
 regula_document_reader__raw:
   service:
-    houseKeeper:
-      enabled: true
+    webServer:
+      logging:
+        formatter: 'json'
 regula_document_reader__service_enabled: true
 regula_document_reader__service_state: 'started'
+regula_document_reader__session_api_cleanup_enabled: true
 regula_document_reader__session_api_enabled: true
+regula_document_reader__session_api_keep_for: 2592000 # 30 days
 regula_document_reader__timeout: 60
 regula_document_reader__workers: 2
 ```
