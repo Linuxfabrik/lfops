@@ -1,0 +1,11 @@
+sudoers__files__combined_var: '{{ (
+      sudoers__files__role_var +
+      sudoers__files__dependent_var +
+      sudoers__files__group_var +
+      sudoers__files__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+sudoers__files__dependent_var: []
+sudoers__files__group_var: []
+sudoers__files__host_var: []
+sudoers__files__role_var: []

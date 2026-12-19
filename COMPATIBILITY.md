@@ -181,6 +181,7 @@ Which Ansible role is proven to run on which OS?
 | snmp                                  |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | squid                                 |        |        |  (x)   |   x    |   (x)   |           |           |           |                                              |
 | sshd                                  |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora                                       |
+| sudoers                               |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | system_update                         |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | systemd_journald                      |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | systemd_unit                          |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |

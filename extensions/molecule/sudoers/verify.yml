@@ -1,0 +1,150 @@
+# Verify the sudoers role from the point of view of sudo: the user of the deployed file may
+# run the granted command as root and no other one, and the user of the removed file may run
+# nothing. Then the role is run again three times with input it has to refuse: a file with a
+# syntax error, which must not replace the working file, a file name sudo would ignore, and a
+# file that is valid on its own but defines an alias a second time, which only the check of
+# the whole configuration finds.
+- name: 'Verify the sudoers playbook'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  tasks:
+
+    - name: 'runuser --user lfops-sudo-allowed -- sudo --non-interactive /usr/bin/id --user'
+      ansible.builtin.command: 'runuser --user lfops-sudo-allowed -- sudo --non-interactive /usr/bin/id --user'
+      changed_when: false
+      failed_when: false
+      register: '__molecule__sudoers_allowed_result'
+
+    - name: 'runuser --user lfops-sudo-allowed -- sudo --non-interactive /usr/bin/whoami'
+      ansible.builtin.command: 'runuser --user lfops-sudo-allowed -- sudo --non-interactive /usr/bin/whoami'
+      changed_when: false
+      failed_when: false
+      register: '__molecule__sudoers_other_command_result'
+
+    - name: 'runuser --user lfops-sudo-removed -- sudo --non-interactive /usr/bin/id --user'
+      ansible.builtin.command: 'runuser --user lfops-sudo-removed -- sudo --non-interactive /usr/bin/id --user'
+      changed_when: false
+      failed_when: false
+      register: '__molecule__sudoers_removed_result'
+
+    - name: 'Assert that sudo grants the deployed rule and nothing else'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__sudoers_allowed_result["rc"] == 0'
+          - '__molecule__sudoers_allowed_result["stdout"] == "0"'
+          - '__molecule__sudoers_other_command_result["rc"] != 0'
+          - '__molecule__sudoers_removed_result["rc"] != 0'
+        fail_msg: >-
+          allowed: {{ __molecule__sudoers_allowed_result | to_json }}
+          other command: {{ __molecule__sudoers_other_command_result | to_json }}
+          removed: {{ __molecule__sudoers_removed_result | to_json }}
+
+    # A syntax error must stop the role at the deploy task and leave the working file alone.
+    - block:
+
+      - name: 'Run the role with a file that has a syntax error'
+        ansible.builtin.include_role:
+          name: 'linuxfabrik.lfops.sudoers'
+        vars:
+          sudoers__files__host_var:
+            - name: '50-lfops-molecule-allowed'
+              content: 'lfops-sudo-allowed ALL=(root NOPASSWD /usr/bin/id'
+
+      - name: 'Note that the role accepted the syntax error'
+        ansible.builtin.set_fact:
+          __molecule__sudoers_syntax_error_task: 'none'
+
+      rescue:
+
+        - name: 'Note the task the role failed at'
+          ansible.builtin.set_fact:
+            __molecule__sudoers_syntax_error_task: '{{ ansible_failed_task["name"] }}'
+
+    - name: 'runuser --user lfops-sudo-allowed -- sudo --non-interactive /usr/bin/id --user (after the refused file)'
+      ansible.builtin.command: 'runuser --user lfops-sudo-allowed -- sudo --non-interactive /usr/bin/id --user'
+      changed_when: false
+      failed_when: false
+      register: '__molecule__sudoers_after_syntax_error_result'
+
+    - name: 'Assert that the syntax error stopped the deploy task and the rule still works'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__sudoers_syntax_error_task == "Deploy the files in /etc/sudoers.d"'
+          - '__molecule__sudoers_after_syntax_error_result["rc"] == 0'
+        fail_msg: >-
+          failed task: {{ __molecule__sudoers_syntax_error_task }},
+          sudo: {{ __molecule__sudoers_after_syntax_error_result | to_json }}
+
+    # sudo skips a file with a `.` in its name, so the role must refuse it before deploying.
+    - block:
+
+      - name: 'Run the role with a file name sudo ignores'
+        ansible.builtin.include_role:
+          name: 'linuxfabrik.lfops.sudoers'
+        vars:
+          sudoers__files__host_var:
+            - name: '60-lfops-molecule.conf'
+              content: 'lfops-sudo-removed ALL=(root) NOPASSWD: /usr/bin/id'
+
+      - name: 'Note that the role accepted the file name'
+        ansible.builtin.set_fact:
+          __molecule__sudoers_bad_name_task: 'none'
+
+      rescue:
+
+        - name: 'Note the task the role failed at'
+          ansible.builtin.set_fact:
+            __molecule__sudoers_bad_name_task: '{{ ansible_failed_task["name"] }}'
+
+    - name: 'stat /etc/sudoers.d/60-lfops-molecule.conf'
+      ansible.builtin.stat:
+        path: '/etc/sudoers.d/60-lfops-molecule.conf'
+      register: '__molecule__sudoers_bad_name_stat_result'
+
+    - name: 'Assert that the file name was refused and nothing was deployed'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__sudoers_bad_name_task == "Assert that the file names in sudoers__files__*_var are ones sudo reads"'
+          - 'not __molecule__sudoers_bad_name_stat_result["stat"]["exists"]'
+        fail_msg: 'failed task: {{ __molecule__sudoers_bad_name_task }}'
+
+    # A second definition of the alias of 50-lfops-molecule-allowed is valid in a file of its
+    # own, so only the check of /etc/sudoers with all its includes can find it.
+    - block:
+
+      - name: 'Run the role with a file that defines an alias a second time'
+        ansible.builtin.include_role:
+          name: 'linuxfabrik.lfops.sudoers'
+        vars:
+          sudoers__files__host_var:
+            - name: '60-lfops-molecule-conflict'
+              content: 'Cmnd_Alias LFOPS_MOLECULE = /usr/bin/whoami'
+
+      - name: 'Note that the role accepted the second alias'
+        ansible.builtin.set_fact:
+          __molecule__sudoers_conflict_task: 'none'
+
+      rescue:
+
+        - name: 'Note the task the role failed at'
+          ansible.builtin.set_fact:
+            __molecule__sudoers_conflict_task: '{{ ansible_failed_task["name"] }}'
+
+    - name: 'Assert that the check of the whole configuration found the second alias'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__sudoers_conflict_task == "Assert that sudo accepts /etc/sudoers and all the files it includes"'
+        fail_msg: 'failed task: {{ __molecule__sudoers_conflict_task }}'
+
+    - name: 'Run the role to remove the conflicting file'
+      ansible.builtin.include_role:
+        name: 'linuxfabrik.lfops.sudoers'
+      vars:
+        sudoers__files__host_var:
+          - name: '60-lfops-molecule-conflict'
+            state: 'absent'
+
+    # the backup copy of a replaced file would be read by sudo if its name had no `.` or `~`
+    - name: 'visudo --check'
+      ansible.builtin.command: 'visudo --check'
+      changed_when: false

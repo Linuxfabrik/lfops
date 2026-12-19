@@ -1,0 +1,10 @@
+# One file that grants a user a single command, with an alias, so that verify.yml can run
+# that command and be refused another one. One file that prepare.yml deployed by hand and the
+# role has to remove.
+sudoers__files__group_var:
+  - name: '50-lfops-molecule-allowed'
+    content: |-
+      Cmnd_Alias LFOPS_MOLECULE = /usr/bin/id
+      lfops-sudo-allowed ALL=(root) NOPASSWD: LFOPS_MOLECULE
+  - name: '50-lfops-molecule-removed'
+    state: 'absent'

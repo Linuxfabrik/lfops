@@ -161,6 +161,7 @@
 - import_playbook: 'snmp.yml'
 - import_playbook: 'squid.yml'
 - import_playbook: 'sshd.yml'
+- import_playbook: 'sudoers.yml'
 - import_playbook: 'system_update.yml'
 - import_playbook: 'systemd_journald.yml'
 - import_playbook: 'systemd_unit.yml'

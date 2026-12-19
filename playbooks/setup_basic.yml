@@ -87,6 +87,8 @@
         skip: '{{ setup_basic__skip_sshd | d(false) }}'
       - name: 'login'
         skip: '{{ setup_basic__skip_login | d(false) }}'
+      - name: 'sudoers'
+        skip: '{{ setup_basic__skip_sudoers | d(false) }}'
       - name: 'firewall'
         skip: '{{ setup_basic__skip_firewall | d(false) }}'
       - name: 'system_update'
@@ -413,6 +415,11 @@
     - role: 'linuxfabrik.lfops.login'
       when:
         - 'not setup_basic__skip_login | d(false)'
+
+    # after login, so that the users and groups the rules name exist
+    - role: 'linuxfabrik.lfops.sudoers'
+      when:
+        - 'not setup_basic__skip_sudoers | d(false)'
 
 
     # === Firewalling ===

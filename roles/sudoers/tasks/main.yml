@@ -1,0 +1,97 @@
+- block:
+
+  # sudo reads every regular file in /etc/sudoers.d except those whose name ends in `~` or
+  # contains a `.`, which it skips without a word (read_dir_files() in plugins/sudoers/toke.l,
+  # verified against sudo 1.9.18; sudo-rs does the same in src/sudoers/mod.rs). A rule in
+  # such a file would never take effect, so the name is refused instead.
+  - name: 'Assert that the file names in sudoers__files__*_var are ones sudo reads'
+    ansible.builtin.assert:
+      that:
+        - 'item["name"] is regex("^[A-Za-z0-9_-]+$")'
+      quiet: true
+      fail_msg: >-
+        sudoers__files: "{{ item["name"] }}" is not usable as a file name in /etc/sudoers.d.
+        sudo ignores files whose name contains a "." or ends in "~", so the name may only
+        consist of letters, digits, "_" and "-".
+    loop: '{{ sudoers__files__combined_var }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+
+  - name: 'Assert that every file in sudoers__files__*_var that is not removed has a content'
+    ansible.builtin.assert:
+      that:
+        - 'item["content"] is defined and item["content"] | trim | length > 0'
+      quiet: true
+      fail_msg: 'sudoers__files: "{{ item["name"] }}" has no `content`. Set it, or remove the file with `state: "absent"`.'
+    when:
+      - 'item["state"] | d("present") != "absent"'
+    loop: '{{ sudoers__files__combined_var }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+
+  tags:
+    - 'always'
+
+
+- block:
+
+  - name: 'Combined files'
+    ansible.builtin.debug:
+      var: 'sudoers__files__combined_var'
+
+  - name: 'Remove files from /etc/sudoers.d'
+    ansible.builtin.file:
+      path: '/etc/sudoers.d/{{ item["name"] }}'
+      state: 'absent'
+    when:
+      - 'item["state"] | d("present") == "absent"'
+    loop: '{{ sudoers__files__combined_var }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+
+  # visudo checks the rendered file before it replaces the one in /etc/sudoers.d, so a file
+  # with a syntax error never goes live. The backup copy is named
+  # `<name>.<pid>.<date>@<time>~`, which sudo skips for its `.` and its `~`.
+  - name: 'Deploy the files in /etc/sudoers.d'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/sudoers.d/file.j2'
+      dest: '/etc/sudoers.d/{{ item["name"] }}'
+      owner: 'root'
+      group: 'root'
+      mode: 0o440
+      validate: 'visudo --check --file=%s'
+    when:
+      - 'item["state"] | d("present") != "absent"'
+    loop: '{{ sudoers__files__combined_var }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+
+  # The check above sees one file at a time. What only shows with all files together, such
+  # as an alias that two files define, is found here, with the files already in place. With
+  # `--file`, visudo checks the syntax of /etc/sudoers and everything it includes, but not
+  # owner and mode of files this role does not manage (visudo.c, verified against sudo
+  # 1.9.18).
+  - name: 'visudo --check --file=/etc/sudoers'
+    ansible.builtin.command: 'visudo --check --file=/etc/sudoers'
+    register: '__sudoers__visudo_check_result'
+    changed_when: false # read-only command, never changes anything
+    failed_when: false
+    check_mode: false # also run in check mode
+
+  - name: 'Assert that sudo accepts /etc/sudoers and all the files it includes'
+    ansible.builtin.assert:
+      that:
+        - '__sudoers__visudo_check_result["rc"] == 0'
+      quiet: true
+      fail_msg: >-
+        sudoers: `visudo --check --file=/etc/sudoers` reports errors, although each file of
+        this role passed the check on its own. The files are in place. sudo skips the
+        entries it cannot parse, so fix the conflict and run the role again.
+        {{ __sudoers__visudo_check_result["stdout"] | d("") }}
+        {{ __sudoers__visudo_check_result["stderr"] | d("") }}
+
+  when:
+    - 'sudoers__files__combined_var | length > 0'
+  tags:
+    - 'sudoers'
