@@ -4,10 +4,11 @@ This role installs and configures [fail2ban](https://www.fail2ban.org).
 
 Filters and jails are defined in the inventory (`fail2ban__filters__*_var` / `fail2ban__jails__*_var`). Each entry either references one of the templates shipped with the role, or uses the `raw` template to deploy an arbitrary filter or jail definition.
 
-This role provides four additional filters:
+This role provides five additional filters:
 
 * apache-404: Matches HTTP 404 responses in Apache access logs (combined, combinedio, common, vhost_common). Can be used to ban IPs causing excessive 404 errors.
 * apache-dos: Matches all incoming requests in Apache access logs (combined, combinedio, common, vhost_common; other formats do not match). Can be used to limit the number of allowed requests per client.
+* grafana-login: Matches failed Grafana logins in Apache access logs (combined, combinedio, common, vhost_common), also for Grafana in a sub-path such as `/grafana`, which Grafana answers with HTTP 401. The `z10-grafana-login` jail bans IPs that fail too often.
 * portscan: Instantly blocks an IP if it accesses a non-permitted port. Only packets that open a connection count: a TCP SYN without ACK, PSH, RST or FIN, or any UDP packet. Reply traffic of a TCP connection the firewall no longer tracks, such as the late FIN of a half-closed connection, an RST or a mid-connection ACK, is ignored, and so are ICMP error messages, so a server that a local proxy talks to is not banned. TCP scans that send no plain SYN, such as FIN, NULL, Xmas, ACK and SYN/FIN scans, are therefore not banned either; they find no open port on a stateful firewall. A late UDP reply, for example a DNS answer that arrives after the firewall has forgotten the query, is still banned, since the kernel log cannot tell it apart from a UDP scan.
 * wordpress-login: Matches failed WordPress logins in Apache access logs (combined, combinedio, common, vhost_common), also for WordPress in a sub-path such as `/blog`, which WordPress answers with the login form again (HTTP 200) instead of a redirect. The `z10-wordpress-login` jail bans IPs that fail too often. It bans the address Apache logs as the client, so behind a reverse proxy it belongs on the proxy, where that is the visitor's address; on the WordPress host it would ban the proxy.
 
@@ -35,7 +36,9 @@ On a host with `/var/log/httpd`, the role enables these jails without further in
 
 They belong on the host the clients connect to. Behind a reverse proxy, a ban on the client address does nothing, since the packets come from the proxy, and where Apache logs the proxy as the client, the jails would ban the proxy itself. The role therefore leaves them out where `apache_httpd__mod_remoteip_internal_proxy` lists a proxy; for a host behind a proxy without `mod_remoteip`, set `fail2ban__jails_apache_enabled` to `false`. Hosts without `/var/log/httpd`, or with the jails disabled, get them removed.
 
-A ban of an HTTP jail (`apache-*`, `php-url-fopen`, `wordpress-login`) also closes the connections the client already holds on the ports of the jail, with `ss --kill` (`action.d/ss-kill.conf`). A firewall rule alone does not stop a client that keeps one HTTP/2 connection busy, and it leaves the server side of each open connection waiting until `Timeout`, holding an httpd worker. On the Red Hat family, SELinux only allows this with the `lfops_fail2ban_ss_kill` policy module, which the role installs unless SELinux is disabled. It grants fail2ban the `net_admin` capability, which also lets it reconfigure network interfaces. If `ss --kill` leaves a connection open, `/var/log/fail2ban.log` shows an `ERROR` for the `ss-kill` action. The other jails, such as `sshd`, leave established connections open.
+Where the role enables its Apache jails and the host also has `/var/log/grafana`, it enables the `grafana-login` jail as well, which covers a Grafana behind the Apache of the same host. A reverse proxy in front of a Grafana on another host gets the jail from the inventory (see the example below). The jail counts every `POST` to a path ending in `/login` that Apache answers with a 401, so on a proxy it also bans failed logins to other applications that answer this way. It reads the Apache access log because the log of Grafana takes the client address from the `X-Forwarded-For` header, which the client can set to any address.
+
+A ban of an HTTP jail (`apache-*`, `grafana-login`, `php-url-fopen`, `wordpress-login`) also closes the connections the client already holds on the ports of the jail, with `ss --kill` (`action.d/ss-kill.conf`). A firewall rule alone does not stop a client that keeps one HTTP/2 connection busy, and it leaves the server side of each open connection waiting until `Timeout`, holding an httpd worker. On the Red Hat family, SELinux only allows this with the `lfops_fail2ban_ss_kill` policy module, which the role installs unless SELinux is disabled. It grants fail2ban the `net_admin` capability, which also lets it reconfigure network interfaces. If `ss --kill` leaves a connection open, `/var/log/fail2ban.log` shows an `ERROR` for the `ss-kill` action. The other jails, such as `sshd`, leave established connections open.
 
 The `apache-dos` template is not enabled by default. It bans a client that sends more than 600 requests within 10 seconds for 5 minutes, and doubles the duration with each further ban of the same address, up to one day. Its firewall rule only blocks new connections, so that a flood of connections does not keep the httpd workers waiting until `Timeout` even if `ss --kill` fails. The template sets its own `action`, so `fail2ban__jail_default_action` does not apply to it, and blocking only new connections needs an `nftables-*` or `iptables-*` banaction in `fail2ban__jail_default_banaction`. To change a single value, keep `z10-apache-dos` and add a jail file that is read after it with only that value (see the example below).
 
@@ -56,7 +59,8 @@ On the Red Hat family, the playbook deploys the Linuxfabrik repository, which se
 
 ## Known Limitations
 
-* The Apache jails are enabled when fail2ban is deployed after Apache. On a host that gets Apache later, run the fail2ban playbook again.
+* The Apache jails are enabled when fail2ban is deployed after Apache, and the `grafana-login` jail when it is deployed after Apache and Grafana. On a host that gets them later, run the fail2ban playbook again.
+* `grafana-login` only sees logins through the login form. Failed logins with HTTP Basic authentication or an API token get the same 401 as a request without credentials and are not banned.
 * `apache-badbots` only matches access log lines that end with the user agent, as in the `combined` format, not the `combinedio` format.
 * `apache-modsecurity` bans every client ModSecurity denies twice within 10 minutes, so a false positive of the Core Rule Set becomes a ban.
 * `apache-overflows` only recognizes path traversal attempts. Apache 2.4 answers overlong request lines, invalid methods and invalid characters in the URI with a `400` without an error log line the filter could match.
@@ -78,7 +82,7 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 
 ## Requirements
 
-* Optional: The `apache-*` jails read the Apache logs below `/var/log/httpd/`.
+* Optional: The `apache-*`, `grafana-login` and `wordpress-login` jails read the Apache logs below `/var/log/httpd/`.
 * Optional: The `portscan` filter matches the kernel log of an iptables firewall that logs denied packets, as fwbuilder generates it, read through the systemd journal. Without such a firewall the jail never bans.
 
 
@@ -112,7 +116,7 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 
 * The fail2ban filter definition. For the usage in `host_vars` / `group_vars` (can only be used in one group at a time).
 * Type: List of dictionaries.
-* Default: `apache-404`, `apache-dos`, `portscan`, `wordpress-login`
+* Default: `apache-404`, `apache-dos`, `grafana-login`, `portscan`, `wordpress-login`
 * Subkeys:
 
     * `filename`:
@@ -179,6 +183,24 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 * Type: String.
 * Default: `''`
 
+`fail2ban__jail_grafana_login_bantime`
+
+* The ban duration for the grafana-login jail.
+* Type: String.
+* Default: `'8h'`
+
+`fail2ban__jail_grafana_login_findtime`
+
+* The find time for the grafana-login jail. An IP is banned if it fails to log in `fail2ban__jail_grafana_login_maxretry` times within this duration.
+* Type: String.
+* Default: `'10m'`
+
+`fail2ban__jail_grafana_login_maxretry`
+
+* The number of failed Grafana logins within `fail2ban__jail_grafana_login_findtime` before an IP is banned.
+* Type: Number.
+* Default: `5`
+
 `fail2ban__jail_portscan_allowed_ports`
 
 * Ports on which a connection attempt that the firewall denies does not lead to a ban in the portscan jail. The jail only sees packets the firewall denied, so a port that is open to everyone never triggers it, whether it is listed or not. List the ports that the firewall opens to some sources only, such as SSH restricted to an admin network, so that others trying them are blocked without being banned. The ports are matched exactly and apply to TCP and UDP alike, so `22` exempts port 22 and not 2222. An empty list exempts no port.
@@ -239,7 +261,7 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 
 * The fail2ban jail definition. For the usage in `host_vars` / `group_vars` (can only be used in one group at a time).
 * Type: List of dictionaries.
-* Default: `z10-portscan`, `z10-sshd`, and on Apache hosts `z10-apache-auth`, `z10-apache-fakegooglebot`, `z10-apache-modsecurity`, `z10-apache-nohome`, `z10-apache-noscript`, `z10-apache-overflows`, `z10-php-url-fopen` (see `fail2ban__jails_apache_enabled`)
+* Default: `z10-portscan`, `z10-sshd`, and on Apache hosts `z10-apache-auth`, `z10-apache-fakegooglebot`, `z10-apache-modsecurity`, `z10-apache-nohome`, `z10-apache-noscript`, `z10-apache-overflows`, `z10-php-url-fopen` (see `fail2ban__jails_apache_enabled`), and on Apache hosts with Grafana `z10-grafana-login`
 * Subkeys:
 
     * `filename`:
@@ -265,7 +287,7 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 
 `fail2ban__jails_apache_enabled`
 
-* Enables the Apache jails (see "How the Role Behaves") on a host with `/var/log/httpd`. Set it to `false` on a host behind a reverse proxy that logs the proxy as the client, such as LibreNMS behind a proxy.
+* Enables the Apache jails (see "How the Role Behaves") on a host with `/var/log/httpd`, and with them the `grafana-login` jail on a host with `/var/log/grafana`. Set it to `false` on a host behind a reverse proxy that logs the proxy as the client, such as LibreNMS behind a proxy.
 * Type: Bool.
 * Default: `true`, unless `apache_httpd__mod_remoteip_internal_proxy` lists a proxy
 
@@ -306,6 +328,9 @@ fail2ban__jail_default_banaction: 'nftables-multiport'
 fail2ban__jail_default_ignoreip:
   - '192.0.2.1/32' # ansible deployment host
 fail2ban__jail_default_rocketchat_hook: ''
+fail2ban__jail_grafana_login_bantime: '8h'
+fail2ban__jail_grafana_login_findtime: '10m'
+fail2ban__jail_grafana_login_maxretry: 5
 fail2ban__jail_portscan_allowed_ports:
   - 22532
 fail2ban__jail_portscan_bantime: '8h'
@@ -322,6 +347,9 @@ fail2ban__jails__host_var:
   - filename: 'z10-apache-dos'
     state: 'present'
     template: 'apache-dos'
+  - filename: 'z10-grafana-login' # on a reverse proxy in front of Grafana
+    state: 'present'
+    template: 'grafana-login'
   - filename: 'z10-wordpress-login'
     state: 'present'
     template: 'wordpress-login'

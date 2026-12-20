@@ -199,6 +199,11 @@
       path: '/var/log/httpd'
     register: '__fail2ban__apache_log_dir_result'
 
+  - name: 'stat /var/log/grafana'
+    ansible.builtin.stat:
+      path: '/var/log/grafana'
+    register: '__fail2ban__grafana_log_dir_result'
+
   - name: 'Combined Jails'
     ansible.builtin.debug:
       var: 'fail2ban__jails__combined_var'

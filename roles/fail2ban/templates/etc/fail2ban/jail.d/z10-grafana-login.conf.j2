@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+# 2026122001
+
+[grafana-login]
+action   = %(action_kill)s
+bantime  = {{ fail2ban__jail_grafana_login_bantime }}
+enabled  = true
+findtime = {{ fail2ban__jail_grafana_login_findtime }}
+logpath  = /var/log/httpd/*access?log
+maxretry = {{ fail2ban__jail_grafana_login_maxretry }}
+port     = http,https

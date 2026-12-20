@@ -22,6 +22,11 @@
     # rocky8-vm only.
     __molecule__fail2ban_apache_jails_expected: '{{ apache_httpd__mod_remoteip_internal_proxy | d([]) | length == 0 }}'
 
+    # The role enables grafana-login where it enables its Apache jails and finds /var/log/grafana,
+    # which prepare.yml creates on the hosts with molecule_fail2ban_grafana_host.
+    __molecule__fail2ban_grafana_jail_expected: '{{ __molecule__fail2ban_apache_jails_expected | bool
+      and molecule_fail2ban_grafana_host | d(false) | bool }}'
+
     # install/inventory runs rocky9-vm with iptables-multiport and the others with
     # nftables-multiport. A ban is an element of the jail's set in nftables, and a rule in the
     # jail's chain in iptables.
@@ -247,6 +252,66 @@
       when:
         - '__molecule__fail2ban_apache_jails_expected | bool'
 
+    # grafana-login runs only on an Apache host that also has Grafana: not behind a reverse proxy
+    # (rocky8-vm) and not without /var/log/grafana (rocky10-vm).
+    - name: 'fail2ban-client status grafana-login'
+      ansible.builtin.command: 'fail2ban-client status grafana-login'
+      register: '__molecule__fail2ban_grafana_status_result'
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: 'Assert the grafana-login jail runs on the Apache host with Grafana only'
+      ansible.builtin.assert:
+        that: '(__molecule__fail2ban_grafana_status_result["rc"] == 0) == (__molecule__fail2ban_grafana_jail_expected | bool)'
+        fail_msg: >-
+          the grafana-login jail is {{ (__molecule__fail2ban_grafana_status_result["rc"] == 0) | ternary("running", "not running") }},
+          expected {{ __molecule__fail2ban_grafana_jail_expected | bool | ternary("running", "not running") }}
+
+    # Five failed logins as Apache logs them in front of Grafana, the maxretry of the role
+    # default, so the ban proves the jail reads the access log of the virtual host with the
+    # filter of the role.
+    - name: 'Append five failed Grafana logins from 198.51.100.21 to the access log of the virtual host'
+      ansible.builtin.shell:
+        cmd: |-
+          set -o errexit -o nounset -o pipefail
+          now="$(date '+%d/%b/%Y:%H:%M:%S %z')"
+          for _ in 1 2 3 4 5; do
+              printf '198.51.100.21 - - [%s] "POST /login HTTP/1.1" 401 94 "-" "curl/8"\n' "$now"
+          done >> /var/log/httpd/molecule.example.com-access.log
+        executable: '/bin/bash'
+      changed_when: false
+      check_mode: false
+      when:
+        - '__molecule__fail2ban_grafana_jail_expected | bool'
+
+    - name: 'fail2ban-client status grafana-login'
+      ansible.builtin.command: 'fail2ban-client status grafana-login'
+      register: '__molecule__fail2ban_grafana_ban_result'
+      changed_when: false
+      check_mode: false
+      until: '"198.51.100.21" in __molecule__fail2ban_grafana_ban_result["stdout"]'
+      retries: 10
+      delay: 3
+      failed_when: false
+      when:
+        - '__molecule__fail2ban_grafana_jail_expected | bool'
+
+    - name: 'Assert grafana-login banned the source of the failed logins'
+      ansible.builtin.assert:
+        that: '"198.51.100.21" in __molecule__fail2ban_grafana_ban_result["stdout"]'
+        fail_msg: 'grafana-login did not ban 198.51.100.21: {{ __molecule__fail2ban_grafana_ban_result["stdout"] }}'
+      when:
+        - '__molecule__fail2ban_grafana_jail_expected | bool'
+
+    # verify.yml runs twice, and the second run has to see the ban happen again.
+    - name: 'fail2ban-client set grafana-login unbanip 198.51.100.21'
+      ansible.builtin.command: 'fail2ban-client set grafana-login unbanip 198.51.100.21'
+      changed_when: false
+      check_mode: false
+      when:
+        - '__molecule__fail2ban_grafana_jail_expected | bool'
+
     # A ban of apache-dos must only block new connections, otherwise every httpd worker reading
     # from the banned client waits until Timeout and the ban exhausts MaxRequestWorkers. The
     # actionstart the running server resolved is the rule its first ban inserts, which this
@@ -377,6 +442,58 @@
         that: 'item["stdout"] is search("Lines: 1 lines, 0 ignored, " ~ item["item"]["matched"] ~ " matched")'
         fail_msg: '{{ item["item"]["label"] }}: {{ item["stdout"] }}'
       loop: '{{ __molecule__fail2ban_wordpress_regex_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"]["label"] }}'
+
+    # The grafana-login filter ships with the role defaults on every host. The lines are what
+    # Apache httpd logs in front of Grafana 13.4 for these requests, measured on Rocky 9 and
+    # rewritten with documentation addresses. Only the failed login through the form counts: a
+    # request without credentials gets a 401 as well, but is no login.
+    - name: 'fail2ban-regex grafana-login against a {{ item["label"] }}'
+      ansible.builtin.command:
+        argv:
+          - 'fail2ban-regex'
+          - '{{ item["line"] }}'
+          - '/etc/fail2ban/filter.d/grafana-login.conf'
+      register: '__molecule__fail2ban_grafana_regex_result'
+      changed_when: false
+      check_mode: false
+      loop:
+        - label: 'failed login in the combined format'
+          line: '198.51.100.80 - - [20/Dec/2026:10:17:52 +0000] "POST /login HTTP/1.1" 401 94 "-" "Mozilla/5.0"'
+          matched: 1
+        - label: 'failed login with a query string'
+          line: '198.51.100.81 - - [20/Dec/2026:10:17:52 +0000] "POST /login?redirect=x HTTP/1.1" 401 94 "-" "Mozilla/5.0"'
+          matched: 1
+        - label: 'failed login to a Grafana in a sub-path'
+          line: '198.51.100.82 - - [20/Dec/2026:10:17:52 +0000] "POST /grafana/login HTTP/1.1" 401 94 "-" "Mozilla/5.0"'
+          matched: 1
+        - label: 'failed login in the combinedio format'
+          line: '198.51.100.83 - - [20/Dec/2026:10:17:52 +0000] "POST /login HTTP/1.1" 401 94 "-" "curl/8" 700 500'
+          matched: 1
+        - label: 'failed login in the vhost_common format'
+          line: 'grafana.example.com 198.51.100.84 - - [20/Dec/2026:10:17:52 +0000] "POST /login HTTP/1.1" 401 94'
+          matched: 1
+        - label: 'failed login in the vhost_common format with an IP address as ServerName'
+          line: '192.0.2.10 198.51.100.85 - - [20/Dec/2026:10:17:52 +0000] "POST /login HTTP/1.1" 401 94'
+          matched: 1
+        - label: 'successful login'
+          line: '198.51.100.86 - - [20/Dec/2026:10:17:52 +0000] "POST /login HTTP/1.1" 200 41 "-" "Mozilla/5.0"'
+          matched: 0
+        - label: 'API request without credentials'
+          line: '198.51.100.87 - - [20/Dec/2026:10:17:52 +0000] "GET /api/org HTTP/1.1" 401 102 "-" "curl/8"'
+          matched: 0
+        - label: 'POST to another path that gets a 401'
+          line: '198.51.100.88 - - [20/Dec/2026:10:17:52 +0000] "POST /api/ds/query HTTP/1.1" 401 102 "-" "Mozilla/5.0"'
+          matched: 0
+      loop_control:
+        label: '{{ item["label"] }}'
+
+    - name: 'Assert the grafana-login filter matches only the failed logins'
+      ansible.builtin.assert:
+        that: 'item["stdout"] is search("Lines: 1 lines, 0 ignored, " ~ item["item"]["matched"] ~ " matched")'
+        fail_msg: '{{ item["item"]["label"] }}: {{ item["stdout"] }}'
+      loop: '{{ __molecule__fail2ban_grafana_regex_result["results"] }}'
       loop_control:
         label: '{{ item["item"]["label"] }}'
 
