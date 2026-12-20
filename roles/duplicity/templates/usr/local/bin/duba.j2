@@ -24,7 +24,7 @@ import time  # pylint: disable=C0413
 from traceback import format_exc  # pylint: disable=C0413
 
 __author__ = 'Linuxfabrik GmbH, Zurich/Switzerland'
-__version__ = '2026121601'
+__version__ = '2026122001'
 
 DESCRIPTION = 'Do a massive parallel backup to a Swift storage backend with duplicity.'
 
@@ -70,6 +70,11 @@ VOLUME_REGEX = re.compile(
 
 # The number of volumes a duplicity 3.x backup builds and uploads at the same time.
 BACKUP_CONCURRENCY = 2
+
+# duba keeps one empty file per backup below STATE_DIR/last-success, named like the log file
+# of the backup. Its modification time is the end of the last successful backup, for a check
+# of the backup age that outlives a reboot, unlike the failed state of duba.service.
+STATE_DIR = '/var/lib/duba'
 
 # The secret environment variables (SWIFT_PASSWORD, FTP_PASSWORD) are not in the config file,
 # but in this systemd credential, see load_credential().
@@ -368,6 +373,58 @@ class Duba:
         return ['--archive-dir', f"{archive_dir}"]
 
 
+    def stamp_dir(self):
+        return os.path.join(self.config.get('statedir', STATE_DIR), 'last-success')
+
+
+    def stamp_path(self, backup_path):
+        # the same name as the log file of the backup, e.g. var-www for /var/www
+        name = re.sub(r'[^A-Za-z0-9]+', '-', backup_path).strip('-')
+        return os.path.join(self.stamp_dir(), name or 'root')
+
+
+    def touch_stamp(self, backup_path, only_if_missing=False):
+        # A stamp that cannot be written never fails the backup: it just ages, and the
+        # check of the backup age reports it.
+        stamp = self.stamp_path(backup_path)
+        try:
+            if only_if_missing and os.path.exists(stamp):
+                return
+            with open(stamp, 'a'):
+                os.utime(stamp, None)
+        except OSError as e:
+            self.logger.warning(f'Cannot write {stamp}: {e}')
+
+
+    def prepare_stamps(self, backup_paths):
+        """Make the stamps match the backups of this run, before the first one starts.
+
+           * A backup without a stamp gets one dated now. A check that globs the dir cannot
+             miss a file that was never there, so a backup that never succeeded would go
+             unnoticed next to the stamps of the others. Its stamp starts to age on its
+             first run instead.
+           * The stamp of a backup that is gone (source removed from the config or from the
+             host, entry of a divided source deleted) is removed, it would age forever.
+        """
+        stamp_dir = self.stamp_dir()
+        try:
+            os.makedirs(stamp_dir, exist_ok=True)
+            # the check runs as the monitoring user and only needs to list the dir and stat
+            # the stamps, whatever umask duba was started with
+            for path in (os.path.dirname(stamp_dir), stamp_dir):
+                os.chmod(path, 0o755)
+            expected = {os.path.basename(self.stamp_path(p)) for p in backup_paths}
+            for name in os.listdir(stamp_dir):
+                if name not in expected:
+                    self.logger.info(f'Removing {stamp_dir}/{name}, there is no such backup.')
+                    os.unlink(os.path.join(stamp_dir, name))
+        except OSError as e:
+            self.logger.warning(f'Cannot prepare {stamp_dir}: {e}')
+            return
+        for path in backup_paths:
+            self.touch_stamp(path, only_if_missing=True)
+
+
     def build_duplicity_backup_command(self, backup_path, backup_options):
         # build the duplicity backup command line
         cmd = ['ionice', '--class', '3']
@@ -455,7 +512,7 @@ class Duba:
         except Exception as e:
             self.logger.exception(f'Unknown error "{e}" while calling command "{cmd}"')
             sys.exit(207)
-        # the path this process works on, for reap_finished_procs()
+        # the path this process backs up, for reap_finished_procs(). None for a cleanup.
         proc.duba_path = path
         running_procs.append(proc)
 
@@ -485,6 +542,9 @@ class Duba:
                 continue
             running_procs.remove(proc)
             self.logger.debug('Process terminated')
+            if retc == 0 and proc.duba_path is not None:
+                # a backup, not a cleanup: duplicity uploaded the manifest and finished
+                self.touch_stamp(proc.duba_path)
             # just ignore missing directories (backup_dir_doesnt_exist = 13)
             if retc not in (0, 13):
                 self.logger.error(f"Exit code {retc}: {' '.join(proc.args)}")
@@ -576,8 +636,7 @@ class Duba:
         backup_failed_paths = set()
         cleanup_failed_retcs = []
 
-        # iterate over backup dirs and spawn processes
-        running_procs = []
+        # iterate over backup dirs and list what to back up
         for src in self.config.get('backup_sources', []):
             if not os.path.exists(src.get('path')):
                 # be tolerant. skip non-existing paths to prevent duplicity error 23
@@ -591,7 +650,14 @@ class Duba:
             else:
                 src['filelist'] = [src.get('path')]
 
-            for f in src['filelist']:
+        self.prepare_stamps(
+            [f for src in self.config.get('backup_sources', []) for f in src.get('filelist', [])]
+        )
+
+        # iterate over backup dirs and spawn processes
+        running_procs = []
+        for src in self.config.get('backup_sources', []):
+            for f in src.get('filelist', []):
                 cmd = self.build_duplicity_backup_command(f, src)
                 self.logger.info(f"Running: {' '.join(cmd)}")
 
