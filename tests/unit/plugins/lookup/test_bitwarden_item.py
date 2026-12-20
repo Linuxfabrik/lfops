@@ -23,7 +23,6 @@ from __future__ import absolute_import, division, print_function
 __metaclass__ = type
 
 import contextlib
-import multiprocessing
 import os
 import unittest
 from typing import ClassVar
@@ -32,6 +31,9 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible_collections.linuxfabrik.lfops.plugins.lookup import (
     bitwarden_item as lookup_mod,
+)
+from ansible_collections.linuxfabrik.lfops.plugins.module_utils.ansible_run import (
+    get_run_id,
 )
 
 CREATE_ENV_VAR = 'LFOPS_BITWARDEN_LOOKUP_ITEM_CREATE'
@@ -407,43 +409,11 @@ class TestRun(_BitwardenLookupTestCase):
     def test_status_check_gets_the_run_id(self):
         # the run ID lets the client ask `bw serve` once per run, see get_status()
         self.lookup.run([{'name': 'host - db', 'username': 'dba'}])
-        self.assertEqual(
-            _FakeBitwarden.status_calls, [{'run_id': lookup_mod.get_run_id()}]
-        )
+        self.assertEqual(_FakeBitwarden.status_calls, [{'run_id': get_run_id()}])
 
     def test_sync_gets_the_run_id(self):
         self.lookup.run([{'name': 'host - db', 'username': 'dba'}])
-        self.assertEqual(
-            _FakeBitwarden.sync_calls[0]['run_id'], lookup_mod.get_run_id()
-        )
-
-
-def _put_run_id(queue):
-    queue.put(lookup_mod.get_run_id())
-
-
-class TestGetRunId(unittest.TestCase):
-    def test_forked_worker_gets_the_run_id_of_its_parent(self):
-        # Ansible forks its workers without exec, like multiprocessing's fork context
-        run_id = lookup_mod.get_run_id()
-        self.assertIsNotNone(run_id)
-        ctx = multiprocessing.get_context('fork')
-        queue = ctx.Queue()
-        worker = ctx.Process(target=_put_run_id, args=(queue,))
-        worker.start()
-        worker.join()
-        self.assertEqual(queue.get(timeout=5), run_id)
-
-    def test_no_proc_gives_no_run_id(self):
-        def _missing(pid, name):
-            raise FileNotFoundError(name)
-
-        orig = lookup_mod._read_proc
-        lookup_mod._read_proc = _missing
-        try:
-            self.assertIsNone(lookup_mod.get_run_id())
-        finally:
-            lookup_mod._read_proc = orig
+        self.assertEqual(_FakeBitwarden.sync_calls[0]['run_id'], get_run_id())
 
 
 if __name__ == '__main__':
