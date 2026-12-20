@@ -65,6 +65,7 @@ Full documentation is available at [linuxfabrik.github.io/lfops](https://linuxfa
     * [Dashboard](#dashboard)
     * [LFOps-wide Variables](#lfops-wide-variables)
     * [Bitwarden Integration](#bitwarden-integration)
+    * [Proton Pass Integration](#proton-pass-integration)
 * [Compatibility](#compatibility)
 * [Tips, Tricks & Troubleshooting](#tips-tricks--troubleshooting)
 * [Contributing](#contributing)
@@ -611,6 +612,75 @@ LFOps also ships a small set of custom modules for resource types that are not c
 * **`uptimerobot_*`**: manage UptimeRobot monitors, maintenance windows, public status pages and alert contacts via the [UptimeRobot API v2](https://uptimerobot.com/api/legacy/), with full idempotency, `--check`, `--diff` and a parallel set of `*_info` modules for read-only inspection. See the [`uptimerobot` role README](roles/uptimerobot/) for the full reference.
 
 Each custom module ships its own `DOCUMENTATION`, `EXAMPLES` and `RETURN` blocks; browse them with `ansible-doc linuxfabrik.lfops.<module>`.
+
+### Proton Pass Integration
+
+LFOps includes a Proton Pass lookup plugin that fetches login items from a vault, and creates them with a generated password if they do not exist. Its lookup terms are those of the Bitwarden lookup, except that the mandatory `vault` takes the place of `collection_id`, `folder_id` and `organization_id`, and that there is no `allow_duplicate`; a term with a key the lookup does not know fails. Requires the [Proton Pass CLI](https://protonpass.github.io/pass-cli/) `pass-cli`.
+
+Usage example in your inventory:
+
+```yaml
+freeipa_server__directory_manager_password:
+  "{{ lookup('linuxfabrik.lfops.proton_pass_item',
+    {
+      'hostname': inventory_hostname,
+      'purpose': 'FreeIPA',
+      'username': 'cn=Directory Manager',
+      'vault': lfops__proton_pass_vault,
+    },
+  )['password'] }}"
+```
+
+The lookup returns the whole item, with `username` and `password` also at the top level. For a credential shared by several hosts, as with the Bitwarden lookup, use a fixed `hostname` in `group_vars` instead of `inventory_hostname`.
+
+The lookup works with a personal access token (PAT) limited to the vault, so Ansible does not see the rest of your account. Create the token and grant it the `editor` role, which creating items needs; `viewer` is enough if item creation is disabled (see below):
+
+```bash
+pass-cli login
+pass-cli pat create --name ansible --expiration 1m
+pass-cli pat access grant --personal-access-token-name ansible --vault-name 'Infrastructure' --role editor
+pass-cli logout
+```
+
+Before running Ansible, log in with the token. A PAT session lasts two hours, so a longer run fails part-way through. `pass-cli login` reads the token from `PROTON_PASS_PERSONAL_ACCESS_TOKEN`, and reading that with `read` keeps it out of your shell history and the process list:
+
+```bash
+read -rs PROTON_PASS_PERSONAL_ACCESS_TOKEN && export PROTON_PASS_PERSONAL_ACCESS_TOKEN && pass-cli login; unset PROTON_PASS_PERSONAL_ACCESS_TOKEN
+pass-cli info
+```
+
+If `PROTON_PASS_PERSONAL_ACCESS_TOKEN` is still set when there is no session, the lookup runs `pass-cli login` itself.
+
+Agent tokens (`pass-cli agent create`) do not work: Proton Pass refuses to let them list items with their passwords or create items, even with the `editor` role.
+
+With [ansible-navigator](#using-ansible-navigator), the lookup runs inside the execution environment, which has no `pass-cli` and cannot use the session on your machine: `pass-cli` keeps the key of its session in the kernel keyring, which a container cannot reach. Mount `pass-cli` into the EE and pass the token, so the lookup logs in inside the container. `PROTON_PASS_KEY_PROVIDER=fs` makes `pass-cli` keep the key of that session in a file, which disappears with the container:
+
+```yaml
+ansible-navigator:
+  execution-environment:
+    environment-variables:
+      pass:
+        - 'PROTON_PASS_PERSONAL_ACCESS_TOKEN'
+      set:
+        PROTON_PASS_KEY_PROVIDER: 'fs'
+        PROTON_PASS_NO_UPDATE_CHECK: '1'
+    volume-mounts:
+      - src: '/home/linuxfabrik/.local/bin/pass-cli'
+        dest: '/usr/local/bin/pass-cli'
+        options: 'ro,Z'
+```
+
+Export the token in the shell that starts ansible-navigator, e.g. with `read -rs PROTON_PASS_PERSONAL_ACCESS_TOKEN && export PROTON_PASS_PERSONAL_ACCESS_TOKEN`.
+
+Every call of `pass-cli` asks the Proton Pass API, which takes about a second. The lookup therefore lists each vault, including the passwords, once per Ansible run into `$XDG_RUNTIME_DIR/lfops_proton_pass_cache.json`, which only your user can read. Without `XDG_RUNTIME_DIR`, for example under cron or `sudo`, the cache goes to `/tmp/lfops-<uid>/`, a directory only your user can access. Proton Pass allows several items with the same title; if more than one item matches title and username, the lookup aborts instead of picking one.
+
+As with the Bitwarden lookup, a run with `--check` creates missing items for real. To forbid that, and to guard against typos in a `hostname` or `purpose` silently minting a second credential, disable item creation for the run:
+
+```bash
+LFOPS_PROTON_PASS_LOOKUP_ITEM_CREATE=false ansible-playbook linuxfabrik.lfops.setup_nextcloud --limit myhost
+```
+
+The lookup then aborts as soon as an item does not exist. The same switch is available as `create` in the `[proton_pass_item_lookup]` section of your `ansible.cfg`. To forbid creation for a single credential, for example one issued elsewhere, set `'create': false` in its lookup term. See `ansible-doc -t lookup linuxfabrik.lfops.proton_pass_item` for all options.
 
 
 ## Compatibility
