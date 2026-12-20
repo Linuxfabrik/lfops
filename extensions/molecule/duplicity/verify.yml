@@ -217,6 +217,23 @@
       loop_control:
         label: '{{ item["dest"] }}'
 
+    - name: 'mkdir -p /var/lib/duba/last-success'
+      ansible.builtin.file:
+        path: '/var/lib/duba/last-success'
+        state: 'directory'
+        mode: 0o755
+
+    - name: 'touch /var/lib/duba/last-success/molecule-gone # the stamp of a backup that no longer exists'
+      ansible.builtin.copy:
+        dest: '/var/lib/duba/last-success/molecule-gone'
+        content: ''
+        mode: 0o644
+
+    - name: 'date +%s'
+      ansible.builtin.command: 'date +%s'
+      changed_when: false
+      register: '__molecule__before_backups_result'
+
     - name: 'systemctl start duba.service # first backup' # noqa command-instead-of-module (a oneshot run, not a state)
       ansible.builtin.command: 'systemctl start duba.service'
       changed_when: false
@@ -233,6 +250,21 @@
       ansible.builtin.assert:
         that: '__molecule__duba_service_result["rc"] == 0'
         fail_msg: '{{ __molecule__duba_journal_result["stdout_lines"] | d([]) }}'
+
+    # the check of the backup age runs as the monitoring user, so list the stamps unprivileged
+    - name: 'runuser --user=nobody -- stat --format="%n %Y" /var/lib/duba/last-success/*'
+      ansible.builtin.shell: 'runuser --user=nobody -- stat --format="%n %Y" /var/lib/duba/last-success/*'
+      changed_when: false
+      register: '__molecule__duba_stamps_result'
+
+    - name: 'Assert that every backup has a fresh stamp and the stamp without a backup is gone'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__duba_stamps_result["stdout_lines"] | select("search", "/srv-duba-molecule-plain ") | list | length == 1'
+          - '__molecule__duba_stamps_result["stdout_lines"] | select("search", "/srv-duba-molecule-divided-alice ") | list | length == 1'
+          - '__molecule__duba_stamps_result["stdout_lines"] | select("search", "/molecule-gone ") | list | length == 0'
+          - '__molecule__duba_stamps_result["stdout_lines"] | map("split") | map("last") | map("int") | min >= __molecule__before_backups_result["stdout"] | int'
+        fail_msg: '{{ __molecule__duba_stamps_result["stdout_lines"] }}'
 
     # duplicity stores the backup time in seconds, so make sure that the next one is later
     - name: 'sleep 2'
