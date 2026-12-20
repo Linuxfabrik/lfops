@@ -32,3 +32,14 @@
       loop:
         - 'error'
         - 'access'
+
+    # Stands in for a Grafana on the same host, see inventory/hosts.yml.
+    - name: 'mkdir -p /var/log/grafana'
+      ansible.builtin.file:
+        path: '/var/log/grafana'
+        state: 'directory'
+        owner: 'root'
+        group: 'root'
+        mode: 0o755
+      when:
+        - 'molecule_fail2ban_grafana_host | d(false) | bool'

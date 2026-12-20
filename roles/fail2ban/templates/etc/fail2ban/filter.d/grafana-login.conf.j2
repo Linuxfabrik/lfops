@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+# 2026122001
+
+# Matches failed Grafana logins in Apache access logs (combined, combinedio, common,
+# vhost_common). Grafana answers a failed login with a 401 and a successful one with a 200, so
+# a POST to /login that gets a 401 is a failure. This covers Grafana in a sub-path such as
+# /grafana/login as well.
+#
+# The log of Grafana itself is no source for a jail: its remote_addr is the first address of
+# the X-Forwarded-For header, which the client sets at will, so a client could get any address
+# banned and never its own. Verified with Grafana 13.4.0 on Rocky 9, also behind Apache httpd
+# 2.4, which appends the client address to the header the client sent.
+
+[Definition]
+# The second line reads vhost_common, also with an IP address as ServerName.
+# Verified with fail2ban 1.1.0 on Rocky 9.
+failregex = ^<HOST> \S+ \S+ \[[^"]*"POST (?:/[^/?" ]+)*/login(?:\?[^" ]*)? HTTP/[^"]*" 401\s
+            ^\S+ <HOST> \S+ \S+ \[[^"]*"POST (?:/[^/?" ]+)*/login(?:\?[^" ]*)? HTTP/[^"]*" 401\s
+ignoreregex =
+datepattern = ^[^\[]*\[({DATE})
+              {^LN-BEG}

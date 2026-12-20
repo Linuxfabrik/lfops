@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **role:fail2ban**: On hosts that run Grafana behind their own Apache, the role enables the `grafana-login` jail, which bans a client for 8 hours after 5 failed Grafana logins within 10 minutes. To keep it off, add `z10-grafana-login` with `state: 'absent'` to `fail2ban__jails__host_var` or `fail2ban__jails__group_var`. A reverse proxy in front of Grafana gets the jail from the inventory.
 * **role:snmp**: `snmp__rocommunity` is mandatory, and `public` and `private` are refused. Inventories that relied on the default `mypublic` have to set a community, and pollers have to use it. snmpd no longer answers `public`, so monitoring that queries with `public` (e.g. uptime checks) has to switch to the configured community.
 * **role:uptimerobot**: The tags of the resources are in the plural like the `uptimerobot__*` variables: `uptimerobot:alert_contacts`, `:monitors`, `:mwindows` and `:psps`. A run with one of the former singular tags skips the tasks without a warning, so change the tags in scripts and notes.
 * **role:lvm**: The tags of the resources are in the plural like the `lvm__*` variables: `lvm:filesystems`, `:lvs`, `:mounts` and `:vgs`. A run with one of the former singular tags skips the tasks without a warning, so change the tags in scripts and notes.

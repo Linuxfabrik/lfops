@@ -16,6 +16,9 @@ fail2ban__filters__role_var:
   - filename: 'apache-dos'
     state: 'present'
     template: 'apache-dos'
+  - filename: 'grafana-login'
+    state: 'present'
+    template: 'grafana-login'
   - filename: 'portscan'
     state: 'present'
     template: 'portscan'
@@ -33,6 +36,9 @@ fail2ban__jail_default_action: |-
 fail2ban__jail_default_banaction: 'nftables-multiport'  # upstream default: iptables-multiport, firewallcmd-rich-rules on RHEL
 fail2ban__jail_default_ignoreip: []
 fail2ban__jail_default_rocketchat_hook: ''
+fail2ban__jail_grafana_login_bantime: '8h'
+fail2ban__jail_grafana_login_findtime: '10m'
+fail2ban__jail_grafana_login_maxretry: 5
 # sshd__port: d() covers plays without the sshd role, whose defaults are only loaded when
 # it is part of the play. the same applies to fail2ban__jail_sshd_port.
 fail2ban__jail_portscan_allowed_ports: '{{ [sshd__port | d(22)] }}'
@@ -73,6 +79,9 @@ fail2ban__jails__role_var:
   - filename: 'z10-apache-overflows'
     state: '{{ __fail2ban__apache_jails_state }}'
     template: 'apache-overflows'
+  - filename: 'z10-grafana-login'
+    state: '{{ __fail2ban__grafana_login_jail_state }}'
+    template: 'grafana-login'
   - filename: 'z10-php-url-fopen'
     state: '{{ __fail2ban__apache_jails_state }}'
     template: 'php-url-fopen'

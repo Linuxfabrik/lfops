@@ -4,3 +4,10 @@ __fail2ban__apache_jails_state: '{{
     (fail2ban__jails_apache_enabled | bool and __fail2ban__apache_log_dir_result["stat"]["exists"] | d(false))
     | ternary("present", "absent")
   }}'
+# The grafana-login jail reads the Apache access logs, so it follows the Apache jails, and is
+# only enabled by itself on a host that also runs Grafana (/var/log/grafana). A reverse proxy
+# in front of Grafana gets it from the inventory.
+__fail2ban__grafana_login_jail_state: '{{
+    (__fail2ban__apache_jails_state == "present" and __fail2ban__grafana_log_dir_result["stat"]["exists"] | d(false))
+    | ternary("present", "absent")
+  }}'
