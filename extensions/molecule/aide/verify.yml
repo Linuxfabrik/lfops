@@ -16,7 +16,9 @@
 # /boot/efi/lfops-molecule, but not of a grubenv below /boot/efi/EFI. A certificate renewed in place is not reported, while a certificate
 # with a changed mode and a changed trust bundle in the same directory are. Likewise a GeoLite2
 # database replaced as update-maxmind does it is not reported, one with a changed mode is, and so
-# is an acme.sh config with a changed mode, but not one with another SELinux user. This
+# is an acme.sh config with a changed mode, but not one with another SELinux user. The config
+# directories of the hapi_fhir and open_integration_engine roles with other SELinux categories,
+# as after a restart of their containers, are not reported, while a changed mode there is. This
 # only works if
 # the rules and the raw part from the inventory are in effect, since /srv is not monitored
 # otherwise and /opt is by default.
@@ -486,6 +488,18 @@
       when:
         - 'ansible_facts["selinux"]["status"] == "enabled"'
 
+    # what podman does when a container with `Volume=...:Z` starts anew
+    - name: 'chcon --recursive --range s0:c3,c4 /etc/hapi-fhir /etc/open-integration-engine'
+      ansible.builtin.command: 'chcon --recursive --range s0:c3,c4 /etc/hapi-fhir /etc/open-integration-engine'
+      changed_when: true # the SELinux categories change on every run
+      when:
+        - 'ansible_facts["selinux"]["status"] == "enabled"'
+
+    - name: 'chmod 0600 /etc/hapi-fhir/lfops-molecule-mode.yaml'
+      ansible.builtin.file:
+        path: '/etc/hapi-fhir/lfops-molecule-mode.yaml'
+        mode: 0o600
+
     - name: 'chmod 0600 lfops-molecule.csr.conf'
       ansible.builtin.file:
         path: '/etc/acme.sh/certs/lfops-molecule_ecc/lfops-molecule.csr.conf'
@@ -536,6 +550,9 @@
           - '"/usr/share/GeoIP/GeoLite2-Country.mmdb" in __molecule__aide_changed_log_result["stdout"]'
           - '"/etc/acme.sh/certs/lfops-molecule_ecc/lfops-molecule.conf" not in __molecule__aide_changed_log_result["stdout"]'
           - '"/etc/acme.sh/certs/lfops-molecule_ecc/lfops-molecule.csr.conf" in __molecule__aide_changed_log_result["stdout"]'
+          - '"/etc/hapi-fhir/lfops-molecule.yaml" not in __molecule__aide_changed_log_result["stdout"]'
+          - '"/etc/hapi-fhir/lfops-molecule-mode.yaml" in __molecule__aide_changed_log_result["stdout"]'
+          - '"/etc/open-integration-engine" not in __molecule__aide_changed_log_result["stdout"]'
           - '__molecule__aide_changed_log_result["stdout"] is not search("/var/log\\s*(:|$)", multiline=True)'
         fail_msg: '{{ __molecule__aide_changed_log_result["stdout"] }}'
 
@@ -663,6 +680,17 @@
         seuser: 'unconfined_u'
       when:
         - 'ansible_facts["selinux"]["status"] == "enabled"'
+
+    - name: 'chcon --recursive --range s0:c1,c2 /etc/hapi-fhir /etc/open-integration-engine'
+      ansible.builtin.command: 'chcon --recursive --range s0:c1,c2 /etc/hapi-fhir /etc/open-integration-engine'
+      changed_when: true # verify.yml gave them other categories above
+      when:
+        - 'ansible_facts["selinux"]["status"] == "enabled"'
+
+    - name: 'chmod 0644 /etc/hapi-fhir/lfops-molecule-mode.yaml'
+      ansible.builtin.file:
+        path: '/etc/hapi-fhir/lfops-molecule-mode.yaml'
+        mode: 0o644
 
     - name: 'Restore the probe acme.sh configs'
       ansible.builtin.copy:

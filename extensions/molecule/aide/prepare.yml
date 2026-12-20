@@ -232,6 +232,43 @@
         - 'ansible_facts["selinux"]["status"] == "enabled"'
 
 
+# The config directories of the hapi_fhir and open_integration_engine roles with the SELinux
+# categories of a container, as podman labels them for `Volume=...:Z`, which the database has
+# to contain from the start, so that verify.yml can give them other categories, as the next
+# start of the container does, which the default rules '/etc/hapi-fhir PERMS-selinux-xattrs'
+# and '/etc/open-integration-engine PERMS-selinux-xattrs' do not report, while they still
+# report a changed mode.
+- name: 'Deploy the probe container configs'
+  hosts: 'systems_under_test'
+
+  tasks:
+
+    - name: 'mkdir -p /etc/hapi-fhir /etc/open-integration-engine'
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: 'directory'
+        owner: 'root'
+        group: 'root'
+        mode: 0o755
+        selevel: '{{ (ansible_facts["selinux"]["status"] == "enabled") | ternary("s0:c1,c2", omit) }}'
+      loop:
+        - '/etc/hapi-fhir'
+        - '/etc/open-integration-engine'
+
+    - name: 'Deploy the probe container configs'
+      ansible.builtin.copy:
+        content: "# lfops-molecule\n"
+        dest: '{{ item }}'
+        owner: 'root'
+        group: 'root'
+        mode: 0o644
+        selevel: '{{ (ansible_facts["selinux"]["status"] == "enabled") | ternary("s0:c1,c2", omit) }}'
+      loop:
+        - '/etc/hapi-fhir/lfops-molecule-mode.yaml'
+        - '/etc/hapi-fhir/lfops-molecule.yaml'
+        - '/etc/open-integration-engine/lfops-molecule.yaml'
+
+
 # A file on the EFI system partition that the database has to contain from the start, so that
 # verify.yml can show that the default rule '/boot/efi DATAONLY' ignores the inode numbers vfat
 # hands out anew, but still reports a changed content, while a changed grubenv below

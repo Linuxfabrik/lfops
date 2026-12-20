@@ -662,6 +662,17 @@ aide__rules__role_var:
   - path: '/etc/lvm/devices/system\.devices$'
     attributes: 'PERMS-selinux-xattrs'
 
+  # Not in the shipped list. The hapi_fhir and open_integration_engine roles mount these
+  # directories into their containers with `Volume=...:Z`, so podman relabels them to the MCS
+  # categories of the container (`container_file_t:s0:c222,c392`). The systemd unit creates the
+  # container anew on every start, with other categories, so every restart of the service and
+  # every reboot changes the SELinux context of all files there. The default '/etc PERMS' would
+  # report each of them. Seen with podman 6.1 and aide 0.19.2 on Rocky 10.
+  - path: '/etc/hapi-fhir'
+    attributes: 'PERMS-selinux-xattrs'
+  - path: '/etc/open-integration-engine'
+    attributes: 'PERMS-selinux-xattrs'
+
   # Now everything else
   - path: '/etc'
     attributes: 'PERMS'
@@ -686,6 +697,12 @@ aide__rules__role_var:
   # Not in the shipped list. Collabora caches the settings it fetches from the WOPI host here, per
   # host and per user, and deletes them after `cache_files.expiry_min` of disuse.
   - path: '/opt/cool/cache'
+    type: 'negative'
+  # Not in the shipped list. /opt/cool is the home of the cool user, and fontconfig builds its
+  # font cache below .cache there for coolwsd. Holds disposable caches only (XDG).
+  # Seen with coolwsd 26.04 and fontconfig 2.15, the rule verified with `aide --path-check`
+  # and aide 0.19.2 on Rocky 10.
+  - path: '/opt/cool/\.cache'
     type: 'negative'
   # Ditto /var/log/sa reason...
   - path: '/var/log/httpd'
