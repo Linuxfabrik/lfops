@@ -122,6 +122,7 @@ This role is compatible with the following aide versions:
     * `!/root/\.gnupg/random_seed$` is added. gpg creates the file when it first needs random numbers, the first backup of the duplicity role for example, and rewrites it with every further run.
     * `!/opt/bitwarden-server/core/attachments`, `!/opt/bitwarden-server/logs` and `!/opt/bitwarden-server/mssql/data` are added. The containers of the bitwarden_server role write the attachments of the users, their logs and databases there. The configuration, the certificate and the keys stay covered.
     * `!/opt/cool/cache` is added. Collabora caches the settings it fetches from the WOPI host there, per host and per user, and deletes them after some time of disuse.
+    * `!/opt/cool/\.cache` is added. fontconfig builds its font cache for Collabora there, in the home of the `cool` user.
     * `!/opt/cool/child-roots` is added. Collabora creates a jail per process there, under a new name on every start.
     * `!/opt/gitlab/sv/[^/]+/(log/)?supervise` and `!/opt/gitlab/var` are added. GitLab writes the pid and the state of its services there whenever it starts them.
     * `!/opt/librenms/\.cache`, `!/opt/librenms/\.git`, `!/opt/librenms/bootstrap/cache`, `!/opt/librenms/logs`, `!/opt/librenms/rrd` and `!/opt/librenms/storage` are added. LibreNMS writes its time series, logs and caches there with every poll, and its nightly `daily.sh` fetches the git metadata and refreshes the caches of Composer and pip. The code and `.env` stay covered, so an update to a new release is reported.
@@ -144,6 +145,7 @@ This role is compatible with the following aide versions:
     * `/etc/resolv.conf` is checked for permissions only (`PERMS`), since DHCP clients and NetworkManager rewrite it at runtime.
     * The configs `*.conf` below `/etc/acme.sh` are checked without their SELinux context, since acme.sh replaces them with every change, and each copy gets the SELinux user of whoever ran acme.sh, Ansible or its timer.
     * The certificates `*.crt` in `/etc/pki/tls/certs` and `/etc/ssl/certs` are checked for permissions only (`PERMS`), since acme.sh and other tools renew them in place. The trust bundles `ca-bundle.crt`, `ca-bundle.trust.crt` and `ca-certificates.crt` and the private keys stay fully checked, so a replaced key or a new trusted CA is still reported.
+    * `/etc/hapi-fhir` and `/etc/open-integration-engine` are checked without their SELinux context, since podman relabels them to the categories of the container (`Volume=...:Z`), which change with every start of the hapi_fhir and open_integration_engine services.
     * `/etc/fwupd/fwupd.conf` is checked without its mode, since fwupd sets the file to 0640 whenever its daemon starts.
     * `/var/log` itself is checked without its link count, which follows its subdirectories.
     * `/etc/lvm/archive` allows added and removed files, since LVM archives the metadata of a VG before every change and removes old archives itself.
