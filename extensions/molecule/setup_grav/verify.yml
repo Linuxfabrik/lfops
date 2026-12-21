@@ -1,9 +1,10 @@
 # verify.yml runs after converge and again after the idempotence step. It runs the update and the
 # self-upgrade the way the timers do, and asserts afterwards that they cleared the cache of the
-# web server, that the site still answers through Apache httpd and PHP-FPM, that the web server
-# can write the runtime directories and nothing else, and that the upgrade left the owners, modes
-# and SELinux types alone. On rocky10-vm, which prepare.yml set up with an older release, the
-# self-upgrade installs a newer one.
+# web server, that grav-gpm reloads PHP-FPM after a change of the code, that the site still
+# answers through Apache httpd and PHP-FPM, that the web server can write the runtime directories
+# and nothing else, and that the upgrade left the owners, modes and SELinux types alone. On
+# rocky10-vm, which prepare.yml set up with an older release, the self-upgrade installs a newer
+# one.
 - name: 'Verify Grav serves the site and is read-only for the web server'
   hosts: 'systems_under_test'
   gather_facts: true
@@ -101,6 +102,89 @@
         that: 'not __molecule__grav_stale_result["stat"]["exists"]'
         fail_msg: '{{ __molecule__grav_dir }}/cache/compiled/molecule-stale is still there'
 
+    # grav-gpm reloads PHP-FPM if bin/gpm changed the code, and only then. A reload starts OPcache
+    # anew, which its start time tells. The highlight plugin, because it comes without a Composer
+    # autoloader: `bin/gpm uninstall` deletes the plugin and then loads all plugins to clear the
+    # cache, which ends in a fatal error for a plugin that requires its vendor/autoload.php
+    # (seen with breadcrumbs on Grav 2.2.47). systemd-run, so that grav-gpm runs as a system
+    # service like the timers start it: from the SSH session, the cache files it leaves would
+    # keep the SELinux user unconfined_u, which the `restorecon -F` of the role then reports as
+    # a change in the idempotence step.
+
+    - name: 'Make sure cgi-fcgi is installed'
+      ansible.builtin.package:
+        name: 'fcgi'
+        state: 'present'
+      retries: 3 # ride out a brief outage of the package repository
+      delay: 10
+
+    - name: 'Deploy a script that prints the start time of OPcache and lists its scripts'
+      ansible.builtin.copy:
+        content: |
+          <?php
+          $status = opcache_get_status(true);
+          echo 'start_time=', $status['opcache_statistics']['start_time'], "\n";
+          echo implode("\n", array_keys($status['scripts'])), "\n";
+        dest: '/var/www/html/molecule-opcache-scripts.php'
+        owner: 'root'
+        group: 'root'
+        mode: 0o644
+        setype: 'httpd_sys_content_t'
+
+    - name: 'Run the script through the www pool socket'
+      ansible.builtin.command: 'cgi-fcgi -bind -connect /run/php-fpm/www.sock'
+      environment:
+        QUERY_STRING: ''
+        REQUEST_METHOD: 'GET'
+        SCRIPT_FILENAME: '/var/www/html/molecule-opcache-scripts.php'
+        SCRIPT_NAME: '/molecule-opcache-scripts.php'
+      register: '__molecule__grav_opcache_before_result'
+      changed_when: false
+
+    - name: 'systemd-run --wait grav-gpm {{ __molecule__grav_dir }} index # changes nothing'
+      ansible.builtin.command: 'systemd-run --wait --quiet --collect /usr/local/sbin/grav-gpm {{ __molecule__grav_dir }} index'
+      changed_when: false
+
+    - name: 'Run the script through the www pool socket # after grav-gpm index'
+      ansible.builtin.command: 'cgi-fcgi -bind -connect /run/php-fpm/www.sock'
+      environment:
+        QUERY_STRING: ''
+        REQUEST_METHOD: 'GET'
+        SCRIPT_FILENAME: '/var/www/html/molecule-opcache-scripts.php'
+        SCRIPT_NAME: '/molecule-opcache-scripts.php'
+      register: '__molecule__grav_opcache_index_result'
+      changed_when: false
+
+    - name: 'systemd-run --wait grav-gpm {{ __molecule__grav_dir }} install --all-yes highlight'
+      ansible.builtin.command: 'systemd-run --wait --quiet --collect /usr/local/sbin/grav-gpm {{ __molecule__grav_dir }} install --all-yes highlight'
+      changed_when: true # installs the plugin
+
+    - name: 'Run the script through the www pool socket # after grav-gpm install'
+      ansible.builtin.command: 'cgi-fcgi -bind -connect /run/php-fpm/www.sock'
+      environment:
+        QUERY_STRING: ''
+        REQUEST_METHOD: 'GET'
+        SCRIPT_FILENAME: '/var/www/html/molecule-opcache-scripts.php'
+        SCRIPT_NAME: '/molecule-opcache-scripts.php'
+      register: '__molecule__grav_opcache_install_result'
+      changed_when: false
+
+    - name: 'systemd-run --wait grav-gpm {{ __molecule__grav_dir }} uninstall --all-yes highlight'
+      ansible.builtin.command: 'systemd-run --wait --quiet --collect /usr/local/sbin/grav-gpm {{ __molecule__grav_dir }} uninstall --all-yes highlight'
+      changed_when: true # removes the plugin again
+
+    - name: 'Assert grav-gpm reloaded PHP-FPM after it changed the code, and only then'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__grav_opcache_before_start | length > 0'
+          - '__molecule__grav_opcache_index_start == __molecule__grav_opcache_before_start'
+          - '__molecule__grav_opcache_install_start != __molecule__grav_opcache_index_start'
+        fail_msg: 'OPcache started at "{{ __molecule__grav_opcache_before_start }}", after index at "{{ __molecule__grav_opcache_index_start }}", after install at "{{ __molecule__grav_opcache_install_start }}". First output: {{ __molecule__grav_opcache_before_result["stdout"] | truncate(300) }}'
+      vars:
+        __molecule__grav_opcache_before_start: '{{ __molecule__grav_opcache_before_result["stdout"] | regex_findall("start_time=([0-9]+)") | first | d("") }}'
+        __molecule__grav_opcache_index_start: '{{ __molecule__grav_opcache_index_result["stdout"] | regex_findall("start_time=([0-9]+)") | first | d("") }}'
+        __molecule__grav_opcache_install_start: '{{ __molecule__grav_opcache_install_result["stdout"] | regex_findall("start_time=([0-9]+)") | first | d("") }}'
+
     - name: 'php --run "require \"system/defines.php\"; echo GRAV_VERSION;"'
       ansible.builtin.command:
         argv:
@@ -164,20 +248,6 @@
       register: '__molecule__grav_filelist_result'
       changed_when: false
       failed_when: '__molecule__grav_filelist_result["stdout_lines"] | length == 0'
-
-    - name: 'Make sure cgi-fcgi is installed'
-      ansible.builtin.package:
-        name: 'fcgi'
-        state: 'present'
-
-    - name: 'Deploy a script that lists the scripts in OPcache'
-      ansible.builtin.copy:
-        content: "<?php echo implode(\"\\n\", array_keys(opcache_get_status(true)['scripts'])), \"\\n\";\n"
-        dest: '/var/www/html/molecule-opcache-scripts.php'
-        owner: 'root'
-        group: 'root'
-        mode: 0o644
-        setype: 'httpd_sys_content_t'
 
     - name: 'Run the script through the www pool socket'
       ansible.builtin.command: 'cgi-fcgi -bind -connect /run/php-fpm/www.sock'
