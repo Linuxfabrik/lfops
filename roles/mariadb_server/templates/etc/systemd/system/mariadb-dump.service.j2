@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026102802
+# 2026122101
 
 [Unit]
 Description=mariadbdump Service
@@ -8,6 +8,11 @@ Description=mariadbdump Service
 ExecStart=/usr/local/libexec/mariadb-dump
 Type=oneshot
 User=root
+# The modification time of the stamp is the end of the last successful run, for a check of
+# the dump age: every user may read it, unlike the dump. systemd creates the directory with
+# mode 0755 and runs ExecStartPost= only if ExecStart= succeeded.
+StateDirectory=mariadb-dump
+ExecStartPost=/usr/bin/touch /var/lib/mariadb-dump/last-success
 {% if __mariadb_server__dump_login_credential_result['encrypted'] | d(false) %}
 # decrypted to $CREDENTIALS_DIRECTORY on every start
 LoadCredentialEncrypted=mariadb-dump-login.cnf

@@ -13,6 +13,7 @@ This role installs and configures a [PostgreSQL](https://www.postgresql.org/) se
 * Before the reload or restart, the role checks the configuration files with `postgres -C` and asks the running server for errors in `pg_hba.conf` through the `pg_hba_file_rules` view. A broken setting aborts the run with the error message, and the running server keeps its current configuration. The file with the error is already deployed at that point: fix the inventory and run the role again before PostgreSQL is restarted for any other reason.
 * The role only configures TLS once `postgresql_server__conf_ssl_cert_file` and `postgresql_server__conf_ssl_key_file` are set. The role does not issue certificates, it uses the files another role or tool put on the host, see [TLS](#tls). Enabling TLS, or replacing the certificate, only reloads PostgreSQL.
 * `postgresql-dump.service` runs with `Nice=19`, best-effort IO priority 7 and `CPUWeight=` / `IOWeight=` of `20` (systemd default: `100`), so the dump does not slow down the application on a busy host. The weights only take effect under contention. `IOWeight=` only has an effect on block devices that use the BFQ IO scheduler; with `none` or `mq-deadline`, as on a RHEL 9 VM with virtio disks, it is ignored.
+* After a successful run, `postgresql-dump.service` updates the modification time of the empty file `/var/lib/postgresql-dump/last-success`. Monitoring checks the age of this file, which every user may read, instead of the dump itself.
 
 
 ## Dependent Roles

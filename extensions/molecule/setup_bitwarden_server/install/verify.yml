@@ -334,6 +334,24 @@
         state: 'started'
       changed_when: true
 
+    # The monitoring user is not root, so read the stamp as an unprivileged user.
+    - name: 'runuser --user=nobody -- stat --format=%Y /var/lib/bitwarden-server-dump/last-success'
+      ansible.builtin.command:
+        argv:
+          - 'runuser'
+          - '--user=nobody'
+          - '--'
+          - 'stat'
+          - '--format=%Y'
+          - '/var/lib/bitwarden-server-dump/last-success'
+      register: '__molecule__bitwarden_server_dump_stamp_result'
+      changed_when: false
+
+    - name: 'Assert that the dump updated its stamp'
+      ansible.builtin.assert:
+        that: '__molecule__bitwarden_server_dump_stamp_result["stdout"] | int >= ansible_facts["date_time"]["epoch"] | int'
+        fail_msg: '{{ __molecule__bitwarden_server_dump_stamp_result["stdout"] }}'
+
     - name: 'stat /backup/bitwarden-server/vault.bak'
       ansible.builtin.stat:
         path: '/backup/bitwarden-server/vault.bak'

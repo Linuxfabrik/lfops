@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026101301
+# 2026122101
 
 [Unit]
 Description=Dumps (Backups) for InfluxDB
@@ -8,6 +8,11 @@ Description=Dumps (Backups) for InfluxDB
 ExecStart=/usr/local/bin/influxdb-dump
 Type=oneshot
 User=root
+# The modification time of the stamp is the end of the last successful run, for a check of
+# the dump age: every user may read it, unlike the dump. systemd creates the directory with
+# mode 0755 and runs ExecStartPost= only if ExecStart= succeeded.
+StateDirectory=influxdb-dump
+ExecStartPost=/usr/bin/touch /var/lib/influxdb-dump/last-success
 # the dump must not slow down InfluxDB and the applications behind it. Nice= and the CPU / IO
 # weights (default 100) only matter under contention, so an idle host dumps at full speed.
 Nice=19

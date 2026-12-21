@@ -96,6 +96,19 @@
           - '__molecule__gitlab_dump_find_result["matched"] > 0'
         fail_msg: '{{ __molecule__gitlab_dump_journal_result["stdout_lines"] }}'
 
+    # The monitoring user is not root, so read the stamp as an unprivileged user.
+    - name: 'runuser --user=nobody -- stat --format=%Y /var/lib/gitlab-dump/last-success'
+      ansible.builtin.command:
+        argv:
+          - 'runuser'
+          - '--user=nobody'
+          - '--'
+          - 'stat'
+          - '--format=%Y'
+          - '/var/lib/gitlab-dump/last-success'
+      register: '__molecule__gitlab_dump_stamp_result'
+      changed_when: false
+
     # Without PostgreSQL the database dump fails, and the unit has to fail with it, so that
     # `systemctl --failed` and the monitoring notice a broken backup.
     - name: 'gitlab-ctl stop postgresql'
@@ -114,6 +127,18 @@
       failed_when: false
       register: '__molecule__gitlab_dump_is_failed_result'
 
+    - name: 'runuser --user=nobody -- stat --format=%Y /var/lib/gitlab-dump/last-success # after the failed dump'
+      ansible.builtin.command:
+        argv:
+          - 'runuser'
+          - '--user=nobody'
+          - '--'
+          - 'stat'
+          - '--format=%Y'
+          - '/var/lib/gitlab-dump/last-success'
+      register: '__molecule__gitlab_dump_stamp_failed_result'
+      changed_when: false
+
     - name: 'gitlab-ctl start postgresql'
       ansible.builtin.command: 'gitlab-ctl start postgresql'
       changed_when: false
@@ -128,6 +153,8 @@
         that:
           - '__molecule__gitlab_dump_failed_result["rc"] != 0'
           - '__molecule__gitlab_dump_is_failed_result["stdout"] == "failed"'
+          # a failed dump leaves the stamp of the last successful one alone
+          - '__molecule__gitlab_dump_stamp_failed_result["stdout"] == __molecule__gitlab_dump_stamp_result["stdout"]'
         fail_msg: '{{ [__molecule__gitlab_dump_failed_result, __molecule__gitlab_dump_is_failed_result] | to_json }}'
 
     # the following verify run and the idempotence step need a GitLab that answers again

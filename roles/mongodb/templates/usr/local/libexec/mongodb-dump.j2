@@ -2,7 +2,7 @@
 #!/usr/bin/env bash
 
 # {{ ansible_managed }}
-# 2026102901
+# 2026122101
 
 set -e
 
@@ -121,3 +121,8 @@ cp --archive --recursive "$DB_PATH" "$FILE_BACKUP_DIR"
 trap - EXIT
 unlock_instance
 {% endif %}
+
+# the stamp for the check of the dump age, see mongodb-dump.service. Reached only if every
+# dump above succeeded, and not if the dump was skipped.
+touch /var/lib/mongodb-dump/last-success
+chmod 0644 /var/lib/mongodb-dump/last-success

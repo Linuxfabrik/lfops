@@ -9,6 +9,7 @@ This role installs and configures [InfluxDB](https://www.influxdata.com/products
 ## How the Role Behaves
 
 * `influxdb-dump.service` runs with `Nice=19`, best-effort IO priority 7 and `CPUWeight=` / `IOWeight=` of `20` (systemd default: `100`), so the dump does not slow down the application on a busy host. The weights only take effect under contention. `IOWeight=` only has an effect on block devices that use the BFQ IO scheduler; with `none` or `mq-deadline`, as on a RHEL 9 VM with virtio disks, it is ignored.
+* After a successful run, `influxdb-dump.service` updates the modification time of the empty file `/var/lib/influxdb-dump/last-success`. Monitoring checks the age of this file, which every user may read, instead of the dump itself.
 
 
 ## Dependent Roles
