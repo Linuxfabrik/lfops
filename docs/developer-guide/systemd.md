@@ -20,6 +20,16 @@ systemd computes the next run of a calendar timer from its last run, not from no
 * `roles/system_update` implements this; `extensions/molecule/shared/reload_changed_timers` tests the behaviour.
 
 
+## Dump Services
+
+A dump below `/backup` is readable by root only, so a check that runs as the monitoring user cannot look at it. Every `<name>-dump.service` therefore keeps the empty file `/var/lib/<name>-dump/last-success`, whose modification time is the end of its last successful run.
+
+* Add `StateDirectory=<name>-dump` and `ExecStartPost=/usr/bin/touch /var/lib/<name>-dump/last-success` to the unit. systemd creates the directory with mode `0755`, owned by the `User=` of the unit, and runs `ExecStartPost=` only if `ExecStart=` succeeded. Verified with systemd 239 on Rocky 8, 252 on Rocky 9 and 257 on Rocky 10 and Debian 13.
+* If the script also exits with `0` without having dumped anything, it updates the stamp itself after the dump and the unit only keeps `StateDirectory=`: a skipped dump must not look like a successful one. `roles/mongodb` does this for `mongodb__dump_only_if_hidden`.
+* A tool with one result per source keeps one stamp per source below a `last-success` directory instead, as `duba` of `roles/duplicity` does.
+* Document the stamp under "How the Role Behaves", and assert in `verify.yml` that a run of the service updates it and that an unprivileged user can read it.
+
+
 ## Secrets for systemd Services
 
 A secret that a systemd service reads from a file (a daemon, or a script run by a timer), or that a script needs which only admins run by hand, is stored as a systemd credential, neither in a config file below `/etc` nor templated into the script. Backups of `/etc` then hold no plaintext password, since the host key in `/var/lib/systemd/` is not backed up.

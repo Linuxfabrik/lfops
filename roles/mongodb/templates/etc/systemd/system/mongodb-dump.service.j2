@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026102901
+# 2026122101
 
 [Unit]
 Description=MongoDB Dump Service
@@ -8,6 +8,12 @@ Description=MongoDB Dump Service
 ExecStart=/usr/local/libexec/mongodb-dump
 Type=oneshot
 User=root
+# The modification time of /var/lib/mongodb-dump/last-success is the end of the last
+# successful dump, for a check of the dump age: every user may read it, unlike the dump.
+# systemd creates the directory with mode 0755. The script updates the stamp itself, not an
+# ExecStartPost=, since it also exits with 0 when it skips the dump on a member that is not
+# hidden.
+StateDirectory=mongodb-dump
 {% if __mongodb__dump_login_credential_result['encrypted'] | d(false) %}
 # decrypted to $CREDENTIALS_DIRECTORY on every start
 LoadCredentialEncrypted=mongodb-dump-login.json

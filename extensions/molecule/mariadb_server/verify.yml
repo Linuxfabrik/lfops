@@ -81,6 +81,24 @@
         name: 'mariadb-dump.service'
         state: 'started'
 
+    # The monitoring user is not root, so read the stamp as an unprivileged user.
+    - name: 'runuser --user=nobody -- stat --format=%Y /var/lib/mariadb-dump/last-success'
+      ansible.builtin.command:
+        argv:
+          - 'runuser'
+          - '--user=nobody'
+          - '--'
+          - 'stat'
+          - '--format=%Y'
+          - '/var/lib/mariadb-dump/last-success'
+      register: '__molecule__mariadb_dump_stamp_result'
+      changed_when: false
+
+    - name: 'Assert that the dump updated its stamp'
+      ansible.builtin.assert:
+        that: '__molecule__mariadb_dump_stamp_result["stdout"] | int >= ansible_facts["date_time"]["epoch"] | int'
+        fail_msg: '{{ __molecule__mariadb_dump_stamp_result["stdout"] }}'
+
     - name: 'Find the dump of the molecule schema'
       ansible.builtin.find:
         paths: '/backup/mariadb-dump'

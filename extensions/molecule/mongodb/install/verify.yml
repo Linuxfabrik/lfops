@@ -117,6 +117,24 @@
         name: 'mongodb-dump.service'
         state: 'started'
 
+    # The monitoring user is not root, so read the stamp as an unprivileged user.
+    - name: 'runuser --user=nobody -- stat --format=%Y /var/lib/mongodb-dump/last-success'
+      ansible.builtin.command:
+        argv:
+          - 'runuser'
+          - '--user=nobody'
+          - '--'
+          - 'stat'
+          - '--format=%Y'
+          - '/var/lib/mongodb-dump/last-success'
+      register: '__molecule__mongodb_dump_stamp_result'
+      changed_when: false
+
+    - name: 'Assert that the dump updated its stamp'
+      ansible.builtin.assert:
+        that: '__molecule__mongodb_dump_stamp_result["stdout"] | int >= ansible_facts["date_time"]["epoch"] | int'
+        fail_msg: '{{ __molecule__mongodb_dump_stamp_result["stdout"] }}'
+
     - name: 'grep "id":2046[26], /var/log/mongodb/mongod.log (after the dump)'
       ansible.builtin.command:
         argv:

@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026121001
+# 2026122101
 
 [Unit]
 Description=Bitwarden database dump
@@ -10,6 +10,11 @@ ExecStart=/usr/local/libexec/bitwarden-server-dump
 # a system unit instead of a user unit of bitwarden-server, so that monitoring sees a failed dump.
 # podman needs the runtime directory and the bus of the user's service manager.
 User=bitwarden-server
+# The modification time of the stamp is the end of the last successful run, for a check of
+# the dump age: every user may read it, unlike the dump. systemd creates the directory with
+# mode 0755 and runs ExecStartPost= only if ExecStart= succeeded.
+StateDirectory=bitwarden-server-dump
+ExecStartPost=/usr/bin/touch /var/lib/bitwarden-server-dump/last-success
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{{ __bitwarden_server__uid }}/bus
 Environment=XDG_RUNTIME_DIR=/run/user/{{ __bitwarden_server__uid }}
 Nice=19
