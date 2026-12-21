@@ -93,6 +93,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:grav**: The nightly update and self-upgrade clear the cache of the web server again, and no longer end as failed with Grav 1.8.
 * **role:monitoring_plugins, playbook:icinga2_agent**: A run with `--check` against a Windows host no longer aborts.
 * **role:aide**: The AIDE check no longer reports the configs of the hapi_fhir and open_integration_engine containers after a restart, nor the font cache of Collabora.
 * **role:fail2ban**: Jails that read the journal, such as `sshd`, no longer go blind on RHEL 8 after the system journal rotates; until then fail2ban kept running without banning anyone.

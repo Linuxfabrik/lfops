@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # {{ ansible_managed }}
-# 2026110801
+# 2026122101
 #
 # Runs the Grav Package Manager (bin/gpm) as root for the Grav installation directory given as
 # the first argument, with the remaining arguments passed to bin/gpm, for example
@@ -43,6 +43,10 @@ fi
 if command -v selinuxenabled > /dev/null && selinuxenabled; then
     restorecon -R "$dir"
 fi
+# bin/grav has to clear the cache of the web server, not the one of bin/gpm above, which the web
+# server cannot enter: with the variables still set, Grav 1.8 aborts, and Grav 2 clears nothing
+# and exits with 0. Verified with Grav 1.8.0-beta.25 and 2.2.28 on Rocky 9.
+unset GRAV_BACKUP_PATH GRAV_CACHE_PATH GRAV_LOG_PATH GRAV_TMP_PATH
 # loads the plugins, which belong to root, and writes the web server's cache
 runuser --user={{ __shared__apache_httpd_user }} -- /usr/bin/php bin/grav cache
 
