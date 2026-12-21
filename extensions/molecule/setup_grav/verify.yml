@@ -1,8 +1,9 @@
 # verify.yml runs after converge and again after the idempotence step. It runs the update and the
-# self-upgrade the way the timers do, and asserts afterwards that the site still answers through
-# Apache httpd and PHP-FPM, that the web server can write the runtime directories and nothing
-# else, and that the upgrade left the owners, modes and SELinux types alone. On rocky10-vm, which
-# prepare.yml set up with an older release, the self-upgrade installs a newer one.
+# self-upgrade the way the timers do, and asserts afterwards that they cleared the cache of the
+# web server, that the site still answers through Apache httpd and PHP-FPM, that the web server
+# can write the runtime directories and nothing else, and that the upgrade left the owners, modes
+# and SELinux types alone. On rocky10-vm, which prepare.yml set up with an older release, the
+# self-upgrade installs a newer one.
 - name: 'Verify Grav serves the site and is read-only for the web server'
   hosts: 'systems_under_test'
   gather_facts: true
@@ -61,6 +62,27 @@
 
     # the update and the upgrade, as the timers run them; a oneshot service returns when it is done
 
+    # Grav 2 exits with 0 even if it could not clear the cache of the web server, so a file in
+    # that cache has to tell. The directory stays, and without seuser it would keep the
+    # unconfined_u of the SSH session, which the `restorecon -F` of the role then reports as a
+    # change in the idempotence step.
+    - name: 'mkdir {{ __molecule__grav_dir }}/cache/compiled'
+      ansible.builtin.file:
+        path: '{{ __molecule__grav_dir }}/cache/compiled'
+        state: 'directory'
+        owner: 'apache'
+        group: 'apache'
+        mode: 0o755
+        seuser: 'system_u'
+
+    - name: 'touch {{ __molecule__grav_dir }}/cache/compiled/molecule-stale'
+      ansible.builtin.file:
+        path: '{{ __molecule__grav_dir }}/cache/compiled/molecule-stale'
+        state: 'touch'
+        owner: 'apache'
+        group: 'apache'
+        mode: 0o644
+
     - name: 'systemctl start grav-{update,selfupgrade}-{{ grav__url }}.service'
       ansible.builtin.systemd:
         name: 'grav-{{ item }}-{{ grav__url }}.service'
@@ -68,6 +90,16 @@
       loop:
         - 'update'
         - 'selfupgrade'
+
+    - name: 'stat {{ __molecule__grav_dir }}/cache/compiled/molecule-stale'
+      ansible.builtin.stat:
+        path: '{{ __molecule__grav_dir }}/cache/compiled/molecule-stale'
+      register: '__molecule__grav_stale_result'
+
+    - name: 'Assert the update cleared the cache of the web server'
+      ansible.builtin.assert:
+        that: 'not __molecule__grav_stale_result["stat"]["exists"]'
+        fail_msg: '{{ __molecule__grav_dir }}/cache/compiled/molecule-stale is still there'
 
     - name: 'php --run "require \"system/defines.php\"; echo GRAV_VERSION;"'
       ansible.builtin.command:
