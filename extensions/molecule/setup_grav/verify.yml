@@ -61,6 +61,25 @@
           - '__molecule__grav_timer_result["results"] | map(attribute="status.ActiveState") | unique == ["active"]'
         fail_msg: '{% for result in __molecule__grav_timer_result["results"] %}{{ result["item"] }}: {{ result["status"]["UnitFileState"] }}, {{ result["status"]["ActiveState"] }}; {% endfor %}'
 
+    - name: 'systemctl show grav-{selfupgrade,update}-{{ grav__url }}.service --property=Before'
+      ansible.builtin.command: 'systemctl show grav-{{ item }}-{{ grav__url }}.service --property=Before'
+      register: '__molecule__grav_before_result'
+      changed_when: false
+      loop:
+        - 'selfupgrade'
+        - 'update'
+
+    - name: 'Assert a system update, a security update and the reboot wait for the services'
+      ansible.builtin.assert:
+        that:
+          - '"schedule-reboot.service" in item["stdout"]'
+          - '"security-update.service" in item["stdout"]'
+          - '"update-and-reboot.service" in item["stdout"]'
+        fail_msg: '{{ item["item"] }}: {{ item["stdout"] }}'
+      loop: '{{ __molecule__grav_before_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] }}'
+
     # the update and the upgrade, as the timers run them; a oneshot service returns when it is done
 
     # Grav 2 exits with 0 even if it could not clear the cache of the web server, so a file in

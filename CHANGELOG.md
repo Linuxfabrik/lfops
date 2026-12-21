@@ -94,6 +94,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:grav**: A system update, a security update or the scheduled reboot no longer interrupts a running update or self-upgrade of Grav, but waits for it.
 * **role:grav**: After an update or self-upgrade of Grav, the site no longer runs old and new PHP files side by side for up to a minute, which could end in errors.
 * **role:grav**: The nightly update and self-upgrade clear the cache of the web server again, and no longer end as failed with Grav 1.8.
 * **role:monitoring_plugins, playbook:icinga2_agent**: A run with `--check` against a Windows host no longer aborts.

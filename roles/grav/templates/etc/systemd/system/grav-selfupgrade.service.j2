@@ -1,8 +1,12 @@
 # {{ ansible_managed }}
-# 2026110801
+# 2026122101
 
 [Unit]
 Description=Grav CMS Self Upgrade Service for {{ __grav__instance }}
+# An update of the system, a security update and the reboot wait until this service is done,
+# instead of interrupting it; this needs Type=oneshot. Ordering on a unit that is not queued
+# or does not exist is a no-op.
+Before=schedule-reboot.service security-update.service update-and-reboot.service
 
 [Service]
 ExecStart=/usr/local/sbin/grav-gpm {{ grav__install_dir }} selfupgrade --force --all-yes
