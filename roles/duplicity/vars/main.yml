@@ -15,13 +15,22 @@
 # second step instead does not hold, the next `pip install duplicity` downgrades pbr again.
 # Verified with duplicity 3.2.2 on Rocky 9, Rocky 10 and Ubuntu 22.04.
 #
+# The minimum version makes pip upgrade the duplicity of hosts set up earlier: python_venv installs
+# with `state: present`, which keeps whatever version satisfies the requirement. Before 3.2.1,
+# every run after a full backup that was aborted between the upload of its signatures and its
+# manifest fails with an AssertionError in get_sorted_chains() (dup_collections.py), since the
+# local cache then holds the signature file as `.sigtar.gz` and as `.sigtar.part` next to the
+# remote one. From 3.2.1 on, duplicity removes the local leftovers and the incomplete set itself
+# and backs up again. Verified with duplicity 3.0.5.1 and 3.2.2 on Rocky 9; the upgrade from
+# 3.2.0.2 by `pip install 'duplicity>=3.2.1'` with Python 3.11 on Rocky 8 and Rocky 9.
+#
 # The single `Debian` key (os_family) covers both Debian and Ubuntu, where the distribution
 # default `python3` is the right interpreter and the package names do not differ by version.
 __duplicity__python_venv__venvs__dependent_var:
   Debian:
     - name: 'duplicity'
       packages:
-        - 'duplicity'
+        - 'duplicity>=3.2.1'
         - 'python-keystoneclient'
       package_requirements:
         - 'python3-venv'
@@ -38,7 +47,7 @@ __duplicity__python_venv__venvs__dependent_var:
   RedHat8:
     - name: 'duplicity'
       packages:
-        - 'duplicity'
+        - 'duplicity>=3.2.1'
         - 'python-keystoneclient'
       package_requirements:
         - 'python3.11'
@@ -55,7 +64,7 @@ __duplicity__python_venv__venvs__dependent_var:
   RedHat9:
     - name: 'duplicity'
       packages:
-        - 'duplicity'
+        - 'duplicity>=3.2.1'
         - 'python-keystoneclient'
       package_requirements:
         - 'python3.11'
@@ -72,7 +81,7 @@ __duplicity__python_venv__venvs__dependent_var:
   RedHat10:
     - name: 'duplicity'
       packages:
-        - 'duplicity'
+        - 'duplicity>=3.2.1'
         - 'python-keystoneclient'
       package_requirements:
         - 'python3.13' # EPEL on RHEL 10, unlike python3.11 which is AppStream on RHEL 9
