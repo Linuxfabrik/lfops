@@ -65,16 +65,21 @@
       ansible_become: false # noqa var-naming[pattern]
     check_mode: false # run task even if `--check` is specified
 
-  - name: 'Copy zip file from "/tmp/ansible.{{ __monitoring_plugins__download_url | basename }}" to "C:\Temp\{{ __monitoring_plugins__download_url | basename }}"'
+  - name: 'Copy /tmp/ansible.{{ __monitoring_plugins__download_url | basename }} to C:\Temp\ansible.{{ __monitoring_plugins__download_url | basename }}'
     ansible.windows.win_copy:
       src: '/tmp/ansible.{{ __monitoring_plugins__download_url | basename }}'
       dest: 'C:\Temp\'
+    register: '__monitoring_plugins__windows_copy_result'
 
+  # Under --check the archive is not copied, so there is nothing to unpack. Verified with
+  # ansible.windows 3.9 and community.windows 3.3 on Windows Server 2019, 2022 and 2025.
   - name: 'unzip C:\Temp\ansible.{{ __monitoring_plugins__download_url | basename }} to {{ __monitoring_plugins__unzip_path }}'
     community.windows.win_unzip:
       src: 'C:\Temp\ansible.{{ __monitoring_plugins__download_url | basename }}'
       dest: '{{ __monitoring_plugins__unzip_path }}'
       delete_archive: true
+    when:
+      - 'not (ansible_check_mode and __monitoring_plugins__windows_copy_result is changed)'
 
   tags:
     - 'monitoring_plugins'
