@@ -62,4 +62,14 @@ __icinga2_agent__node_setup_args: >-
   {% if icinga2_agent__bind_host is defined and icinga2_agent__bind_host | length %}
   --listen {{ icinga2_agent__bind_host }},5665
   {% endif %}
-  --trustedcert /var/lib/icinga2/certs/master.crt
+  --trustedcert {{ __icinga2_agent__trusted_cert }}
+
+# The certificate of the master, which `icinga2 pki save-cert` stores and the node setup trusts.
+__icinga2_agent__trusted_cert: '{{
+    (__icinga2_agent__windows_certs_dir ~ "\master.crt") if ansible_facts["os_family"] == "Windows" else
+    "/var/lib/icinga2/certs/master.crt"
+  }}'
+
+__icinga2_agent__windows_certs_dir: 'C:\ProgramData\icinga2\var\lib\icinga2\certs'
+__icinga2_agent__windows_icinga2_exe: 'C:\Program Files\ICINGA2\sbin\icinga2.exe'
+__icinga2_agent__windows_node_setup_checksum_file: 'C:\ProgramData\icinga2\var\lib\icinga2\linuxfabrik-node-setup.sha256'

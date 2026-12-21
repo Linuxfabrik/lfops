@@ -1,0 +1,64 @@
+# Wait for the systems under test and gather their facts, exactly as every other scenario does.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../../playbooks/vm-prepare.yml'
+
+
+# A master with nothing but what an agent needs to enrol: the CA, the API with a ticket salt, an
+# API user that may request tickets, and the zones of the agents, so that the master lets them
+# connect. In production the Director creates these zones.
+- name: 'Set up the Icinga2 master'
+  hosts: 'debian13-vm'
+
+  roles:
+
+    - role: 'linuxfabrik.lfops.repo_icinga'
+
+  tasks:
+
+    - name: 'apt-get install icinga2'
+      ansible.builtin.apt:
+        name: 'icinga2'
+        state: 'present'
+      retries: 3 # ride out a brief outage of the package repository
+      delay: 10
+
+    - name: 'icinga2 node setup --master --cn {{ inventory_hostname }}'
+      ansible.builtin.command: 'icinga2 node setup --master --cn {{ inventory_hostname }} --zone master'
+      args:
+        creates: '/var/lib/icinga2/certs/{{ inventory_hostname }}.crt'
+
+    - name: 'Deploy /etc/icinga2/conf.d/molecule.conf'
+      ansible.builtin.copy:
+        content: |
+          object ApiUser "enrolment-user" {
+            password = "linuxfabrik"
+            permissions = [ "actions/generate-ticket", "objects/query/Endpoint" ]
+          }
+          {% for item in groups["lfops_icinga2_agent"] %}
+          object Endpoint "{{ item }}" {
+          }
+          object Zone "{{ item }}" {
+            endpoints = [ "{{ item }}" ]
+            parent = "master"
+          }
+          {% endfor %}
+        dest: '/etc/icinga2/conf.d/molecule.conf'
+        owner: 'root'
+        group: 'root'
+        mode: 0o640
+
+    - name: 'chgrp nagios /etc/icinga2/conf.d/molecule.conf'
+      ansible.builtin.file:
+        path: '/etc/icinga2/conf.d/molecule.conf'
+        group: 'nagios'
+
+    - name: 'systemctl restart icinga2'
+      ansible.builtin.systemd:
+        name: 'icinga2'
+        state: 'restarted'
+        enabled: true
+
+    - name: 'Wait for the API on port 5665'
+      ansible.builtin.wait_for:
+        port: 5665
+        timeout: 60

@@ -197,6 +197,12 @@
         - 'monitoring_plugins__version != "dev"'
       fail_msg: 'Installing the dev version on Windows hosts is not currently supported.'
 
+  # On Windows, a file in use cannot be replaced, so the Icinga2 service has to stop while the
+  # plugins are deployed. To keep that to the runs that need it, the role first finds out whether
+  # the host already has the build to deploy.
+  - name: 'Find out whether the plugins have to be deployed'
+    ansible.builtin.include_tasks: 'windows-state.yml'
+
   - name: 'Stop the Icinga2 service'
     ansible.windows.win_service:
       name: 'Icinga 2'
@@ -207,16 +213,25 @@
       - '__monitoring_plugins__icinga2_service_stop_result["failed"] is defined'
       - '__monitoring_plugins__icinga2_service_stop_result["failed"]'
       - 'not "is not installed" in __monitoring_plugins__icinga2_service_stop_result["msg"]'
+    when:
+      - '__monitoring_plugins__windows_install_needed | bool'
 
   - name: 'Install Linuxfabrik Monitoring Plugins from package'
     ansible.builtin.include_tasks: 'windows-package.yml'
     when:
+      - '__monitoring_plugins__windows_install_needed | bool'
       - 'monitoring_plugins__install_method == "package"'
 
   - name: 'Install Linuxfabrik Monitoring Plugins from archive'
     ansible.builtin.include_tasks: 'windows-archive.yml'
     when:
+      - '__monitoring_plugins__windows_install_needed | bool'
       - 'monitoring_plugins__install_method == "archive"'
+
+  - name: 'Note the deployed archive in {{ __monitoring_plugins__windows_marker }}'
+    ansible.windows.win_copy:
+      content: "{{ __monitoring_plugins__download_url | basename }}\n"
+      dest: '{{ __monitoring_plugins__windows_marker }}'
 
   - name: 'Start the Icinga2 service'
     ansible.windows.win_service:
@@ -228,6 +243,8 @@
       - '__monitoring_plugins__icinga2_service_start_result["failed"] is defined'
       - '__monitoring_plugins__icinga2_service_start_result["failed"]'
       - 'not "is not installed" in __monitoring_plugins__icinga2_service_start_result["msg"]'
+    when:
+      - '__monitoring_plugins__windows_install_needed | bool'
 
   when:
     - 'ansible_facts["os_family"] == "Windows"'

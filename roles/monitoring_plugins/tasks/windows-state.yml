@@ -1,0 +1,77 @@
+# Finds the build of monitoring_plugins__version to install and compares it with what the host has.
+# Example of an MSI package: https://download.linuxfabrik.ch/monitoring-plugins/lfmp-1.2.0.11-1.signed-packaged.windows.x86_64.zip
+# Example of an ZIP archive: https://download.linuxfabrik.ch/monitoring-plugins/lfmp-1.2.0.11-1.signed-compiled.windows.x86_64.zip
+# A rebuilt release gets a higher package iteration ("-2", "-3", ...), so the highest one
+# published for the version is taken from the directory listing.
+
+- block:
+
+  - name: 'curl https://download.linuxfabrik.ch/monitoring-plugins/'
+    ansible.builtin.uri:
+      url: 'https://download.linuxfabrik.ch/monitoring-plugins/'
+      method: 'GET'
+      return_content: true
+      status_code: 200
+    register: '__monitoring_plugins__download_listing'
+    changed_when: false
+    retries: 3 # ride out a brief outage of the download source
+    delay: 10
+    delegate_to: 'localhost'
+    become: false
+    vars:
+      ansible_become: false # noqa var-naming[pattern]
+    check_mode: false # run task even if `--check` is specified
+
+  - name: 'Find the package iterations of lfmp-{{ monitoring_plugins__version }} ({{ __monitoring_plugins__windows_file_type }})'
+    ansible.builtin.set_fact:
+      # `[.]` instead of `\.` keeps backslashes out of the Jinja string. The `.asc` and
+      # `.sha256` files match as well, which only repeats an iteration.
+      __monitoring_plugins__download_iterations: '{{
+          __monitoring_plugins__download_listing["content"]
+          | regex_findall(__monitoring_plugins__download_regex)
+          | map("int")
+          | list
+        }}'
+    vars:
+      __monitoring_plugins__download_regex: 'lfmp-{{ monitoring_plugins__version | regex_escape }}-([0-9]+)[.]signed-{{ __monitoring_plugins__windows_file_type }}[.]windows[.]x86_64[.]zip'
+
+  - name: 'Fail if lfmp-{{ monitoring_plugins__version }} is not available for Windows'
+    ansible.builtin.assert:
+      that:
+        - '__monitoring_plugins__download_iterations | length > 0'
+      fail_msg: 'https://download.linuxfabrik.ch/monitoring-plugins/ offers no lfmp-{{ monitoring_plugins__version }}-*.signed-{{ __monitoring_plugins__windows_file_type }}.windows.x86_64.zip. Check monitoring_plugins__version.'
+      quiet: true
+
+  - name: 'Set __monitoring_plugins__download_url for zipped MSI package'
+    ansible.builtin.set_fact:
+      __monitoring_plugins__download_url: 'https://download.linuxfabrik.ch/monitoring-plugins/lfmp-{{ monitoring_plugins__version }}-{{ __monitoring_plugins__download_iterations | max }}.signed-{{ __monitoring_plugins__windows_file_type }}.windows.x86_64.zip'
+
+  # All builds of a version carry the same version number, so the role notes the archive it
+  # deployed in a file next to the plugins. Windows Installer is asked as well, since the file
+  # survives an uninstall by hand. Every build of the MSI has its own ProductCode, all builds
+  # share the UpgradeCode
+  # (see https://github.com/Linuxfabrik/monitoring-plugins/blob/main/build/create-wxs.sh).
+  - name: 'Get the deployed archive and the installed linuxfabrik-monitoring-plugins.msi'
+    ansible.windows.win_powershell:
+      script: |
+        param ([string]$Marker)
+        $Ansible.Changed = $false
+        $installer = New-Object -ComObject 'WindowsInstaller.Installer'
+        $Ansible.Result = @{
+            archive = if (Test-Path -LiteralPath $Marker) { "$(Get-Content -LiteralPath $Marker -Raw)".Trim() } else { '' }
+            versions = @($installer.RelatedProducts('{bb340ae1-12a5-41d3-a27f-8677df3b8032}') | ForEach-Object { $installer.ProductInfo($_, 'VersionString') })
+        }
+      parameters:
+        Marker: '{{ __monitoring_plugins__windows_marker }}'
+    register: '__monitoring_plugins__windows_state_result'
+    check_mode: false # run task even if `--check` is specified, it only reads
+
+  - name: 'Decide whether {{ __monitoring_plugins__download_url | basename }} has to be deployed'
+    ansible.builtin.set_fact:
+      __monitoring_plugins__windows_install_needed: '{{ __monitoring_plugins__windows_archive_differs or __monitoring_plugins__windows_package_differs }}'
+    vars:
+      __monitoring_plugins__windows_archive_differs: '{{ __monitoring_plugins__windows_state_result["result"]["archive"] != __monitoring_plugins__download_url | basename }}'
+      __monitoring_plugins__windows_package_differs: '{{ monitoring_plugins__install_method == "package" and __monitoring_plugins__windows_state_result["result"]["versions"] != [monitoring_plugins__version] }}'
+
+  tags:
+    - 'monitoring_plugins'

@@ -73,6 +73,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:icinga2_agent, role:monitoring_plugins**: On Windows, a run only installs, runs `icinga2 node setup` and restarts the Icinga2 service if the host differs from the inventory, instead of on every run. The first run after the update still deploys the monitoring plugins and runs the node setup once. `icinga2_agent__parent_zone` now also applies on Windows.
 * **role:duplicity**: `duba` records the last successful backup of each source in `/var/lib/duba/last-success/`, so that monitoring can alert on backups that are too old, even after a reboot cleared the failed state of `duba.service`.
 * **role:apache_httpd**: At the end of a run the role reports config, module and vHost files that the inventory does not define, for example ones created by hand. It only reports; switch it off with `apache_httpd__report_unmanaged: false`.
 * **role:postgresql_server**: The `contrib` package is installed alongside the server, so applications can create the extensions they expect (hstore, pgcrypto, pg_trgm and the rest). Existing hosts pick up one additional package on their next run. Nothing is enabled by installing it: an extension only becomes live once it is created inside a database, and those that reach outside the server stay superuser-only.

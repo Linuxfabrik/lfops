@@ -1,31 +1,49 @@
 - block:
 
-  - name: 'curl https://packages.icinga.com/windows/Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi --output /tmp/ansible.Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
-    ansible.builtin.get_url:
-      url: 'https://packages.icinga.com/windows/Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
-      dest: '/tmp/ansible.Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
-      mode: 0o644
-    retries: 3 # ride out a brief outage of the download source
-    delay: 10
-    delegate_to: 'localhost'
-    become: false
-    vars:
-      ansible_become: false # noqa var-naming[pattern]
-    check_mode: false # run task even if `--check` is specified
+  # All builds of the Icinga2 MSI share the UpgradeCode (CPACK_WIX_UPGRADE_GUID in the
+  # CMakeLists.txt of Icinga2), so Windows Installer names the installed version whatever its
+  # display language.
+  - name: 'Get the installed Icinga2 version'
+    ansible.windows.win_powershell:
+      script: |
+        $Ansible.Changed = $false
+        $installer = New-Object -ComObject 'WindowsInstaller.Installer'
+        $Ansible.Result = @($installer.RelatedProducts('{52F2BEAA-4DF0-4C3E-ABDC-C0F61DE4DF8A}') | ForEach-Object { $installer.ProductInfo($_, 'VersionString') })
+    register: '__icinga2_agent__windows_installed_versions_result'
+    check_mode: false # run task even if `--check` is specified, it only reads
 
-  - name: 'copy msi file from "/tmp/ansible.Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi" to "{{ icinga2_agent__windows_download_path }}\Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi"'
-    ansible.windows.win_copy:
-      src: '/tmp/ansible.Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
-      dest: '{{ icinga2_agent__windows_download_path }}\Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
+  - name: 'Install Icinga2 {{ icinga2_agent__windows_version }}'
+    when:
+      - '__icinga2_agent__windows_installed_versions_result["result"] != [icinga2_agent__windows_version | regex_replace("^v", "")]'
+    block:
 
-  - name: 'install Icinga2 packages'
-    ansible.windows.win_package:
-      path: '{{ icinga2_agent__windows_download_path }}\Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
+      - name: 'curl https://packages.icinga.com/windows/Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi --output /tmp/ansible.Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
+        ansible.builtin.get_url:
+          url: 'https://packages.icinga.com/windows/Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
+          dest: '/tmp/ansible.Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
+          mode: 0o644
+        retries: 3 # ride out a brief outage of the download source
+        delay: 10
+        delegate_to: 'localhost'
+        become: false
+        vars:
+          ansible_become: false # noqa var-naming[pattern]
+        check_mode: false # run task even if `--check` is specified
 
-  - name: 'remove {{ icinga2_agent__windows_download_path }}\Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
-    ansible.windows.win_file:
-      path: '{{ icinga2_agent__windows_download_path }}\Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
-      state: 'absent'
+      - name: 'copy msi file from "/tmp/ansible.Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi" to "{{ icinga2_agent__windows_download_path }}\Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi"'
+        ansible.windows.win_copy:
+          src: '/tmp/ansible.Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
+          dest: '{{ icinga2_agent__windows_download_path }}\Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
+
+      - name: 'install Icinga2 packages'
+        ansible.windows.win_package:
+          path: '{{ icinga2_agent__windows_download_path }}\Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
+        register: '__icinga2_agent__windows_package_result'
+
+      - name: 'remove {{ icinga2_agent__windows_download_path }}\Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
+        ansible.windows.win_file:
+          path: '{{ icinga2_agent__windows_download_path }}\Icinga2-{{ icinga2_agent__windows_version }}-x86_64.msi'
+          state: 'absent'
 
   tags:
     - 'icinga2_agent'
@@ -34,15 +52,73 @@
 
 - block:
 
-  # '&' -> https://ss64.com/ps/call.html
-  - name: 'icinga2 PKI save cert against {{ icinga2_agent__icinga2_master_host }}'
-    ansible.windows.win_shell: >
-      &'C:\Program Files\ICINGA2\sbin\icinga2.exe' pki save-cert
-      --host {{ icinga2_agent__icinga2_master_host }}
-      --port {{ icinga2_agent__icinga2_master_port }}
-      --key local.key
-      --cert local.crt
-      --trustedcert C:\ProgramData\icinga2\var\lib\icinga2\certs\master.crt
+  # `icinga2 node setup` only runs when the agent needs it, see the same tasks in main.yml for
+  # why and when.
+  - name: 'stat {{ __icinga2_agent__trusted_cert }}'
+    ansible.windows.win_stat:
+      path: '{{ __icinga2_agent__trusted_cert }}'
+    register: '__icinga2_agent__master_cert_before_result'
+
+  - name: 'save PKI cert from {{ icinga2_agent__icinga2_master_host }}:{{ icinga2_agent__icinga2_master_port }}'
+    ansible.windows.win_command:
+      argv:
+        - '{{ __icinga2_agent__windows_icinga2_exe }}'
+        - 'pki'
+        - 'save-cert'
+        - '--host'
+        - '{{ icinga2_agent__icinga2_master_host }}'
+        - '--port'
+        - '{{ icinga2_agent__icinga2_master_port }}'
+        - '--key'
+        - 'local.key'
+        - '--cert'
+        - 'local.crt'
+        - '--trustedcert'
+        - '{{ __icinga2_agent__trusted_cert }}'
+    changed_when: false # a changed master certificate is detected below and triggers the node setup
+
+  - name: 'stat {{ __icinga2_agent__trusted_cert }}'
+    ansible.windows.win_stat:
+      path: '{{ __icinga2_agent__trusted_cert }}'
+    register: '__icinga2_agent__master_cert_after_result'
+
+  # Under --check on a host without Icinga2 there is no icinga2.exe to ask, which counts as a
+  # certificate that does not verify.
+  - name: 'icinga2 pki verify --cert {{ __icinga2_agent__windows_certs_dir }}\{{ icinga2_agent__cn }}.crt --cacert {{ __icinga2_agent__windows_certs_dir }}\ca.crt'
+    ansible.windows.win_command:
+      argv:
+        - '{{ __icinga2_agent__windows_icinga2_exe }}'
+        - 'pki'
+        - 'verify'
+        - '--cert'
+        - '{{ __icinga2_agent__windows_certs_dir }}\{{ icinga2_agent__cn }}.crt'
+        - '--cacert'
+        - '{{ __icinga2_agent__windows_certs_dir }}\ca.crt'
+    register: '__icinga2_agent__pki_verify_result'
+    changed_when: false # read-only
+    failed_when: false # evaluated below
+    check_mode: false # run task even if `--check` is specified
+
+  - name: 'cat {{ __icinga2_agent__windows_node_setup_checksum_file }}'
+    ansible.windows.win_powershell:
+      script: |
+        param ([string]$Path)
+        $Ansible.Changed = $false
+        $Ansible.Result = if (Test-Path -LiteralPath $Path) { "$(Get-Content -LiteralPath $Path -Raw)".Trim() } else { '' }
+      parameters:
+        Path: '{{ __icinga2_agent__windows_node_setup_checksum_file }}'
+    register: '__icinga2_agent__node_setup_checksum_result'
+    check_mode: false # run task even if `--check` is specified, it only reads
+
+  - name: 'Decide whether the node setup is needed'
+    ansible.builtin.set_fact:
+      __icinga2_agent__node_setup_needed: '{{
+          __icinga2_agent__pki_verify_result["rc"] | d(1) != 0
+          or __icinga2_agent__master_cert_before_result["stat"]["checksum"] | d("")
+             != __icinga2_agent__master_cert_after_result["stat"]["checksum"] | d("")
+          or __icinga2_agent__node_setup_checksum_result["result"]
+             != __icinga2_agent__node_setup_args | hash("sha256")
+        }}'
 
   - name: 'Get PKI ticket from the icinga2 master'
     ansible.windows.win_uri:
@@ -64,6 +140,7 @@
     failed_when: false # evaluated by the assert below, which says what to do
     check_mode: false # generating a ticket changes nothing on the master
     when:
+      - '__icinga2_agent__node_setup_needed | bool'
       - 'not icinga2_agent__skip_pki_ticket | bool'
       - 'icinga2_agent__icinga2_api_user_login is defined and icinga2_agent__icinga2_api_user_login | length > 0'
 
@@ -74,49 +151,60 @@
       quiet: true
       fail_msg: '{{ __icinga2_agent__pki_ticket_fail_msg }}'
     when:
+      - '__icinga2_agent__node_setup_needed | bool'
       - 'not icinga2_agent__skip_pki_ticket | bool'
 
   - name: 'Report that the certificate request has to be signed on the icinga2 master'
     ansible.builtin.debug:
       msg: '{{ __icinga2_agent__end_of_play_message }}'
     when:
+      - '__icinga2_agent__node_setup_needed | bool'
       - 'icinga2_agent__skip_pki_ticket | bool'
 
   - name: 'Collect the message for the end of the play'
     ansible.builtin.set_fact:
       __shared__end_of_play_messages: '{{ __shared__end_of_play_messages | d([]) + [__icinga2_agent__end_of_play_message] }}'
     when:
+      - '__icinga2_agent__node_setup_needed | bool'
       - 'icinga2_agent__skip_pki_ticket | bool'
 
   - name: 'execute icinga2 node setup as {{ icinga2_agent__cn }} against {{ icinga2_agent__icinga2_master_cn }}'
-    ansible.windows.win_shell: >-
-      &'C:\Program Files\ICINGA2\sbin\icinga2.exe' node setup
-      --zone {{ icinga2_agent__zone }}
-      --endpoint '{{ icinga2_agent__icinga2_master_cn }},{{ icinga2_agent__icinga2_master_host }},{{ icinga2_agent__icinga2_master_port }}'
-      {% for item in icinga2_agent__additional_icinga2_master_endpoints %}
-      --endpoint '{{ item["host"] }},{{ item["host"] }},{{ item["port"] | d(5665) }}'
-      {% endfor %}
-      --parent_host '{{ icinga2_agent__icinga2_master_host }}'
-      --parent_zone master
-      --cn '{{ icinga2_agent__cn }}'
-      --accept-config
-      --accept-commands
-      --disable-confd
-      {% if icinga2_agent__bind_host is defined and icinga2_agent__bind_host | length %}
-      --listen '{{ icinga2_agent__bind_host }},5665'
-      {% endif %}
-      --trustedcert C:\ProgramData\icinga2\var\lib\icinga2\certs\master.crt
-      {% if __icinga2_agent__pki_ticket | length > 0 %}
-      --ticket '{{ __icinga2_agent__pki_ticket }}'
-      {% endif %}
+    ansible.windows.win_command:
+      cmd: >-
+        "{{ __icinga2_agent__windows_icinga2_exe }}" node setup
+        {{ __icinga2_agent__node_setup_args }}
+        {% if __icinga2_agent__pki_ticket | length > 0 %}
+        --ticket {{ __icinga2_agent__pki_ticket }}
+        {% endif %}
+    changed_when: true # creates a new key and certificate
+    when:
+      - '__icinga2_agent__node_setup_needed | bool'
 
-  - name: 'restart icinga2 service as {{ icinga2_agent__windows_service_user }}'
+  # Under --check on a host without Icinga2 there is no service to manage yet.
+  - name: 'Set-Service -Name icinga2 -Status Running, as {{ icinga2_agent__windows_service_user }}'
+    ansible.windows.win_service:
+      name: 'Icinga 2'
+      state: 'started'
+      username: '{{ icinga2_agent__windows_service_user }}'
+    when:
+      - 'not (ansible_check_mode and __icinga2_agent__windows_package_result | d({}) is changed)'
+    tags:
+      - 'icinga2_agent:update'
+
+  - name: 'Restart-Service -Name icinga2'
     ansible.windows.win_service:
       name: 'Icinga 2'
       state: 'restarted'
-      username: '{{ icinga2_agent__windows_service_user }}'
+    when:
+      - '__icinga2_agent__node_setup_needed | d(false) | bool or __icinga2_agent__windows_package_result | d({}) is changed'
+      - 'not (ansible_check_mode and __icinga2_agent__windows_package_result | d({}) is changed)'
     tags:
       - 'icinga2_agent:update'
+
+  - name: 'Deploy {{ __icinga2_agent__windows_node_setup_checksum_file }}'
+    ansible.windows.win_copy:
+      content: '{{ __icinga2_agent__node_setup_args | hash("sha256") }}'
+      dest: '{{ __icinga2_agent__windows_node_setup_checksum_file }}'
 
   # Look the host up first, see the same tasks in main.yml for why.
   - name: 'curl {{ icinga2_agent__icingaweb2_url }}/director/host?name={{ icinga2_agent__cn }}'
