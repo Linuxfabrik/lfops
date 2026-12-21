@@ -2,9 +2,7 @@
 # `molecule test --scenario-name monitoring_plugins/windows`.
 #
 # Covers the package install on Windows Server. `check` runs before `converge`, to cover --check on a
-# host without the monitoring plugins, and once more after it, as a dry run against a host that has
-# them. There is no `idempotence` step: on Windows the role stops the Icinga2 service and installs
-# the package anew on every run, since a file in use cannot be replaced there.
+# host without the monitoring plugins.
 scenario:
   test_sequence:
     - 'dependency'
@@ -12,6 +10,6 @@ scenario:
     - 'prepare'
     - 'check'
     - 'converge'
+    - 'idempotence'
     - 'verify'
-    - 'check'
     - 'destroy'

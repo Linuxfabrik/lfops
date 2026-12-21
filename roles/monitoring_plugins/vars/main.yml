@@ -51,3 +51,7 @@ __monitoring_plugins__manifest_allowed_paths: '{{
     ~ "|/etc/bash_completion[.]d/linuxfabrik-monitoring-plugins"
     ~ "|/usr/share/selinux/packages/linuxfabrik-monitoring-plugins[.]cil)$"
   }}'
+
+# What the role tells the builds of a release apart by on Windows, see tasks/windows-state.yml.
+__monitoring_plugins__windows_file_type: '{{ (monitoring_plugins__install_method == "archive") | ternary("compiled", "packaged") }}'
+__monitoring_plugins__windows_marker: 'C:\Program Files\icinga2\sbin\linuxfabrik\lfops-deployed-archive.txt'

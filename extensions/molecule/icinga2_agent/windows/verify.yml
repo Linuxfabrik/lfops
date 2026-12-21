@@ -1,0 +1,34 @@
+# The master only lets an agent connect whose certificate its CA has signed, so a connected endpoint
+# proves the whole chain: the installed agent runs, the node setup got a ticket, and the master
+# signed the request.
+- name: 'Verify that the agents are connected to the master'
+  hosts: 'lfops_icinga2_agent'
+  gather_facts: false
+
+  tasks:
+
+    - name: 'curl https://127.0.0.1:5665/v1/objects/endpoints/{{ inventory_hostname }}'
+      ansible.builtin.uri:
+        url: 'https://127.0.0.1:5665/v1/objects/endpoints/{{ inventory_hostname }}'
+        validate_certs: false
+        user: 'enrolment-user'
+        password: 'linuxfabrik'
+        force_basic_auth: true
+        headers:
+          Accept: 'application/json'
+      register: '__molecule__endpoint_result'
+      until: '__molecule__endpoint_result["json"]["results"][0]["attrs"]["connected"] | d(false)'
+      retries: 12
+      delay: 10
+      delegate_to: 'debian13-vm'
+
+    - name: 'Get-Service icinga2'
+      ansible.windows.win_service_info:
+        name: 'icinga2'
+      register: '__molecule__service_result'
+
+    - name: 'Assert that the service starts at boot'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__service_result["services"][0]["start_mode"] in ["auto", "delayed"]'
+          - '__molecule__service_result["services"][0]["state"] == "started"'

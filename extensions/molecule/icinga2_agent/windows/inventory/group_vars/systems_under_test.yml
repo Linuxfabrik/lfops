@@ -1,0 +1,11 @@
+icinga2_agent__cn: '{{ inventory_hostname }}'
+icinga2_agent__icinga2_api_user_login:
+  username: 'enrolment-user'
+  password: 'linuxfabrik'
+icinga2_agent__icinga2_master_cn: 'debian13-vm'
+icinga2_agent__icinga2_master_host: '{{ hostvars["debian13-vm"]["ansible_host"] }}'
+icinga2_agent__windows_version: 'v2.16.7'
+
+# The latest release, see playbooks/monitoring-plugins-latest.yml, which converge.yml imports.
+monitoring_plugins__version: '{{ lookup("ansible.builtin.file",
+    lookup("ansible.builtin.env", "MOLECULE_EPHEMERAL_DIRECTORY") ~ "/monitoring-plugins-version") }}'
