@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # {{ ansible_managed }}
-# 2026122101
+# 2026122102
 #
 # Runs the Grav Package Manager (bin/gpm) as root for the Grav installation directory given as
 # the first argument, with the remaining arguments passed to bin/gpm, for example
@@ -11,8 +11,9 @@
 # tmp and backup directory of its own that only root can write. user/plugins, user/themes and
 # user/config, which it loads as well, belong to root. Afterwards the directories Grav writes to
 # at runtime are handed back to the web server, the SELinux labels restored (packages are
-# unpacked below the private tmp directory and moved into place, keeping its label) and the
-# web server's cache cleared, so that it does not run compiled code of the old version.
+# unpacked below the private tmp directory and moved into place, keeping its label), a running
+# PHP-FPM reloaded if bin/gpm changed the code, and the web server's cache cleared, so that it
+# does not run compiled code of the old version.
 
 set -o errexit -o nounset -o pipefail
 
@@ -31,8 +32,12 @@ export GRAV_LOG_PATH="$state/logs"
 export GRAV_TMP_PATH="$state/tmp"
 
 cd "$dir"
+# to tell afterwards whether bin/gpm changed the code
+touch "$state/stamp"
 rc=0
 /usr/bin/php bin/gpm "$@" || rc=$?
+# ctime, which also changes for a file that is moved into place with its old mtime
+changed=$(find "$dir" \( {% for runtime_dir in __grav__runtime_dirs %}-path "$dir/{{ runtime_dir }}"{{ " -o " if not loop.last }}{% endfor %} \) -prune -o -cnewer "$state/stamp" -print -quit)
 
 # --no-dereference, so that a symlink does not hand its target to the web server
 {% for runtime_dir in __grav__runtime_dirs %}
@@ -42,6 +47,13 @@ fi
 {% endfor %}
 if command -v selinuxenabled > /dev/null && selinuxenabled; then
     restorecon -R "$dir"
+fi
+# OPcache looks for changed files only every opcache.revalidate_freq seconds, so until then
+# PHP-FPM would run old and new files side by side. A reload lets running requests finish and
+# starts the workers with an empty cache; a stopped PHP-FPM is left alone.
+if [ -n "$changed" ]; then
+    echo 'Reloading PHP-FPM, so that it drops the old files from OPcache.'
+    systemctl try-reload-or-restart php-fpm.service
 fi
 # bin/grav has to clear the cache of the web server, not the one of bin/gpm above, which the web
 # server cannot enter: with the variables still set, Grav 1.8 aborts, and Grav 2 clears nothing
