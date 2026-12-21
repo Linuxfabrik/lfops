@@ -3,4 +3,4 @@
 #
 # Covers the package install on a host without the monitoring plugins. The 'migrate' sub-scenario
 # covers a host that got the package from the former repository at
-# repo.linuxfabrik.ch/monitoring-plugins/.
+# repo.linuxfabrik.ch/monitoring-plugins/. The 'windows' sub-scenario covers Windows Server.

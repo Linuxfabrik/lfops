@@ -1,0 +1,36 @@
+# Running a plugin instead of stat-ing it proves the deployed payload executes and its bundled
+# runtime resolves. Asking Windows Installer for the installed version proves the other half: the
+# version the scenario set in group_vars is what landed on the host.
+- name: 'Verify the monitoring plugins are installed and usable'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  tasks:
+
+    - name: 'C:\Program Files\ICINGA2\sbin\linuxfabrik\uptime.exe --always-ok'
+      ansible.windows.win_command:
+        argv:
+          - 'C:\Program Files\ICINGA2\sbin\linuxfabrik\uptime.exe'
+          - '--always-ok'
+      changed_when: false
+      register: '__molecule__uptime_result'
+
+    - name: 'Assert that the uptime plugin runs'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__uptime_result["stdout"] is match("Up ")'
+        fail_msg: '{{ __molecule__uptime_result["stdout"] }}'
+
+    # Every build of the MSI has its own ProductCode, all builds share the UpgradeCode.
+    - name: 'Get the installed version of the Linuxfabrik Monitoring Plugins'
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $installer = New-Object -ComObject 'WindowsInstaller.Installer'
+          $Ansible.Result = @($installer.RelatedProducts('{bb340ae1-12a5-41d3-a27f-8677df3b8032}') | ForEach-Object { $installer.ProductInfo($_, 'VersionString') })
+      register: '__molecule__version_result'
+
+    - name: 'Assert that exactly the configured monitoring plugins version is installed'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__version_result["result"] == [monitoring_plugins__version]'
+        fail_msg: 'Installed: {{ __molecule__version_result["result"] }}'
