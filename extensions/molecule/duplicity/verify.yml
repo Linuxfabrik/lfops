@@ -13,6 +13,14 @@
     - name: 'duplicity --version'
       ansible.builtin.command: '/opt/python-venv/duplicity/bin/duplicity --version'
       changed_when: false
+      register: '__molecule__duplicity_version_result'
+
+    # prepare.yml left a venv with duplicity 3.2.0.2 behind. Older versions than 3.2.1 fail every
+    # run after a full backup that was aborted before its manifest.
+    - name: 'Assert that the role upgraded the old duplicity'
+      ansible.builtin.assert:
+        that: '__molecule__duplicity_version_result["stdout"].split()[1] is version("3.2.1", ">=")'
+        fail_msg: '{{ __molecule__duplicity_version_result | to_json }}'
 
     # duba maps argparse's SystemExit to its own exit code 221, so judge the output, not the rc.
     - name: 'duba --help'

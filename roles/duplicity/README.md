@@ -310,6 +310,10 @@ duplicity__timer_enabled: true
 
 * The duplicity venv was built with Python 3.6, which RHEL 8 hosts set up by older versions of the role still have. Run the whole `duplicity` playbook, not only the role's templates: the `python_venv` role rebuilds the venv with Python 3.11.
 
+**duplicity fails every night with `AssertionError` in `get_sorted_chains`**
+
+* A full backup was aborted before it finished, and the duplicity in the venv is too old to clean up after it. Run the whole `duplicity` playbook, not only the role's templates: the `python_venv` role upgrades duplicity, and the next backup removes the leftovers of the aborted one and starts over.
+
 **`duba restore` aborts with exit code 213, or duplicity fails with `No space left on device` or exit code 35**
 
 * The temp dir is too small for the restore. Run `duba restore --dry-run <path>` to see the space needed, and set `TMPDIR` to a dir on a filesystem with enough free space, e.g. `mkdir --mode=0700 /root/duba-tmp && TMPDIR=/root/duba-tmp duba restore <path>`. A `--time` shortly after a full backup reads fewer backup sets and needs less space.

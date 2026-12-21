@@ -27,3 +27,32 @@
       register: '__molecule__gpg_locked_result'
       failed_when: '"Connection timed out" not in __molecule__gpg_locked_result["stderr"]'
       when: 'ansible_facts["os_family"] == "RedHat" and ansible_facts["distribution_major_version"] is version("10", ">=")'
+
+
+# Hosts set up by earlier versions of the role still run the duplicity that was current back then,
+# and the role has to upgrade it. python3.13 comes from EPEL on RHEL 10, which is not enabled
+# yet, so that platform starts without a venv.
+- name: 'Leave a venv with an old duplicity behind'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+  vars:
+    __molecule__python: '{{ (ansible_facts["os_family"] == "RedHat") | ternary("python3.11", "python3") }}'
+    __molecule__python_package: '{{ (ansible_facts["os_family"] == "RedHat") | ternary("python3.11", "python3-venv") }}'
+  tasks:
+
+    - name: 'Install {{ __molecule__python_package }}'
+      ansible.builtin.package:
+        name: '{{ __molecule__python_package }}'
+        state: 'present'
+      when: 'not (ansible_facts["os_family"] == "RedHat" and ansible_facts["distribution_major_version"] is version("10", ">="))'
+
+    - name: 'Build /opt/python-venv/duplicity with duplicity 3.2.0.2'
+      ansible.builtin.shell: |
+        set -e
+        mkdir --parents /opt/python-venv
+        {{ __molecule__python }} -m venv --system-site-packages /opt/python-venv/duplicity
+        /opt/python-venv/duplicity/bin/pip install --no-deps --only-binary duplicity duplicity==3.2.0.2
+      args:
+        creates: '/opt/python-venv/duplicity/bin/duplicity'
+      when: 'not (ansible_facts["os_family"] == "RedHat" and ansible_facts["distribution_major_version"] is version("10", ">="))'
