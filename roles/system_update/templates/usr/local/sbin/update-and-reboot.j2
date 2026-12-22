@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # {{ ansible_managed }}
-# 2026121301
+# 2026122201
 
 # Apply all available updates, then request a reboot if one is needed by dropping a
 # file into the /run/schedule-reboot spool. This script never reboots itself; the
@@ -89,6 +89,28 @@ last_txn_id () {
     # yields an empty id on both sides, which compares equal and is correct.
     # Verified against dnf 4.7 (Rocky 8), 4.14 (Rocky 9) and 4.20 (Rocky 10).
     yum history list 2> /dev/null | awk '$1 ~ /^[0-9]+$/ { print $1; exit }'
+}
+
+yum_update () {
+    # the update itself; "$@" takes further options. Writes stderr to
+    # $WORKDIR/system-update-stderr.
+    yum -y update {{ system_update__cache_only | bool | ternary("--cacheonly --setopt=metadata_timer_sync=0", "") }} "$@" 1> /dev/null 2> "$WORKDIR/system-update-stderr"
+}
+
+has_dependency_problem () {
+    # whether the last yum_update could not resolve the dependencies of the packages to
+    # install. dnf then lists each of them as " Problem: ..." or " Problem <n>: ..." on
+    # stderr (_format_resolve_problems() in dnf/util.py; LC_ALL=C above keeps the wording):
+    # after "Error:" if it gave up, which is before it installs anything, and as a warning
+    # if --nobest let it go on without the affected packages.
+    # Verified against dnf 4.7 (Rocky 8), 4.14 (Rocky 9) and 4.20 (Rocky 10).
+    grep --quiet --extended-regexp '^ Problem( [0-9]+)?: ' "$WORKDIR/system-update-stderr"
+}
+
+fail_update () {
+    log "System update failed: $(<"$WORKDIR/system-update-stderr")"
+    send_msg "$SUBJECT_PREFIX - System update failed" "$(<"$WORKDIR/system-update-stderr")"
+    exit 1
 }
 {% endif %}
 
@@ -278,11 +300,44 @@ if ! makecache_with_retry; then
 fi
 {% endif %}
 TXN_BEFORE=$(last_txn_id)
-if ! yum -y update {{ system_update__cache_only | bool | ternary("--cacheonly --setopt=metadata_timer_sync=0", "") }} 1> /dev/null 2> "$WORKDIR/system-update-stderr"; then
-    log "System update failed: $(<"$WORKDIR/system-update-stderr")"
-    send_msg "$SUBJECT_PREFIX - System update failed" "$(<"$WORKDIR/system-update-stderr")"
-    exit 1
-fi
+
+# A package can reach the mirrors before the packages it depends on, for example an
+# sssd-idp in AppStream that needs an sssd-common BaseOS does not have yet. The dnf.conf of
+# the Red Hat family sets best=True, so dnf then installs nothing at all, and the host
+# would go without every update of the day. So refresh the metadata and try again every
+# DEPENDENCY_RETRY_INTERVAL minutes, for DEPENDENCY_RETRY_MINUTES at most, and after that
+# update with --nobest, which leaves the affected packages out and installs the rest, as
+# apt-get upgrade does on its own ("kept back"). The next run picks them up.
+# * --refresh, because makecache keeps metadata that has not expired, and would not see
+#   what the mirrors got in the meantime.
+# * --skip-broken does not help, it keeps best=True.
+# * the reboot waits for this script (Before=schedule-reboot.service), so the minutes
+#   spent here delay it. With --cacheonly there is nothing to wait for.
+# Verified against dnf 4.7 (Rocky 8), 4.14 (Rocky 9) and 4.20 (Rocky 10).
+DEPENDENCY_RETRY_INTERVAL=5
+DEPENDENCY_RETRY_MINUTES={{ system_update__cache_only | bool | ternary(0, system_update__dependency_retry_minutes | int) }}
+# what dnf could not resolve and left out; leads the update mail
+SKIPPED_REPORT=''
+WAITED_MINUTES=0
+until yum_update; do
+    has_dependency_problem || fail_update
+    REMAINING_MINUTES=$((DEPENDENCY_RETRY_MINUTES - WAITED_MINUTES))
+    if [ "$REMAINING_MINUTES" -le 0 ]; then
+        log "Updating without the packages whose dependencies cannot be resolved: $(<"$WORKDIR/system-update-stderr")"
+        yum_update --nobest || fail_update
+        # empty if the dependencies turned up between the two calls
+        if has_dependency_problem; then
+            SKIPPED_REPORT="Not all updates were installed: dnf could not resolve the dependencies of some packages and left them out. The next run tries again.
+$(<"$WORKDIR/system-update-stderr")"
+        fi
+        break
+    fi
+    [ "$REMAINING_MINUTES" -gt "$DEPENDENCY_RETRY_INTERVAL" ] && REMAINING_MINUTES=$DEPENDENCY_RETRY_INTERVAL
+    log "Dependencies cannot be resolved, the mirrors may be out of sync; trying again in $REMAINING_MINUTES minute(s): $(<"$WORKDIR/system-update-stderr")"
+    sleep "$((REMAINING_MINUTES * 60))"
+    WAITED_MINUTES=$((WAITED_MINUTES + REMAINING_MINUTES))
+    makecache_with_retry --refresh || log "Metadata refresh failed: $(<"$WORKDIR/makecache-stderr")"
+done
 
 TXN_AFTER=$(last_txn_id)
 if [ "$TXN_AFTER" = "$TXN_BEFORE" ]; then
@@ -292,6 +347,11 @@ if [ "$TXN_AFTER" = "$TXN_BEFORE" ]; then
 else
     UPDATED=1
     TXN_REPORT=$(yum history info "$TXN_AFTER")
+fi
+if [ -n "$SKIPPED_REPORT" ]; then
+    TXN_REPORT="$SKIPPED_REPORT
+
+$TXN_REPORT"
 fi
 {% endif %}
 
@@ -509,6 +569,16 @@ fi
 post_update_code
 {% endif %}
 
+{% if ansible_facts['os_family'] == 'RedHat' %}
+# packages left out are reported even if nothing else was installed, otherwise a
+# dependency that never turns up would go unnoticed.
+if [ "$UPDATED" -eq 0 ] && [ -n "$SKIPPED_REPORT" ]; then
+    log "No packages were changed, some were skipped"
+    send_msg "$SUBJECT_PREFIX - System update skipped packages" "$TXN_REPORT"
+    exit 0
+fi
+{% endif %}
+
 # stay quiet on an update day that had nothing to apply, the same way the security lane
 # does. the reboot checks above still ran, so a reboot carried over from an earlier
 # window is picked up either way; only the mail is suppressed.
@@ -519,7 +589,7 @@ fi
 
 {% if ansible_facts['os_family'] == 'RedHat' %}
 log "System updated, no reboot required"
-send_msg "$SUBJECT_PREFIX - System updated without Reboot" "$TXN_REPORT"
+send_msg "$SUBJECT_PREFIX - System updated without Reboot${SKIPPED_REPORT:+, packages skipped}" "$TXN_REPORT"
 {% endif %}
 
 {% if ansible_facts['os_family'] == 'Debian' %}

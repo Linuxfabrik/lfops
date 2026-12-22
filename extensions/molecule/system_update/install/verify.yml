@@ -12,6 +12,8 @@
 # so the second run lands on a host that is genuinely up to date and must stay quiet.
 # The host runs the AIDE check of the aide role, and both lanes find changes in their check
 # before the update, so each has to mail the AIDE report itself, not only where it is kept.
+# On the Red Hat family, the regular lane then meets packages whose dependencies cannot be
+# resolved: it has to wait and try again, install what got resolvable, skip the rest and say so.
 # The role removes the scratch files earlier versions left in /tmp, and no run of any lane
 # leaves its own behind.
 #
@@ -891,6 +893,267 @@
       ansible.builtin.file:
         path: '/etc/molecule-system_update.conf.rpmnew'
         state: 'absent'
+
+    # The regular lane on the Red Hat family against a fixture repository with packages whose
+    # dependencies cannot be resolved, as mirrors that are out of sync offer them:
+    # * lfops-update-test-app 1.0 is installed and the repository offers 2.0, which needs
+    #   lfops-update-test-lib 2.0. That one only reaches the repository once the lane waits,
+    #   so the lane has to refresh the metadata before it tries again, and install both.
+    # * lfops-update-test-broken 1.0 is installed and the repository offers 2.0, which needs
+    #   a package nothing provides. The lane has to leave it out, say so, and succeed.
+    # The host is up to date at this point, so a second run finds nothing but the broken
+    # package, and still has to report it. Whether a run mails its report itself or hands it
+    # to the reboot request depends on whether the host needs a reboot, so both are read.
+    # Verified against dnf 4.7 (Rocky 8), 4.14 (Rocky 9) and 4.20 (Rocky 10), in containers.
+    - block:
+
+      - name: 'dnf install createrepo_c rpm-build'
+        ansible.builtin.package:
+          name:
+            - 'createrepo_c'
+            - 'rpm-build'
+          state: 'present'
+
+      - name: 'mkdir -p the fixture directories'
+        ansible.builtin.file:
+          path: '{{ item }}'
+          state: 'directory'
+          owner: 'root'
+          group: 'root'
+          mode: 0o755
+        loop:
+          - '/root/lfops-update-test/SPECS'
+          - '/root/lfops-update-test/repo'
+
+      - name: 'Deploy /root/lfops-update-test/SPECS/lfops-update-test.spec'
+        ansible.builtin.copy:
+          content: |
+            Name:      %{pkgname}
+            Version:   %{pkgversion}
+            Release:   1
+            Summary:   LFOps fixture for the system_update regular lane
+            License:   Unlicense
+            BuildArch: noarch
+            %if 0%{?needs:1}
+            Requires:  %{needs}
+            %endif
+
+            %description
+            Fixture for the system_update regular lane test.
+
+            %files
+          dest: '/root/lfops-update-test/SPECS/lfops-update-test.spec'
+          owner: 'root'
+          group: 'root'
+          mode: 0o644
+
+      - name: 'rpmbuild {{ item["name"] }}-{{ item["version"] }}'
+        ansible.builtin.command: >-
+          rpmbuild
+          --define "_topdir /root/lfops-update-test"
+          --define "pkgname {{ item["name"] }}"
+          --define "pkgversion {{ item["version"] }}"
+          {{ item["defines"] }}
+          -bb /root/lfops-update-test/SPECS/lfops-update-test.spec
+        args:
+          creates: '/root/lfops-update-test/RPMS/noarch/{{ item["name"] }}-{{ item["version"] }}-1.noarch.rpm'
+        loop:
+          - name: 'lfops-update-test-app'
+            version: '1.0'
+            defines: '--define "needs lfops-update-test-lib = 1.0"'
+          - name: 'lfops-update-test-app'
+            version: '2.0'
+            defines: '--define "needs lfops-update-test-lib = 2.0"'
+          - name: 'lfops-update-test-broken'
+            version: '1.0'
+            defines: ''
+          - name: 'lfops-update-test-broken'
+            version: '2.0'
+            defines: '--define "needs lfops-update-test-missing"'
+          - name: 'lfops-update-test-lib'
+            version: '1.0'
+            defines: ''
+          - name: 'lfops-update-test-lib'
+            version: '2.0'
+            defines: ''
+
+      - name: 'cp the offered packages into the fixture repository'
+        ansible.builtin.copy:
+          remote_src: true
+          src: '/root/lfops-update-test/RPMS/noarch/{{ item }}'
+          dest: '/root/lfops-update-test/repo/{{ item }}'
+          owner: 'root'
+          group: 'root'
+          mode: 0o644
+        loop:
+          - 'lfops-update-test-app-2.0-1.noarch.rpm'
+          - 'lfops-update-test-broken-2.0-1.noarch.rpm'
+
+      - name: 'createrepo_c /root/lfops-update-test/repo'
+        ansible.builtin.command: 'createrepo_c /root/lfops-update-test/repo'
+        args:
+          creates: '/root/lfops-update-test/repo/repodata/repomd.xml'
+
+      - name: 'dnf install the outdated fixture packages'
+        ansible.builtin.package:
+          name:
+            - '/root/lfops-update-test/RPMS/noarch/lfops-update-test-app-1.0-1.noarch.rpm'
+            - '/root/lfops-update-test/RPMS/noarch/lfops-update-test-broken-1.0-1.noarch.rpm'
+            - '/root/lfops-update-test/RPMS/noarch/lfops-update-test-lib-1.0-1.noarch.rpm'
+          state: 'present'
+          disable_gpg_check: true
+
+      - name: 'Deploy /etc/yum.repos.d/lfops-update-test.repo'
+        ansible.builtin.copy:
+          content: |
+            # Fixture repository for the system_update regular lane test.
+            [lfops-update-test]
+            name=lfops-update-test
+            baseurl=file:///root/lfops-update-test/repo
+            enabled=1
+            gpgcheck=0
+          dest: '/etc/yum.repos.d/lfops-update-test.repo'
+          owner: 'root'
+          group: 'root'
+          mode: 0o644
+
+      - name: 'rm the mailbox and the reboot request, so they only hold what the run leaves'
+        ansible.builtin.file:
+          path: '{{ item }}'
+          state: 'absent'
+        loop:
+          - '/run/schedule-reboot/system_update'
+          - '/var/mail/root'
+
+      - name: 'date +%s (start of the run that waits)'
+        ansible.builtin.command: 'date +%s'
+        register: '__molecule__dependency_since_result'
+        changed_when: false
+
+      # only once the lane waits: published before its first attempt, the dependency would be
+      # there from the start, and the refresh before the next attempt would prove nothing
+      - name: 'Publish lfops-update-test-lib 2.0 as soon as the lane waits, in the background'
+        ansible.builtin.shell: >-
+          until grep --quiet 'trying again in'
+          <<< "$(journalctl --unit=update-and-reboot.service --since=@{{ __molecule__dependency_since_result["stdout"] }} --output=cat --no-pager)";
+          do sleep 2; done;
+          cp /root/lfops-update-test/RPMS/noarch/lfops-update-test-lib-2.0-1.noarch.rpm /root/lfops-update-test/repo/
+          && createrepo_c /root/lfops-update-test/repo
+        args:
+          executable: '/bin/bash'
+        async: 900
+        poll: 0
+        changed_when: false
+
+      - name: 'systemctl start update-and-reboot.service (one dependency arrives late, one never)' # noqa command-instead-of-module (need to run the oneshot and read its Result)
+        ansible.builtin.command: 'systemctl start update-and-reboot.service'
+        changed_when: false
+
+      - name: 'systemctl show --property=Result update-and-reboot.service (run that waits)' # noqa command-instead-of-module (no module reads a oneshot Result)
+        ansible.builtin.command: 'systemctl show --property=Result --value update-and-reboot.service'
+        register: '__molecule__dependency_wait_result'
+        changed_when: false
+
+      - name: 'journalctl --unit=update-and-reboot.service (run that waits)' # noqa command-instead-of-module (no module reads the journal)
+        ansible.builtin.command: 'journalctl --unit=update-and-reboot.service --since=@{{ __molecule__dependency_since_result["stdout"] }} --output=cat --no-pager'
+        register: '__molecule__dependency_wait_journal_result'
+        changed_when: false
+
+      - name: 'Gather the package facts'
+        ansible.builtin.package_facts:  # yamllint disable-line rule:empty-values
+
+      # Postfix delivers asynchronously, hence the retries
+      - name: 'grep the skipped package in /var/mail/root and /run/schedule-reboot/system_update (run that waits)'
+        ansible.builtin.command: 'grep --quiet --no-messages --fixed-strings "{{ __molecule__dependency_problem }}" /var/mail/root /run/schedule-reboot/system_update'
+        register: '__molecule__dependency_wait_report_result'
+        until: '__molecule__dependency_wait_report_result["rc"] == 0'
+        retries: 12
+        delay: 5
+        changed_when: false
+        failed_when: false
+        vars:
+          __molecule__dependency_problem: 'nothing provides lfops-update-test-missing'
+
+      - name: 'Assert the lane waited, installed what got resolvable, skipped the rest and reported it'
+        ansible.builtin.assert:
+          that:
+            - '__molecule__dependency_wait_result["stdout"] == "success"'
+            - '"trying again in 1 minute(s)" in __molecule__dependency_wait_journal_result["stdout"]'
+            - '"Updating without the packages whose dependencies cannot be resolved" in __molecule__dependency_wait_journal_result["stdout"]'
+            - 'ansible_facts["packages"]["lfops-update-test-app"][0]["version"] == "2.0"'
+            - 'ansible_facts["packages"]["lfops-update-test-lib"][0]["version"] == "2.0"'
+            - 'ansible_facts["packages"]["lfops-update-test-broken"][0]["version"] == "1.0"'
+            - '__molecule__dependency_wait_report_result["rc"] == 0'
+
+      - name: 'rm the mailbox and the reboot request, so they only hold what the next run leaves'
+        ansible.builtin.file:
+          path: '{{ item }}'
+          state: 'absent'
+        loop:
+          - '/run/schedule-reboot/system_update'
+          - '/var/mail/root'
+
+      - name: 'date +%s (start of the run with only the broken package left)'
+        ansible.builtin.command: 'date +%s'
+        register: '__molecule__dependency_since_result'
+        changed_when: false
+
+      - name: 'systemctl start update-and-reboot.service (only the broken package is left)' # noqa command-instead-of-module (need to run the oneshot and read its Result)
+        ansible.builtin.command: 'systemctl start update-and-reboot.service'
+        changed_when: false
+
+      - name: 'systemctl show --property=Result update-and-reboot.service (only the broken package is left)' # noqa command-instead-of-module (no module reads a oneshot Result)
+        ansible.builtin.command: 'systemctl show --property=Result --value update-and-reboot.service'
+        register: '__molecule__dependency_skip_result'
+        changed_when: false
+
+      - name: 'journalctl --unit=update-and-reboot.service (only the broken package is left)' # noqa command-instead-of-module (no module reads the journal)
+        ansible.builtin.command: 'journalctl --unit=update-and-reboot.service --since=@{{ __molecule__dependency_since_result["stdout"] }} --output=cat --no-pager'
+        register: '__molecule__dependency_skip_journal_result'
+        changed_when: false
+
+      - name: 'grep the skipped package in /var/mail/root and /run/schedule-reboot/system_update (only the broken package is left)'
+        ansible.builtin.command: 'grep --quiet --no-messages --fixed-strings "{{ __molecule__dependency_problem }}" /var/mail/root /run/schedule-reboot/system_update'
+        register: '__molecule__dependency_skip_report_result'
+        until: '__molecule__dependency_skip_report_result["rc"] == 0'
+        retries: 12
+        delay: 5
+        changed_when: false
+        failed_when: false
+        vars:
+          __molecule__dependency_problem: 'nothing provides lfops-update-test-missing'
+
+      # a run that changed nothing is otherwise quiet, see the second run above
+      - name: 'Assert the lane changed nothing, and still reported the skipped package'
+        ansible.builtin.assert:
+          that:
+            - '__molecule__dependency_skip_result["stdout"] == "success"'
+            - '"No packages were changed in this run" in __molecule__dependency_skip_journal_result["stdout"]'
+            - '__molecule__dependency_skip_report_result["rc"] == 0'
+
+      always:
+
+      - name: 'rm -f /etc/yum.repos.d/lfops-update-test.repo'
+        ansible.builtin.file:
+          path: '/etc/yum.repos.d/lfops-update-test.repo'
+          state: 'absent'
+
+      - name: 'dnf remove the fixture packages'
+        ansible.builtin.package:
+          name:
+            - 'lfops-update-test-app'
+            - 'lfops-update-test-broken'
+            - 'lfops-update-test-lib'
+          state: 'absent'
+
+      # the next verify pass has to publish lfops-update-test-lib 2.0 anew
+      - name: 'rm -rf /root/lfops-update-test'
+        ansible.builtin.file:
+          path: '/root/lfops-update-test'
+          state: 'absent'
+
+      when:
+        - 'ansible_facts["os_family"] == "RedHat"'
 
     # every lane ran above, on Rocky the security lane with a transaction. Each run keeps its
     # scratch files in a directory of its own and removes it on exit, so nothing is left.
