@@ -24,7 +24,8 @@ Reboots are not performed by the update scripts themselves. They are delegated t
 * **Packages the update leaves unused are removed on Debian and Ubuntu.** After the upgrade, the regular lane removes the packages that became auto-removable in this run, typically libraries replaced by a renamed package, like unattended-upgrades does with `Remove-New-Unused-Dependencies`, and with the same checks as the kernel removal. Packages that were unused before the run stay installed; remove them with `apt autoremove` if they are not needed.
 * **An interrupted dpkg is repaired on Debian and Ubuntu.** If an earlier dpkg run was cut short, for example by a crash or a reboot from outside the window, the regular lane runs `dpkg --configure -a` before the update, keeping the existing configuration files, instead of failing on every run until someone repairs the host by hand.
 * **The regular lane waits for the package manager.** If another process holds the apt or dpkg lock, for example an Ansible run or an admin in `apt`, the regular lane and its update check (`notify-and-schedule`) wait up to 10 minutes for it on Debian and Ubuntu instead of failing. If the update check still cannot refresh the package lists, it sends a "System update check failed" mail instead of announcing updates from stale lists.
-* **A failed update stops the run.** A metadata refresh, a removal of packages or an upgrade that exits non-zero sends a "System update failed" mail with the error output, which also goes to the journal of the unit, and ends the run, on both families. Nothing downstream happens: no AIDE re-baseline, no reboot request, and no success mail for a host that is left half-configured.
+* **Updates whose dependencies cannot be resolved are retried, then skipped, on Rocky.** A package can reach the mirrors before the packages it depends on, and dnf then refuses the whole update. The regular lane refreshes the metadata and tries again every 5 minutes, for `system_update__dependency_retry_minutes` at most. After that it installs all other updates and leaves the affected packages to the next run. The mail about the update or the reboot then starts with what dnf could not resolve, and is also sent if nothing else was installed; the unit does not fail. The reboot waits for the update, so it is late by the minutes spent retrying. On Debian and Ubuntu, apt keeps such packages back on its own.
+* **A failed update stops the run.** A metadata refresh, a removal of packages or an upgrade that exits non-zero for any other reason sends a "System update failed" mail with the error output, which also goes to the journal of the unit, and ends the run, on both families. Nothing downstream happens: no AIDE re-baseline, no reboot request, and no success mail for a host that is left half-configured.
 * **AIDE is re-baselined only when a check right before the update was clean.** If the host runs the AIDE check of the [aide](https://github.com/Linuxfabrik/lfops/tree/main/roles/aide) role (`aidecheck.timer` is active), the update runs an AIDE check before it installs anything, and if the update changed packages and that check was clean, it refreshes the AIDE database afterwards, so the next check does not flag every file the update touched. This applies to the regular and the security lane alike. If the check reports changes, the database is left untouched, and an "AIDE reported changes" mail carries the report, cut off after 64 KiB. The whole report is kept at `/var/log/aide/aide.log-pre-system-update` (regular lane) or `/var/log/aide/aide.log-pre-security-update` (security lane). Drift that predates the update, an intrusion included, is never accepted as the new baseline. If the check cannot run at all, for example without an AIDE database, the database is left untouched as well, and a separate "AIDE check failed" mail quotes the error.
 
 
@@ -58,6 +59,12 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 * Whether to install updates from cache only. This implies to have the cache built beforehand.
 * Type: Bool.
 * Default: `false`
+
+`system_update__dependency_retry_minutes`
+
+* How many minutes the regular lane keeps trying, every 5 minutes, when dnf cannot resolve the dependencies of the updates, before it installs the updates without the affected packages. The reboot of that night is late by the time spent, so keep it below the distance to the next host that must not reboot at the same time. With `0`, the affected packages are skipped right away. Rocky Linux only, and without effect if `system_update__cache_only` is set.
+* Type: Number.
+* Default: `30`
 
 `system_update__mail_from`
 
@@ -183,6 +190,7 @@ Example:
 ```yaml
 # optional
 system_update__cache_only: true
+system_update__dependency_retry_minutes: 10
 system_update__mail_from: 'noreply@example.com'
 system_update__mail_new_configfiles_enabled: true
 system_update__mail_recipients_new_configfiles:

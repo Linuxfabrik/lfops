@@ -27,6 +27,15 @@ argument_specs:
         default: false
         description: 'Install updates from cache only. Requires the cache to be built beforehand.'
 
+      system_update__dependency_retry_minutes:
+        type: 'int'
+        required: false
+        default: 30
+        description: >-
+          Rocky Linux only. How many minutes the regular lane keeps trying, every 5
+          minutes, when the dependencies of the updates cannot be resolved, before it
+          skips the affected packages. The reboot waits that long.
+
       system_update__mail_from:
         type: 'str'
         required: false

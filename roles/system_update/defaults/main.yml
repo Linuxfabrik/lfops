@@ -1,4 +1,5 @@
 system_update__cache_only: false
+system_update__dependency_retry_minutes: 30
 system_update__mail_from: '{{ mailto_root__from }}'
 system_update__mail_new_configfiles_enabled: false
 system_update__mail_recipients_new_configfiles: '{{ mailto_root__to }}'

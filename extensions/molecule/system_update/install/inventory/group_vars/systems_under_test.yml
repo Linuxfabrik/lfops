@@ -19,6 +19,10 @@ postfix__relayhost: 'mail.example.com'
 # timer fires mid-test.
 schedule_reboot__reboot_time__group_var: '03:00'
 
+# verify.yml runs the regular lane against packages whose dependencies cannot be resolved.
+# One minute is enough to see it wait, refresh the metadata and try again.
+system_update__dependency_retry_minutes: 1
+
 # Make the two update hooks observable. Both lanes render them, so the markers are
 # what verify.yml reads to tell whether a lane reached them. /var/tmp rather than
 # /tmp or /run, because the markers have to survive the reboot in verify.yml.
