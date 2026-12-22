@@ -16,7 +16,7 @@ This role is compatible with the following MariaDB versions:
 * 11.4 LTS
 * 11.8 LTS
 
-The role provides the `mariadb_server:upgrade` tag to update the MariaDB server. The tag upgrades to the newest available version, therefore make sure to switch the module stream or update the repository (optionally using the [linuxfabrik.lfops.repo_mariadb](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_mariadb) role).
+The role provides the `mariadb_server:upgrade` tag to update the MariaDB server. The tag upgrades to the newest available version, therefore make sure to switch the module stream or update the repository (optionally using the [linuxfabrik.lfops.repo_mariadb](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_mariadb) role). A run without the tag leaves an installed MariaDB server on its version, also after the repository was switched.
 
 By default, Ansible runs each task on all hosts affected by a play before starting the next task on any host, using 5 forks. This role manages one MariaDB host at a time (serially), e.g. to make cluster management as reliable and save as possible.
 
@@ -121,7 +121,7 @@ Manual steps:
 * Not run by default, only when the tag is given explicitly.
 * Remove old mariadb-server package.
 * Install latest mariadb-server.
-* Update mariadb-client, mariadb-common, mariadb-shared on Red Hat.
+* Update all other installed MariaDB packages and galera-4 on Red Hat.
 * Deploy MariaDB server configuration file.
 * Deploy MariaDB logrotate configuration file.
 * Enable/Disable `mariadb.service`.

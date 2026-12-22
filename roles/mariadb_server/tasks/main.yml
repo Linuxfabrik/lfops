@@ -62,16 +62,23 @@
     retries: 3 # ride out a brief outage of the package repository
     delay: 10
 
-  - name: 'Update mariadb-client, mariadb-common, mariadb-shared on Red Hat'
+  - name: 'Get the list of installed packages (to update the other MariaDB packages)'
+    ansible.builtin.package_facts:  # yamllint disable-line rule:empty-values
+    check_mode: false # run task even if `--check` is specified
+    when:
+      - 'ansible_facts["os_family"] == "RedHat"'
+
+  # The packages of the MariaDB repository only require each other without a version, so dnf
+  # leaves every MariaDB-* package that the new server does not pull in on the old release:
+  # MariaDB-client-compat always, and MariaDB-backup, the storage engines and the plugins if
+  # installed. All of them are named MariaDB-* and are released together with the server, so
+  # every installed one is updated. The packages of the distribution follow the server through
+  # their versioned requirements. Verified with MariaDB 11.4.14 to 11.8.10 from the MariaDB
+  # repository, ansible-core 2.16 and dnf 4.20 on Rocky 10.
+  - name: 'Update the other MariaDB packages and galera-4 on Red Hat' # noqa package-latest (latest is necessary for upgrade)
     ansible.builtin.dnf:
       # `mariadb-*` sadly does not work with update_only
-      name:
-        - 'MariaDB-client'
-        - 'MariaDB-common'
-        - 'MariaDB-shared'
-        - 'mariadb-client'
-        - 'mariadb-common'
-        - 'mariadb-shared'
+      name: '{{ (ansible_facts["packages"].keys() | select("ansible.builtin.match", "MariaDB-") | sort) + ["galera-4", "mariadb-client", "mariadb-common", "mariadb-shared"] }}'
       update_only: true # only update already installed packages
       state: 'latest'
     retries: 3 # ride out a brief outage of the package repository
@@ -87,6 +94,18 @@
 
 - block:
 
+  # The packages of the MariaDB repository are named MariaDB-server and MariaDB-backup and only
+  # provide the lower-case names. The dnf module then does not see them as installed, and
+  # `state: present` moves an installed one to the newest release of the repository on every
+  # run: on its own, without mariadb-upgrade and without the other MariaDB packages, also
+  # across release series once repo_mariadb__version is raised. An installed server is
+  # therefore left alone here; mariadb_server:upgrade updates it. Verified with MariaDB
+  # 11.4.14 and 11.8.10 from the MariaDB repository, ansible-core 2.16 and dnf 4.20 on
+  # Rocky 10.
+  - name: 'Get the list of installed packages (to leave an installed MariaDB alone)'
+    ansible.builtin.package_facts:  # yamllint disable-line rule:empty-values
+    check_mode: false # run task even if `--check` is specified
+
   - name: 'Install mariadb-server'
     ansible.builtin.package:
       name:
@@ -94,17 +113,20 @@
       state: 'present'
     retries: 3 # ride out a brief outage of the package repository
     delay: 10
+    when:
+      - '"MariaDB-server" not in ansible_facts["packages"]'
+      - '"mariadb-server" not in ansible_facts["packages"]'
 
+  # mariadb-backup and socat are required for `wsrep_sst_method='mariabackup'`, rsync for
+  # `wsrep_sst_method='rsync'`
   - name: 'Optionally install galera-4, mariadb-backup, rsync and socat'
     ansible.builtin.package:
-      name:
-        - 'galera-4'
-        - 'mariadb-backup' # required for `wsrep_sst_method='mariabackup'`
-        - 'rsync' # required for `wsrep_sst_method='rsync'`
-        - 'socat' # required for `wsrep_sst_method='mariabackup'`
+      name: '{{ ["galera-4", "rsync", "socat"] + (__mariadb_server__backup_installed | ternary([], ["mariadb-backup"])) }}'
       state: 'present'
     retries: 3 # ride out a brief outage of the package repository
     delay: 10
+    vars:
+      __mariadb_server__backup_installed: '{{ ["MariaDB-backup", "mariadb-backup"] | intersect(ansible_facts["packages"].keys()) | length > 0 }}'
     when:
       - 'mariadb_server__cnf_wsrep_on is true'
 
