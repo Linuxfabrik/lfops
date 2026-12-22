@@ -161,6 +161,21 @@ CACHE_DIR = os.environ.get('XDG_RUNTIME_DIR', '/tmp')  # nosec B108 - cache file
 CACHE_FILE = os.path.join(CACHE_DIR, 'lfops_bitwarden_cache.json')
 CACHE_VERSION = 2026032701
 
+# How many Ansible runs the cache remembers as having synced (`sync_run_ids`) and as
+# having seen the vault unlocked (`unlocked_run_ids`). It has to be more than one,
+# because playbooks run in parallel on one controller share the cache: while it held a
+# single ID, each run took the ID of the other one for a sign that it had not synced
+# yet, so two runs synced the vault on every lookup in turn.
+# The lists are capped instead of pruned by looking up in /proc which runs are still
+# alive, since a run in another PID namespace (a container that shares the cache
+# directory) would look dead and bring the mutual syncing back. A run that drops out of
+# a full list syncs once more and is back in it; the ID of a finished run does no harm,
+# as its PID and start time do not come back.
+# Both keys came without a new CACHE_VERSION: a cache written before lacks them, which
+# reads as "no run has synced yet", and its former `sync_run_id` and `unlocked_run_id`
+# are ignored.
+MAX_RUN_IDS = 32
+
 # how long a process waits for another one to finish its sync, search and create. covers a
 # sync that needs all attempts of SYNC_RETRY_DELAYS, each of which can run into the timeout
 # of open_url.
@@ -395,6 +410,25 @@ class Bitwarden:
         except OSError:
             display.vvv(f'lfbw - failed to save cache to {CACHE_FILE}')
 
+    def _is_run_known(self, key, run_id):
+        """Whether the cache lists the Ansible run under `key`."""
+        run_ids = self._cache.get(key)
+        return run_id is not None and isinstance(run_ids, list) and run_id in run_ids
+
+    def _remember_run(self, key, run_id):
+        """List the Ansible run under `key`, keeping the other runs, see MAX_RUN_IDS.
+
+        The caller saves the cache.
+        """
+        if run_id is None:
+            return
+        run_ids = self._cache.get(key)
+        if not isinstance(run_ids, list):
+            run_ids = []
+        if run_id not in run_ids:
+            run_ids.append(run_id)
+        self._cache[key] = run_ids[-MAX_RUN_IDS:]
+
     def _get_template(self, template_name):
         """Return a template from cache, fetching from API on first use.
         Templates are static API schema definitions that never change.
@@ -432,16 +466,17 @@ class Bitwarden:
         2026.10.0). As every lookup holds the mutex while it asks, the lookups of a run
         waited for each other at that pace.
 
-        With a `run_id`, a vault seen unlocked in this run is taken as unlocked. A vault
-        locked later in the run fails the next API call instead, see `_api_call()`.
-        Without one, `bw serve` is asked on every call.
+        With a `run_id`, a vault seen unlocked in this run is taken as unlocked, whatever
+        other runs asked in the meantime. A vault locked later in the run fails the next
+        API call instead, see `_api_call()`. Without one, `bw serve` is asked on every
+        call.
         """
-        if run_id is not None and self._cache.get('unlocked_run_id') == run_id:
+        if self._is_run_known('unlocked_run_ids', run_id):
             display.vvv('lfbw - status check skipped, unlocked in this run')
             return 'unlocked'
         status = self.status
         if status == 'unlocked' and run_id is not None:
-            self._cache['unlocked_run_id'] = run_id
+            self._remember_run('unlocked_run_ids', run_id)
             self._save_cache()
         return status
 
@@ -465,13 +500,14 @@ class Bitwarden:
         """Pull the latest vault data from server and repopulate the items cache.
 
         With a `run_id` (the lookup passes one that identifies the Ansible run), syncs
-        once per run, since listing all items takes `bw serve` up to half a minute.
-        Without one, syncs only if the last sync was more than `interval` seconds ago.
-        `force` syncs in any case. A failed sync is tried again after each of the
+        once per run, since listing all items takes `bw serve` up to half a minute. A
+        sync of another run, or one without a `run_id`, does not make this run sync
+        again. Without one, syncs only if the last sync was more than `interval` seconds
+        ago. `force` syncs in any case. A failed sync is tried again after each of the
         `retry_delays` seconds. Returns whether it synced.
         """
         if not force and self._cache.get('items') is not None:
-            if run_id is not None and self._cache.get('sync_run_id') == run_id:
+            if self._is_run_known('sync_run_ids', run_id):
                 display.vvv('lfbw - sync skipped, already synced in this run')
                 return False
             if (
@@ -499,7 +535,7 @@ class Bitwarden:
                 )
                 time.sleep(delay)
         self._cache['items'] = items
-        self._cache['sync_run_id'] = run_id
+        self._remember_run('sync_run_ids', run_id)
         self._cache['sync_timestamp'] = time.time()
         display.vvv(f'lfbw - sync complete, cached {len(self._cache["items"])} items')
         self._save_cache()

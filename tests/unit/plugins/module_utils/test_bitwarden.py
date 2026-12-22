@@ -614,7 +614,88 @@ class TestSyncOncePerRun(unittest.TestCase):
         self.bw.sync(run_id='4242:1')
         self.assertTrue(self.bw.sync(run_id='4343:2'))
         self.assertEqual(len(calls), 4)
-        self.assertEqual(self.bw._cache['sync_run_id'], '4343:2')
+
+    def test_runs_in_parallel_sync_once_each(self):
+        # two playbooks at once on one controller: their lookups take turns
+        bitwarden.open_url, calls = _serve_in_order(
+            _SYNCED, _items(_LOGIN_ITEM), _SYNCED, _items(_LOGIN_ITEM)
+        )
+        synced = [self.bw.sync(run_id=run_id) for run_id in ('4242:1', '4343:2') * 5]
+        self.assertEqual(synced, [True, True] + [False] * 8)
+        self.assertEqual(len(calls), 4)
+
+    def test_the_next_process_of_a_parallel_run_does_not_sync_again(self):
+        # each lookup is a Bitwarden() of its own, so the runs have to be in the file
+        bitwarden.open_url, calls = _serve_in_order(
+            _SYNCED, _items(_LOGIN_ITEM), _SYNCED, _items(_LOGIN_ITEM)
+        )
+        self.bw.sync(run_id='4242:1')
+        self.bw.sync(run_id='4343:2')
+        other = _make_bitwarden(bitwarden.CACHE_FILE)
+        self.assertFalse(other.sync(run_id='4242:1'))
+        self.assertFalse(other.sync(run_id='4343:2'))
+        self.assertEqual(len(calls), 4)
+
+    def test_sync_without_run_id_leaves_the_runs_synced(self):
+        # the module syncs without a run ID, for example in a play of its own
+        bitwarden.open_url, calls = _serve_in_order(
+            _SYNCED, _items(_LOGIN_ITEM), _SYNCED, _items(_LOGIN_ITEM)
+        )
+        self.bw.sync(run_id='4242:1')
+        self.bw._cache['sync_timestamp'] -= 3600
+        self.assertTrue(self.bw.sync())
+        self.assertFalse(self.bw.sync(run_id='4242:1'))
+        self.assertEqual(len(calls), 4)
+
+    def test_forced_sync_leaves_the_other_runs_synced(self):
+        bitwarden.open_url, calls = _serve_in_order(*[_SYNCED, _items(_LOGIN_ITEM)] * 3)
+        self.bw.sync(run_id='4242:1')
+        self.bw.sync(run_id='4343:2')
+        self.assertTrue(self.bw.sync(force=True, run_id='4343:2'))
+        self.assertFalse(self.bw.sync(run_id='4242:1'))
+        self.assertEqual(len(calls), 6)
+
+    def test_remembered_runs_are_capped(self):
+        runs = bitwarden.MAX_RUN_IDS + 1
+        bitwarden.open_url, calls = _serve_in_order(
+            *[_SYNCED, _items(_LOGIN_ITEM)] * (runs + 1)
+        )
+        for number in range(runs):
+            self.bw.sync(run_id=f'{number}:1')
+        self.assertEqual(len(self.bw._cache['sync_run_ids']), bitwarden.MAX_RUN_IDS)
+        # the newest run is still known, the oldest one syncs once more
+        self.assertFalse(self.bw.sync(run_id=f'{runs - 1}:1'))
+        self.assertTrue(self.bw.sync(run_id='0:1'))
+        self.assertFalse(self.bw.sync(run_id='0:1'))
+        self.assertEqual(len(calls), 2 * (runs + 1))
+
+    def test_cache_of_the_single_run_format_is_read(self):
+        # written by the code that remembered one run only
+        with open(bitwarden.CACHE_FILE, 'w') as f:
+            json.dump(
+                {
+                    'version': bitwarden.CACHE_VERSION,
+                    'sync_timestamp': time.time(),
+                    'sync_run_id': '4242:1',
+                    'unlocked_run_id': '4242:1',
+                    'items': [_LOGIN_ITEM],
+                    'templates': {},
+                },
+                f,
+            )
+        bw = _make_bitwarden(bitwarden.CACHE_FILE)
+        bitwarden.open_url, calls = _serve_in_order(_SYNCED, _items(_LOGIN_ITEM))
+        self.assertTrue(bw.sync(run_id='4242:1'))
+        self.assertFalse(bw.sync(run_id='4242:1'))
+        self.assertEqual(len(calls), 2)
+
+    def test_run_ids_that_are_no_list_are_ignored(self):
+        self.bw._cache['items'] = [_LOGIN_ITEM]
+        self.bw._cache['sync_run_ids'] = '4242:1'
+        bitwarden.open_url, calls = _serve_in_order(_SYNCED, _items(_LOGIN_ITEM))
+        self.assertTrue(self.bw.sync(run_id='4242:1'))
+        self.assertFalse(self.bw.sync(run_id='4242:1'))
+        self.assertEqual(len(calls), 2)
 
     def test_without_run_id_the_interval_applies(self):
         bitwarden.open_url, calls = _serve_in_order(_SYNCED, _items(_LOGIN_ITEM))
@@ -757,6 +838,14 @@ class TestStatusOncePerRun(unittest.TestCase):
         )
         self.bw.get_status(run_id='1:1')
         self.assertEqual(self.bw.get_status(run_id='2:2'), 'locked')
+        self.assertEqual(len(calls), 2)
+
+    def test_runs_in_parallel_ask_once_each(self):
+        bitwarden.open_url, calls = _serve_in_order(
+            _status('unlocked'), _status('unlocked')
+        )
+        for run_id in ('1:1', '2:2') * 5:
+            self.assertEqual(self.bw.get_status(run_id=run_id), 'unlocked')
         self.assertEqual(len(calls), 2)
 
     def test_a_vault_that_is_not_unlocked_is_asked_again(self):
