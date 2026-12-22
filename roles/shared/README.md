@@ -20,7 +20,7 @@ This role bundles helper tasks reused across other LFOps roles and playbooks. It
 
 `aide-check-before-run.yml` and `aide-update-db-after-run.yml`
 
-* Keep the AIDE database in step with LFOps runs, see [`lfops__skip_aide_check_before_run`](https://github.com/Linuxfabrik/lfops/blob/main/README.md#lfops__skip_aide_check_before_run--lfops__skip_aide_update_db_after_run). The first one stops the run on a host whose last AIDE check reported changes, the second one starts `aide-update.service` if that check was clean. No-op on hosts without an active `aidecheck.timer`, in `--check` mode, on Windows and under `--tags aide:update_db_force`. Used as `pre_tasks` / `post_tasks` in every LFOps playbook.
+* Keep the AIDE database in step with LFOps runs, see [`lfops__skip_aide_check_before_run`](https://github.com/Linuxfabrik/lfops/blob/main/README.md#lfops__skip_aide_check_before_run--lfops__skip_aide_update_db_after_run). The first one stops the run on a host whose last AIDE check reported changes, the second one starts `aide-update.service` if that check was clean. On a host without that unit it reports that the database was not updated, inline and through `__shared__end_of_play_messages`. No-op on hosts without an active `aidecheck.timer`, in `--check` mode, on Windows and under `--tags aide:update_db_force`. Used as `pre_tasks` / `post_tasks` in every LFOps playbook.
 * Parameters: none.
 
 `platform-variables.yml`

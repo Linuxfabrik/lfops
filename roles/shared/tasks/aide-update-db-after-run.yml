@@ -7,6 +7,9 @@
 # update accepts everything that changed since the last clean check, not only the changes of this
 # run, and logs what it accepts to the journal of the host.
 #
+# On a host whose aide role predates aide-update.service there is no update to start. The run
+# says so, inline and in the block of manual steps print-messages.yml prints.
+#
 # post_tasks do not run on a host whose play failed, so the changes of a failed run are reported
 # by the next check, and the next run stops at aide-check-before-run.yml until they are accepted.
 #
@@ -20,6 +23,21 @@
     ansible.builtin.stat:
       path: '/etc/systemd/system/aide-update.service'
     register: '__shared__aide_update_unit_stat_result'
+
+  # without the unit the next check reports the changes of this run, and the system_update role
+  # then stops updating the database after package updates, so the operator has to hear about it
+  # now and not from the monitoring the next morning. converged once the aide role has run.
+  - name: 'Report that the AIDE database is not updated after the run'
+    ansible.builtin.debug:
+      msg: '{{ __shared__aide_update_unit_missing_message }}'
+    when:
+      - 'not __shared__aide_update_unit_stat_result["stat"]["exists"]'
+
+  - name: 'Collect the message for the end of the play'
+    ansible.builtin.set_fact:
+      __shared__end_of_play_messages: '{{ __shared__end_of_play_messages | d([]) + [__shared__aide_update_unit_missing_message] }}'
+    when:
+      - 'not __shared__aide_update_unit_stat_result["stat"]["exists"]'
 
   # the request the unit removes before each update, so that a play ending during an update is
   # picked up by the loop in /usr/local/sbin/aide-update. changed_when: false, like the log
