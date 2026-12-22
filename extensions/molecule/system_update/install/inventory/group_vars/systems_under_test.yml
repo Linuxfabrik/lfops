@@ -1,6 +1,11 @@
 # Inputs for the system_update playbook (yum_utils + postfix + mailto_root +
 # schedule_reboot + system_update).
 
+# verify.yml leaves AIDE findings behind on purpose and reboots, and the check after the boot
+# then fails. Without this, the playbook run of the idempotence step would stop on that
+# finding before it does anything. The stop itself is tested in the aide scenario.
+lfops__skip_aide_check_before_run: true
+
 # mailto_root is mandatory: a from and a list of recipients. A local address is
 # enough; the test never sends real mail.
 mailto_root__from: 'root@localhost'
