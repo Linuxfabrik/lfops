@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **plugin:proton_pass_item**: The `linuxfabrik.lfops.proton_pass_item` lookup fetches credentials from a Proton Pass vault and creates missing ones with a generated password, like the Bitwarden lookup.
 * **role:collabora**: Add support for Collabora Online CODE 26.04.7.
 * **role:sudoers, playbook:sudoers, playbook:setup_basic**: Add a role and playbook that manage files in `/etc/sudoers.d` and have `visudo` check each file before it goes live, so that a syntax error no longer locks everyone out of sudo.
 * **role:regula_face, playbook:setup_regula_face**: Regula Face SDK web service from its RPM package, with MariaDB and optionally OpenSearch.
