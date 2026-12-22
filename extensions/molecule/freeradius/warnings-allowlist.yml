@@ -1,0 +1,5 @@
+# See extensions/molecule/warnings-allowlist.yml.
+- pattern: "^failed to look up group (freerad|radiusd)\\. Create group up to this point in real play$"
+  reason: 'the check step runs on a host without FreeRADIUS, where check mode does not install the package that creates the group'
+- pattern: "^Skipped '/etc/(freeradius/3\\.0|raddb)/linuxfabrik/[a-z./-]+' path due to this access issue: '[^']+' is not a directory$"
+  reason: 'the check step runs on a host without FreeRADIUS, where check mode does not create the directories that the role searches later'

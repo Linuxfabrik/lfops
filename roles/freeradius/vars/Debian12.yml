@@ -1,0 +1,2 @@
+# Debian 12 ships FreeRADIUS 3.2.1, which predates the BlastRADIUS options.
+__freeradius__supports_blastradius_options: false

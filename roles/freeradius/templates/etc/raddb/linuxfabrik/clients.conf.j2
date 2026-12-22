@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# 2026122202
+
+{% for client in __freeradius__clients %}
+client {{ client["name"] }} {
+    ipaddr = {{ client["ipaddr"] }}
+    secret = '{{ client["secret"] | replace("'", "\\'") }}'
+    nas_type = {{ client["nas_type"] }}
+    require_message_authenticator = {{ (client["require_message_authenticator"] | d(true) | bool) | ternary("yes", "no") }}
+}
+
+{% endfor %}

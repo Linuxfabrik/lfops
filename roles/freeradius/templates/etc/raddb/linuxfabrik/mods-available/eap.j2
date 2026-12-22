@@ -1,0 +1,42 @@
+# {{ ansible_managed }}
+# 2026122202
+
+eap {
+    default_eap_type = tls
+
+    tls-config tls-common {
+        private_key_file = ${confdir}/linuxfabrik/certs/radius.key
+{% if freeradius__tls_key_password | length > 0 %}
+        private_key_password = '{{ freeradius__tls_key_password | replace("'", "\\'") }}'
+{% endif %}
+        certificate_file = ${confdir}/linuxfabrik/certs/radius.pem
+
+        # may hold several CAs
+        ca_file = ${confdir}/linuxfabrik/certs/ca.pem
+
+        # hashed CRLs, one per issuing CA, see /usr/local/sbin/freeradius-fetch-crl
+        ca_path = ${confdir}/linuxfabrik/certs/crl
+{% if __freeradius__supports_ca_path_reload_interval | bool %}
+        ca_path_reload_interval = 300
+{% endif %}
+        check_crl = {{ (freeradius__eap_check_crl | bool) | ternary("yes", "no") }}
+        allow_expired_crl = {{ (freeradius__eap_allow_expired_crl | bool) | ternary("yes", "no") }}
+
+        cipher_list = "{{ freeradius__eap_cipher_list }}"
+        tls_min_version = "{{ freeradius__eap_tls_min_version }}"
+        tls_max_version = "{{ freeradius__eap_tls_max_version }}"
+        ecdh_curve = ""
+    }
+
+    tls {
+        tls = tls-common
+
+        # authorizes the client certificate after the TLS handshake
+        virtual_server = check-eap-tls
+    }
+{% if item["raw"] is defined %}
+
+    # `raw` of freeradius__modules__*_var
+{{ item["raw"] }}
+{% endif %}
+}

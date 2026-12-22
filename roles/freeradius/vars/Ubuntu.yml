@@ -1,0 +1,21 @@
+__freeradius__binary: 'freeradius'
+__freeradius__confdir: '/etc/freeradius/3.0'
+# OpenSSL on Debian and Ubuntu has no PROFILE=SYSTEM
+__freeradius__eap_cipher_list: 'DEFAULT'
+__freeradius__group: 'freerad'
+# the ldap module applies its net_timeout here
+__freeradius__ldap_conf: ''
+__freeradius__ldap_package: 'freeradius-ldap'
+__freeradius__libdir: '/usr/lib/freeradius'
+__freeradius__logdir: '/var/log/freeradius'
+__freeradius__name: 'freeradius'
+__freeradius__packages:
+  - 'curl'
+  - 'diffutils'
+  - 'freeradius'
+  - 'freeradius-utils'
+__freeradius__service: 'freeradius.service'
+# see vars/RedHat.yml
+__freeradius__supports_blastradius_options: true
+__freeradius__supports_ca_path_reload_interval: true
+__freeradius__user: 'freerad'

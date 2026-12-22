@@ -1,0 +1,95 @@
+# Attributes that the policies of this role set. They exist only on the server
+# (numbers 3000-3999 are never sent in a packet), see the header of
+# <confdir>/dictionary. freeradius__dictionary_attributes__*_var starts at 3003.
+__freeradius__dictionary_attributes_builtin:
+  - name: 'Policy-Name'
+    number: 3000
+    type: 'string'
+  - name: 'Device-Class'
+    number: 3001
+    type: 'string'
+  - name: 'Reject-Reason'
+    number: 3002
+    type: 'string'
+
+# The files of the role in the module, policy and site directories, by directory below
+# <confdir>/linuxfabrik. Everything else there is reported (sites-enabled: refused, see
+# tasks/preflight.yml). sites-enabled lists every site, also an absent or disabled one, since the
+# role removes its link itself.
+__freeradius__managed:
+  mods-available: '{{ __freeradius__modules | map(attribute="name") | list }}'
+  mods-enabled: '{{ ["always", "expr"] + __freeradius__modules_enabled }}'
+  policy.d:
+    - 'canonicalization'
+    - 'linuxfabrik'
+  sites-available: '{{ __freeradius__sites | map(attribute="name") | list }}'
+  sites-enabled: '{{ freeradius__sites__combined_var | map(attribute="name") | list }}'
+
+# FreeRADIUS refuses start_tls together with ldaps://, which is encrypted from the start.
+__freeradius__ldap_start_tls: '{{ freeradius__ldap_start_tls | bool
+  and freeradius__ldap_servers | select("match", "ldaps://") | list | length == 0 }}'
+
+# The module templates of the role. A module from one of them carries the name of its template, so
+# that the sites of the role find it; every other module uses the template `raw`. `always` and
+# `expr` are linked from the package.
+__freeradius__modules_builtin:
+  - 'auth_line'
+  - 'eap'
+  - 'eap_tls_allowlist'
+  - 'ldap'
+  - 'mac_allowlist'
+__freeradius__modules_reserved:
+  - 'always'
+  - 'expr'
+
+# the packages to install
+__freeradius__packages_install: '{{ __freeradius__packages
+  + (("ldap" in __freeradius__modules_enabled) | ternary([__freeradius__ldap_package], [])) }}'
+
+# The secrets that the templates write in single quotes, by the name to report. No quoting of
+# FreeRADIUS takes a backslash at the end or in front of a single quote.
+__freeradius__secrets_wrong: >-
+  {%- set __result = [] -%}
+  {%- for __client in __freeradius__clients if __client["secret"] is search("\\\\(\u0027|$)") -%}
+  {%-   set _ = __result.append("the secret of " ~ __client["name"] ~ " in freeradius__clients__*_var") -%}
+  {%- endfor -%}
+  {%- if freeradius__ldap_bind["password"] | d("") is search("\\\\(\u0027|$)") -%}
+  {%-   set _ = __result.append("the password in freeradius__ldap_bind") -%}
+  {%- endif -%}
+  {%- if freeradius__tls_key_password is search("\\\\(\u0027|$)") -%}
+  {%-   set _ = __result.append("freeradius__tls_key_password") -%}
+  {%- endif -%}
+  {{ __result }}
+
+# The site templates of the role. A site from one of them carries the name of its template, since
+# the eap module calls check-eap-tls by name; every other site uses the template `raw`.
+__freeradius__sites_builtin:
+  - 'check-eap-tls'
+  - 'default'
+
+__freeradius__unmanaged_message: 'freeradius: found files that the role does not manage: {{ __freeradius__unmanaged | d([]) | join(", ") }}. They are left in place; remove the ones that are not needed.'
+
+
+# the combined lists without the entries in state absent, in their original order
+__freeradius__clients: '{% set __result = [] %}{% for __item in freeradius__clients__combined_var if __item["state"] | d("present") != "absent" %}{% set _ = __result.append(__item) %}{% endfor %}{{ __result }}'
+__freeradius__dictionary_attributes: '{% set __result = [] %}{% for __item in freeradius__dictionary_attributes__combined_var if __item["state"] | d("present") != "absent" %}{% set _ = __result.append(__item) %}{% endfor %}{{ __result }}'
+__freeradius__eap_tls_allowlist: '{% set __result = [] %}{% for __item in freeradius__eap_tls_allowlist__combined_var if __item["state"] | d("present") != "absent" %}{% set _ = __result.append(__item) %}{% endfor %}{{ __result }}'
+__freeradius__ldap_group_policies: '{% set __result = [] %}{% for __item in freeradius__ldap_group_policies__combined_var if __item["state"] | d("present") != "absent" %}{% set _ = __result.append(__item) %}{% endfor %}{{ __result }}'
+__freeradius__mac_allowlist: '{% set __result = [] %}{% for __item in freeradius__mac_allowlist__combined_var if __item["state"] | d("present") != "absent" %}{% set _ = __result.append(__item) %}{% endfor %}{{ __result }}'
+__freeradius__modules: '{% set __result = [] %}{% for __item in freeradius__modules__combined_var if __item["state"] | d("present") != "absent" %}{% set _ = __result.append(__item) %}{% endfor %}{{ __result }}'
+__freeradius__nas_types: '{% set __result = [] %}{% for __item in freeradius__nas_types__combined_var if __item["state"] | d("present") != "absent" %}{% set _ = __result.append(__item) %}{% endfor %}{{ __result }}'
+__freeradius__sites: '{% set __result = [] %}{% for __item in freeradius__sites__combined_var if __item["state"] | d("present") != "absent" %}{% set _ = __result.append(__item) %}{% endfor %}{{ __result }}'
+
+# names derived from the lists above
+# The file names the CRL fetch script gives the CRLs, see usr/local/sbin/freeradius-fetch-crl.j2.
+__freeradius__crl_files: '{% set __result = [] %}{% for __url in freeradius__crl_urls %}{% set _ = __result.append((__url | hash("sha256"))[:16] ~ ".crl.pem") %}{% endfor %}{{ __result | sort }}'
+# The modules of the role belong to it, so the ones not in freeradius__modules__*_var are removed as well.
+__freeradius__modules_absent: '{{ (freeradius__modules__combined_var | map(attribute="name") | list + __freeradius__modules_builtin)
+    | unique | difference(__freeradius__modules | map(attribute="name") | list) }}'
+__freeradius__modules_enabled: '{% set __result = [] %}{% for __item in __freeradius__modules if __item["enabled"] | d(true) | bool %}{% set _ = __result.append(__item["name"]) %}{% endfor %}{{ __result }}'
+__freeradius__nas_types_known: '{{ __freeradius__nas_types | map(attribute="name") | list }}'
+__freeradius__nas_types_used: '{{ ((__freeradius__clients | map(attribute="nas_type") | list)
+    + (__freeradius__ldap_group_policies | map(attribute="nas_type") | list)) | unique }}'
+__freeradius__sites_absent: '{{ freeradius__sites__combined_var | map(attribute="name") | list
+    | difference(__freeradius__sites | map(attribute="name") | list) }}'
+__freeradius__sites_enabled: '{% set __result = [] %}{% for __item in __freeradius__sites if __item["enabled"] | d(true) | bool %}{% set _ = __result.append(__item["name"]) %}{% endfor %}{{ __result }}'

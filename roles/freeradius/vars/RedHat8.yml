@@ -1,0 +1,6 @@
+# Rocky 8 ships FreeRADIUS 3.0.20 with the BlastRADIUS options backported, but
+# without `ca_path_reload_interval`. Verified against freeradius
+# 3.0.20-15.module+el8.10.0 on Rocky 8.
+__freeradius__supports_ca_path_reload_interval: false
+# FreeRADIUS on RHEL 8 lacks the patch that drops net_timeout for TLS, see tasks/main.yml
+__freeradius__ldap_conf: ''

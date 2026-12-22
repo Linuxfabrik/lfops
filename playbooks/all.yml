@@ -41,6 +41,7 @@
 - import_playbook: 'firewall.yml'
 - import_playbook: 'freeipa_client.yml'
 - import_playbook: 'freeipa_server.yml'
+- import_playbook: 'freeradius.yml'
 - import_playbook: 'github_project_createrepo.yml'
 - import_playbook: 'gitlab_ce.yml'
 - import_playbook: 'glances.yml'

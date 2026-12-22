@@ -1,0 +1,86 @@
+# {{ ansible_managed }}
+# 2026122202
+
+# Everything that LFOps manages lives in linuxfabrik/. The packaged modules and
+# sites next to it are not loaded.
+
+# FreeRADIUS 3.0 otherwise reads backslashes in strings differently than 3.2, where this is the only
+# mode. In single quotes, only \' is an escape then.
+correct_escapes = true
+
+prefix = /usr
+exec_prefix = /usr
+sysconfdir = /etc
+localstatedir = /var
+sbindir = ${exec_prefix}/sbin
+logdir = {{ __freeradius__logdir }}
+raddbdir = {{ __freeradius__confdir }}
+radacctdir = ${logdir}/radacct
+name = {{ __freeradius__name }}
+confdir = ${raddbdir}
+modconfdir = ${confdir}/mods-config
+certdir = ${confdir}/certs
+cadir = ${confdir}/certs
+run_dir = ${localstatedir}/run/${name}
+db_dir = ${localstatedir}/lib/radiusd
+libdir = {{ __freeradius__libdir }}
+pidfile = ${run_dir}/${name}.pid
+
+max_request_time = 30
+cleanup_delay = 5
+max_requests = 16384
+hostname_lookups = no
+
+log {
+    destination = files
+    colourise = yes
+    file = ${logdir}/radius.log
+    syslog_facility = daemon
+    stripped_names = no
+    auth = no
+    auth_badpass = no
+    auth_goodpass = no
+    msg_denied = "You are already logged in - access denied"
+    suppress_secrets = yes
+}
+
+checkrad = ${sbindir}/checkrad
+
+security {
+    user = {{ __freeradius__user }}
+    group = {{ __freeradius__group }}
+    allow_core_dumps = no
+    max_attributes = 200
+    reject_delay = 1
+    status_server = yes
+{% if __freeradius__supports_blastradius_options | bool %}
+    require_message_authenticator = yes
+    limit_proxy_state = auto
+{% endif %}
+}
+
+proxy_requests = no
+
+$INCLUDE linuxfabrik/clients.conf
+
+thread pool {
+    start_servers = 5
+    max_servers = 32
+    min_spare_servers = 3
+    max_spare_servers = 10
+    max_requests_per_server = 0
+    auto_limit_acct = no
+}
+
+modules {
+    $INCLUDE linuxfabrik/mods-enabled/
+}
+
+instantiate {
+}
+
+policy {
+    $INCLUDE linuxfabrik/policy.d/
+}
+
+$INCLUDE linuxfabrik/sites-enabled/

@@ -1,0 +1,111 @@
+# Checks the handling of files the role does not manage below <confdir>/linuxfabrik: the report
+# of tasks/unmanaged.yml, first on the converged host, then with a module created by hand, and
+# the refusal of tasks/preflight.yml with a site created by hand in sites-enabled.
+
+# The paths of the role are in vars/<platform>.yml, which a run of a single task file does not
+# load. Loaded per host, as roles/shared/tasks/platform-variables.yml does.
+- name: 'Load the platform variables of the freeradius role'
+  ansible.builtin.include_vars: '{{ __molecule__platform_vars_file }}'
+  loop:
+    - '{{ ansible_facts["os_family"] }}.yml'
+    - '{{ ansible_facts["os_family"] }}{{ ansible_facts["distribution_major_version"] }}.yml'
+    - '{{ ansible_facts["os_family"] }}{{ ansible_facts["distribution_version"] }}.yml'
+    - '{{ ansible_facts["distribution"] }}.yml'
+    - '{{ ansible_facts["distribution"] }}{{ ansible_facts["distribution_major_version"] }}.yml'
+    - '{{ ansible_facts["distribution"] }}{{ ansible_facts["distribution_version"] }}.yml'
+  vars:
+    __molecule__platform_vars_file: '{{ playbook_dir }}/../../../roles/freeradius/vars/{{ item }}'
+  when: '__molecule__platform_vars_file is file'
+
+- name: 'Reset the end-of-play messages (converged host)'
+  ansible.builtin.set_fact:
+    __shared__end_of_play_messages: []
+
+- name: 'Run the report of the freeradius role (converged host)'
+  ansible.builtin.include_role:
+    name: 'linuxfabrik.lfops.freeradius'
+    tasks_from: 'unmanaged.yml'
+
+- name: 'Assert that the converged host has no files to report'
+  ansible.builtin.assert:
+    that:
+      - '__freeradius__unmanaged | length == 0'
+      - '__shared__end_of_play_messages | length == 0'
+    fail_msg: 'Reported although the role manages them: {{ __freeradius__unmanaged | join(", ") }}'
+
+
+- block:
+
+  - name: 'Create a module by hand in {{ __freeradius__confdir }}/linuxfabrik/mods-available'
+    ansible.builtin.copy:
+      content: "# created by hand\n"
+      dest: '{{ __freeradius__confdir }}/linuxfabrik/mods-available/manual-lfops-molecule'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+
+  - name: 'Link it into {{ __freeradius__confdir }}/linuxfabrik/mods-enabled'
+    ansible.builtin.file:
+      src: '../mods-available/manual-lfops-molecule'
+      path: '{{ __freeradius__confdir }}/linuxfabrik/mods-enabled/manual-lfops-molecule'
+      state: 'link'
+
+  - name: 'Reset the end-of-play messages (module created by hand)'
+    ansible.builtin.set_fact:
+      __shared__end_of_play_messages: []
+
+  - name: 'Run the report of the freeradius role (module created by hand)'
+    ansible.builtin.include_role:
+      name: 'linuxfabrik.lfops.freeradius'
+      tasks_from: 'unmanaged.yml'
+
+  - name: 'Assert that exactly the files created by hand are reported, also at the end of the play'
+    ansible.builtin.assert:
+      that:
+        - '__freeradius__unmanaged == [__freeradius__confdir ~ "/linuxfabrik/mods-available/manual-lfops-molecule", __freeradius__confdir ~ "/linuxfabrik/mods-enabled/manual-lfops-molecule"]'
+        - '__shared__end_of_play_messages | select("match", "freeradius: ") | list | length == 1'
+      fail_msg: 'Reported: {{ __freeradius__unmanaged | join(", ") }}'
+
+  always:
+
+  - name: 'Remove the files created by hand'
+    ansible.builtin.file:
+      path: '{{ item }}'
+      state: 'absent'
+    loop:
+      - '{{ __freeradius__confdir }}/linuxfabrik/mods-available/manual-lfops-molecule'
+      - '{{ __freeradius__confdir }}/linuxfabrik/mods-enabled/manual-lfops-molecule'
+
+
+# A second site that listens on 1812 next to the default site stops FreeRADIUS from starting, so
+# the role has to refuse the run before it changes anything.
+- block:
+
+  - name: 'Link a site by hand into {{ __freeradius__confdir }}/linuxfabrik/sites-enabled'
+    ansible.builtin.file:
+      src: '../sites-available/default'
+      path: '{{ __freeradius__confdir }}/linuxfabrik/sites-enabled/manual-lfops-molecule'
+      state: 'link'
+
+  - name: 'Run the freeradius role'
+    ansible.builtin.include_role:
+      name: 'linuxfabrik.lfops.freeradius'
+
+  - name: 'Fail, since the role ran despite the site created by hand'
+    ansible.builtin.fail:
+      msg: 'The freeradius role did not refuse a site it does not manage in sites-enabled.'
+
+  rescue:
+
+  - name: 'Assert that the preflight check refused the site created by hand'
+    ansible.builtin.assert:
+      that:
+        - 'ansible_failed_result["msg"] is search("found sites that the role does not manage: " ~ __freeradius__confdir ~ "/linuxfabrik/sites-enabled/manual-lfops-molecule\\.")'
+      fail_msg: 'Unexpected failure: {{ ansible_failed_result["msg"] | d(ansible_failed_result) }}'
+
+  always:
+
+  - name: 'Remove the site created by hand'
+    ansible.builtin.file:
+      path: '{{ __freeradius__confdir }}/linuxfabrik/sites-enabled/manual-lfops-molecule'
+      state: 'absent'

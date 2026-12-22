@@ -1,0 +1,52 @@
+# {{ ansible_managed }}
+# 2026122202
+
+# Turns the module failure into a readable reason for auth.log.
+linuxfabrik_reject_reason {
+    if (!&control:Reject-Reason && &Module-Failure-Message) {
+        if (&Module-Failure-Message[*] =~ /AcceptSecurityContext error, data ([0-9a-f]+),/) {
+            update control {
+                &Reject-Reason := "AD refused the login (AD code %{1})"
+            }
+        }
+        # FreeRADIUS 3.0.20 (RHEL 8) writes "SSL says error", later releases "OpenSSL says error"
+        elsif (&Module-Failure-Message[*] =~ /SSL says error ([0-9]+) : (.+)$/) {
+            update control {
+                &Reject-Reason := "certificate rejected: %{2} (OpenSSL error %{1})"
+            }
+        }
+        else {
+            update control {
+                &Reject-Reason := "%{Module-Failure-Message}"
+            }
+        }
+    }
+}
+{% if "ldap" in __freeradius__modules_enabled %}
+
+# Maps the LDAP groups to the reply for the NAS type of the client. The first
+# matching entry wins.
+linuxfabrik_login {
+{% set __policies = __freeradius__ldap_group_policies %}
+{% for policy in __policies %}
+    {{ "if" if loop.first else "elsif" }} (("%{client:nas_type}" == "{{ policy["nas_type"] }}") && (LDAP-Group == "{{ policy["group"] }}")) {
+{% if policy["reply"] | d([]) | length > 0 %}
+        update reply {
+{% for reply in policy["reply"] %}
+            {{ reply }}
+{% endfor %}
+        }
+{% endif %}
+        update control {
+            &Policy-Name := "{{ policy["policy_name"] | d(policy["group"]) }}"
+        }
+    }
+{% endfor %}
+    {{ "else" if __policies | length > 0 else "" }} {
+        update control {
+            &Reject-Reason := "no LDAP group policy matches for NAS type %{client:nas_type}"
+        }
+        reject
+    }
+}
+{% endif %}

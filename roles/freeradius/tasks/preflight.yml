@@ -1,0 +1,36 @@
+- block:
+
+  # radiusd.conf loads every file in sites-enabled. A foreign site with its own `listen` on the
+  # port of the default site stops FreeRADIUS from starting ("Address already in use"), and
+  # `radiusd -C` does not catch that, since it does not bind. Verified with freeradius
+  # 3.0.27-3.el9_9.2 on Rocky 9.
+  - name: 'stat {{ __freeradius__confdir }}/linuxfabrik/sites-enabled'
+    ansible.builtin.stat:
+      path: '{{ __freeradius__confdir }}/linuxfabrik/sites-enabled'
+    register: '__freeradius__sites_enabled_stat_result'
+
+  - name: 'find {{ __freeradius__confdir }}/linuxfabrik/sites-enabled'
+    ansible.builtin.find:
+      paths:
+        - '{{ __freeradius__confdir }}/linuxfabrik/sites-enabled'
+      file_type: 'any'
+      hidden: true
+    register: '__freeradius__sites_enabled_find_result'
+    when:
+      - '__freeradius__sites_enabled_stat_result["stat"]["exists"]'
+
+  - name: 'Assert that {{ __freeradius__confdir }}/linuxfabrik/sites-enabled holds the sites of freeradius__sites__*_var only'
+    ansible.builtin.assert:
+      that:
+        - '__freeradius__sites_enabled_foreign | length == 0'
+      quiet: true
+      fail_msg: 'freeradius: found sites that the role does not manage: {{ __freeradius__sites_enabled_foreign | join(", ") }}. FreeRADIUS loads every site in sites-enabled, and a second site listening on the same port stops it from starting. Remove them; nothing has been changed.'
+    vars:
+      __freeradius__sites_enabled_foreign: '{{ __freeradius__sites_enabled_find_result["files"] | d([])
+        | map(attribute="path") | map("basename") | reject("in", __freeradius__managed["sites-enabled"])
+        | map("regex_replace", "^", __freeradius__confdir ~ "/linuxfabrik/sites-enabled/") | sort }}'
+
+  tags:
+    - 'freeradius'
+    - 'freeradius:certs'
+    - 'freeradius:configure'

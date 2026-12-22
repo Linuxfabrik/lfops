@@ -1,0 +1,150 @@
+# {{ ansible_managed }}
+# 2026122202
+
+# Listener and dispatch for all requests:
+# * EAP (EAP-TLS, certificate check in check-eap-tls)
+# * MAC authentication, recognised per NAS type (freeradius__nas_types__*_var)
+# * everything else is a login, checked against LDAP
+server default {
+listen {
+    type = auth
+    ipaddr = *
+    port = 0
+}
+
+authorize {
+    if (&User-Name && (&User-Name =~ /[[:cntrl:]"\\\\]/)) {
+        update request {
+            &User-Name := "%{escape:%{User-Name}}"
+        }
+        update control {
+            &Reject-Reason := "invalid characters in the user name"
+        }
+        reject
+    }
+
+    rewrite_called_station_id
+{% if "eap" in __freeradius__modules_enabled %}
+
+    eap {
+        ok = return
+        updated = return
+    }
+{% endif %}
+{% if "mac_allowlist" in __freeradius__modules_enabled %}
+
+{% for nas_type in __freeradius__nas_types %}
+    {{ "if" if loop.first else "elsif" }} (("%{client:nas_type}" == "{{ nas_type["name"] }}") && ({{ nas_type["mac_auth_condition"] }})) {
+        update control {
+            &Tmp-String-0 := "mac"
+        }
+    }
+{% endfor %}
+    if (&control:Tmp-String-0 == "mac") {
+        mac_allowlist
+        if (ok) {
+            update control {
+                &Auth-Type := Accept
+                &Policy-Name := "MAC allowlist"
+            }
+            return
+        }
+        update control {
+            &Reject-Reason := "not on the MAC allowlist"
+        }
+        reject
+    }
+{% endif %}
+{% if "ldap" in __freeradius__modules_enabled %}
+
+    ldap {
+        fail = 1
+    }
+    if (ok) {
+        update control {
+            &Auth-Type := ldap
+        }
+    }
+    elsif (fail) {
+        # no answer, so that the NAS asks the next RADIUS server
+        update control {
+            &Response-Packet-Type := Do-Not-Respond
+            &Reject-Reason := "LDAP not reachable"
+        }
+        handled
+    }
+    else {
+        update control {
+            &Reject-Reason := "no enabled LDAP account"
+        }
+        reject
+    }
+{% else %}
+
+    update control {
+        &Reject-Reason := "no policy for this request"
+    }
+    reject
+{% endif %}
+}
+
+authenticate {
+{% if "ldap" in __freeradius__modules_enabled %}
+    Auth-Type LDAP {
+        # A condition on an attribute that the request lacks leaves a message, which would
+        # end up as the reason in auth.log.
+        update request {
+            &Module-Failure-Message !* ANY
+        }
+        ldap {
+            fail = 1
+        }
+        if (fail) {
+            # as in authorize: LDAP went away between the two
+            update control {
+                &Response-Packet-Type := Do-Not-Respond
+                &Reject-Reason := "LDAP not reachable"
+            }
+            handled
+        }
+    }
+{% endif %}
+{% if "eap" in __freeradius__modules_enabled %}
+
+    eap
+{% endif %}
+}
+
+post-auth {
+{% if "ldap" in __freeradius__modules_enabled %}
+    if ((&control:Auth-Type == LDAP) && !&control:Response-Packet-Type) {
+        linuxfabrik_login
+    }
+
+{% endif %}
+{% if "auth_line" in __freeradius__modules_enabled %}
+    auth_line {
+        fail = 1
+    }
+
+{% endif %}
+    Post-Auth-Type REJECT {
+        linuxfabrik_reject_reason
+{% if "eap" in __freeradius__modules_enabled %}
+
+        eap
+{% endif %}
+{% if "auth_line" in __freeradius__modules_enabled %}
+
+        auth_line {
+            fail = 1
+        }
+{% endif %}
+    }
+}
+{% if item["raw"] is defined %}
+
+# `raw` of freeradius__sites__*_var
+{{ item["raw"] }}
+{% endif %}
+}

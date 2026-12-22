@@ -1,0 +1,38 @@
+# Report the files in the module, policy and site directories below <confdir>/linuxfabrik that the
+# role does not manage, for example ones left from a configuration made by hand. They are only
+# reported, never removed. Foreign sites in sites-enabled already stop the run in preflight.yml.
+# Kept in a file of its own, so that the Molecule scenario can run it alone.
+
+- name: 'find {{ __freeradius__confdir }}/linuxfabrik/{mods-available,mods-enabled,policy.d,sites-available}'
+  ansible.builtin.find:
+    paths: '{{ ["mods-available", "mods-enabled", "policy.d", "sites-available"] | map("regex_replace", "^", __freeradius__confdir ~ "/linuxfabrik/") | list }}'
+    file_type: 'any' # mods-enabled and policy.d hold symlinks
+    hidden: true
+    # the backups the template tasks keep next to the files
+    excludes:
+      - '*~'
+  register: '__freeradius__unmanaged_find_result'
+
+- name: 'Collect the files that the role does not manage'
+  ansible.builtin.set_fact:
+    __freeradius__unmanaged: >-
+      {%- set result = [] -%}
+      {%- for file in __freeradius__unmanaged_find_result["files"] | map(attribute="path") | sort -%}
+      {%-   if file | basename not in __freeradius__managed[file | dirname | basename] -%}
+      {%-     set _ = result.append(file) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ result }}
+
+- name: 'Report the files that the role does not manage'
+  ansible.builtin.debug:
+    msg: '{{ __freeradius__unmanaged_message }}'
+  when:
+    - '__freeradius__unmanaged | length > 0'
+
+# printed again as one block above the PLAY RECAP, see roles/shared/tasks/print-messages.yml
+- name: 'Collect the message for the end of the play'
+  ansible.builtin.set_fact:
+    __shared__end_of_play_messages: '{{ __shared__end_of_play_messages | d([]) + [__freeradius__unmanaged_message] }}'
+  when:
+    - '__freeradius__unmanaged | length > 0'

@@ -1,0 +1,465 @@
+- block:
+
+  - name: 'Set platform/version specific variables'
+    ansible.builtin.import_role:
+      name: 'shared'
+      tasks_from: 'platform-variables.yml'
+
+  tags:
+    - 'always'
+
+
+- block:
+
+  # simple mandatory variable checks (required, type, choices) are in meta/argument_specs.yml
+  - name: 'Assert that every module of freeradius__modules__*_var names a template that fits'
+    ansible.builtin.assert:
+      that:
+        - '__freeradius__modules_wrong | length == 0'
+      quiet: true
+      fail_msg: 'freeradius: in freeradius__modules__*_var, {{ __freeradius__modules_wrong | join(", ") }}: `template` is one of {{ (__freeradius__modules_builtin + ["raw"]) | join(", ") }}. A module from a template of the role carries the name of its template, a module from `raw` needs `raw` and a name that is neither one of these templates nor {{ __freeradius__modules_reserved | join(" or ") }}.'
+    vars:
+      __freeradius__modules_wrong: >-
+        {%- set __result = [] -%}
+        {%- for __item in __freeradius__modules -%}
+        {%-   set __template = __item["template"] | d("") -%}
+        {%-   if __template == "raw" -%}
+        {%-     set __ok = __item["raw"] is defined and __item["name"] not in __freeradius__modules_builtin + __freeradius__modules_reserved -%}
+        {%-   else -%}
+        {%-     set __ok = __template in __freeradius__modules_builtin and __item["name"] == __template -%}
+        {%-   endif -%}
+        {%-   if not __ok -%}
+        {%-     set _ = __result.append(__item["name"]) -%}
+        {%-   endif -%}
+        {%- endfor -%}
+        {{ __result }}
+
+  - name: 'Assert that every site of freeradius__sites__*_var names a template that fits'
+    ansible.builtin.assert:
+      that:
+        - '__freeradius__sites_wrong | length == 0'
+      quiet: true
+      fail_msg: 'freeradius: in freeradius__sites__*_var, {{ __freeradius__sites_wrong | join(", ") }}: `template` is one of {{ (__freeradius__sites_builtin + ["raw"]) | join(", ") }}. A site from a template of the role carries the name of its template, a site from `raw` needs `raw` and a name that is not one of these templates.'
+    vars:
+      __freeradius__sites_wrong: >-
+        {%- set __result = [] -%}
+        {%- for __item in __freeradius__sites -%}
+        {%-   set __template = __item["template"] | d("") -%}
+        {%-   if __template == "raw" -%}
+        {%-     set __ok = __item["raw"] is defined and __item["name"] not in __freeradius__sites_builtin -%}
+        {%-   else -%}
+        {%-     set __ok = __template in __freeradius__sites_builtin and __item["name"] == __template -%}
+        {%-   endif -%}
+        {%-   if not __ok -%}
+        {%-     set _ = __result.append(__item["name"]) -%}
+        {%-   endif -%}
+        {%- endfor -%}
+        {{ __result }}
+
+  - name: 'Assert that a site takes requests'
+    ansible.builtin.assert:
+      that:
+        - '__freeradius__sites_enabled | difference(["check-eap-tls"]) | length > 0'
+      quiet: true
+      fail_msg: 'freeradius: freeradius__sites__*_var enables neither the site default nor one of your own, so FreeRADIUS would listen on no port.'
+
+  - name: 'Assert that a module answers the requests of the site default'
+    ansible.builtin.assert:
+      that:
+        - '__freeradius__modules_enabled | intersect(["eap", "ldap", "mac_allowlist"]) | length > 0'
+      quiet: true
+      fail_msg: 'freeradius: enable at least one of eap, ldap or mac_allowlist in freeradius__modules__*_var, otherwise the site default rejects every request.'
+    when:
+      - '"default" in __freeradius__sites_enabled'
+
+  # the module eap calls the site check-eap-tls, which calls the module eap_tls_allowlist
+  - name: 'Assert that eap, check-eap-tls and eap_tls_allowlist are enabled together'
+    ansible.builtin.assert:
+      that:
+        - '"eap" not in __freeradius__modules_enabled or "check-eap-tls" in __freeradius__sites_enabled'
+        - '"check-eap-tls" not in __freeradius__sites_enabled or "eap_tls_allowlist" in __freeradius__modules_enabled'
+        - '"default" not in __freeradius__sites_enabled or "eap_tls_allowlist" not in __freeradius__modules_enabled or "eap" in __freeradius__modules_enabled'
+      quiet: true
+      fail_msg: 'freeradius: enable eap and eap_tls_allowlist in freeradius__modules__*_var together, and leave the site check-eap-tls enabled with them: EAP-TLS checks every client certificate against the allowlist there.'
+
+  - name: 'Assert that every NAS type is defined in freeradius__nas_types__*_var'
+    ansible.builtin.assert:
+      that:
+        - '__freeradius__nas_types_used | difference(__freeradius__nas_types_known) | length == 0'
+      quiet: true
+      fail_msg: 'freeradius: freeradius__clients__*_var or freeradius__ldap_group_policies__*_var use NAS types that freeradius__nas_types__*_var does not define: {{ __freeradius__nas_types_used | difference(__freeradius__nas_types_known) | join(", ") }}.'
+    when:
+      - '"default" in __freeradius__sites_enabled'
+
+  - name: 'Assert that freeradius__dictionary_attributes__*_var uses the numbers 3003 to 3999'
+    ansible.builtin.assert:
+      that:
+        - '__freeradius__dictionary_attributes_wrong | length == 0'
+      quiet: true
+      fail_msg: 'freeradius: in freeradius__dictionary_attributes__*_var, {{ __freeradius__dictionary_attributes_wrong | join(", ") }}: use the numbers 3003 to 3999, 3000 to 3002 are taken by the role.'
+    vars:
+      __freeradius__dictionary_attributes_wrong: >-
+        {%- set __result = [] -%}
+        {%- for __item in __freeradius__dictionary_attributes if not (3003 <= __item["number"] | int <= 3999) -%}
+        {%-   set _ = __result.append(__item["name"]) -%}
+        {%- endfor -%}
+        {{ __result }}
+
+  - name: 'Assert that EAP-TLS has its certificates and CRLs'
+    ansible.builtin.assert:
+      that:
+        - 'freeradius__tls_ca | length > 0'
+        - 'freeradius__tls_cert | length > 0'
+        - 'freeradius__tls_key | length > 0'
+        - 'not freeradius__eap_check_crl | bool or freeradius__crl_urls | length > 0'
+      quiet: true
+      fail_msg: 'freeradius: the eap module needs freeradius__tls_ca, freeradius__tls_cert, freeradius__tls_key and, while freeradius__eap_check_crl is true, freeradius__crl_urls with one URL per issuing CA.'
+    when:
+      - '"eap" in __freeradius__modules_enabled'
+
+  - name: 'Assert that LDAP has its servers and bind credentials'
+    ansible.builtin.assert:
+      that:
+        - 'freeradius__ldap_servers | length > 0'
+        - 'freeradius__ldap_base_dn | length > 0'
+        - 'freeradius__ldap_bind["username"] is defined'
+        - 'freeradius__ldap_bind["password"] is defined'
+      quiet: true
+      fail_msg: 'freeradius: the ldap module needs freeradius__ldap_servers, freeradius__ldap_base_dn and freeradius__ldap_bind with username and password.'
+    when:
+      - '"ldap" in __freeradius__modules_enabled'
+
+  - name: 'Assert that all LDAP servers are either ldaps:// or ldap:// URLs'
+    ansible.builtin.assert:
+      that:
+        - 'freeradius__ldap_servers | reject("match", "ldaps://") | list | length == 0
+          or freeradius__ldap_servers | reject("match", "ldap://") | list | length == 0'
+      quiet: true
+      fail_msg: 'freeradius: freeradius__ldap_servers needs URLs that all start with ldaps:// or all with ldap://. FreeRADIUS does not combine ldaps:// with StartTLS, so a mixed list could send passwords in clear text.'
+    when:
+      - '"ldap" in __freeradius__modules_enabled'
+
+  - name: 'Assert that FreeRADIUS can read the secrets'
+    ansible.builtin.assert:
+      that:
+        - '__freeradius__secrets_wrong | length == 0'
+      quiet: true
+      fail_msg: 'freeradius: {{ __freeradius__secrets_wrong | join(", ") }}: FreeRADIUS takes no backslash at the end of a secret or in front of a single quote.'
+
+  - name: 'Assert that no name on the allowlists contains a backslash'
+    ansible.builtin.assert:
+      that:
+        - '(__freeradius__eap_tls_allowlist + __freeradius__mac_allowlist) | map(attribute="name") | map("string") | select("search", "\\\\") | list | length == 0'
+      quiet: true
+      fail_msg: 'freeradius: FreeRADIUS cannot match a backslash in the names of freeradius__eap_tls_allowlist__*_var and freeradius__mac_allowlist__*_var.'
+
+  tags:
+    # use 'always' so the validation runs even when other roles reference these variables.
+    - 'always'
+
+
+- name: 'Run the preflight checks'
+  ansible.builtin.import_tasks: 'preflight.yml'
+
+
+- block:
+
+  - name: 'Install {{ __freeradius__packages_install | join(" ") }}'
+    ansible.builtin.package:
+      name: '{{ __freeradius__packages_install }}'
+      state: 'present'
+    register: '__freeradius__package_result'
+    retries: 3 # ride out a brief outage of the package repository
+    delay: 10
+
+  tags:
+    - 'freeradius'
+
+
+- block:
+
+  - name: 'mkdir -p {{ __freeradius__confdir }}/linuxfabrik/...'
+    ansible.builtin.file:
+      path: '{{ __freeradius__confdir }}/linuxfabrik/{{ item }}'
+      state: 'directory'
+      owner: 'root'
+      group: '{{ __freeradius__group }}'
+      mode: 0o750
+    loop:
+      - ''
+      - 'certs'
+      - 'certs/crl'
+      - 'mods-available'
+      - 'mods-enabled'
+      - 'policy.d'
+      - 'sites-available'
+      - 'sites-enabled'
+
+  - name: 'Deploy {{ __freeradius__confdir }}/{{ item }}'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/raddb/{{ item }}.j2'
+      dest: '{{ __freeradius__confdir }}/{{ item }}'
+      owner: 'root'
+      group: '{{ __freeradius__group }}'
+      mode: 0o640
+    loop:
+      - 'dictionary'
+      - 'linuxfabrik/clients.conf'
+      - 'linuxfabrik/dictionary'
+      - 'linuxfabrik/policy.d/linuxfabrik'
+      - 'radiusd.conf'
+    notify: 'freeradius: validate config; restart freeradius'
+
+  - name: 'Deploy {{ __freeradius__confdir }}/linuxfabrik/mods-available/{{ item["name"] }}'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/raddb/linuxfabrik/mods-available/{{ item["template"] }}.j2'
+      dest: '{{ __freeradius__confdir }}/linuxfabrik/mods-available/{{ item["name"] }}'
+      owner: 'root'
+      group: '{{ __freeradius__group }}'
+      mode: 0o640
+    loop: '{{ __freeradius__modules }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+    notify: 'freeradius: validate config; restart freeradius'
+
+  - name: 'rm {{ __freeradius__confdir }}/linuxfabrik/{{ item[1] }}/{{ item[0] }}'
+    ansible.builtin.file:
+      path: '{{ __freeradius__confdir }}/linuxfabrik/{{ item[1] }}/{{ item[0] }}'
+      state: 'absent'
+    loop: '{{ __freeradius__modules_absent | product(["mods-enabled", "mods-available"]) | list
+      + __freeradius__sites_absent | product(["sites-enabled", "sites-available"]) | list }}'
+    notify: 'freeradius: validate config; restart freeradius'
+
+  - name: 'Deploy {{ __freeradius__confdir }}/linuxfabrik/sites-available/{{ item["name"] }}'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/raddb/linuxfabrik/sites-available/{{ item["template"] }}.j2'
+      dest: '{{ __freeradius__confdir }}/linuxfabrik/sites-available/{{ item["name"] }}'
+      owner: 'root'
+      group: '{{ __freeradius__group }}'
+      mode: 0o640
+    loop: '{{ __freeradius__sites }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+    notify: 'freeradius: validate config; restart freeradius'
+
+  - name: 'Remove rpmnew / rpmsave (and Debian equivalents)'
+    ansible.builtin.include_role:
+      name: 'shared'
+      tasks_from: 'remove-rpmnew-rpmsave.yml'
+    vars:
+      shared__remove_rpmnew_rpmsave_config_file: '{{ __freeradius__confdir }}/{{ item }}'
+    loop:
+      - 'dictionary'
+      - 'radiusd.conf'
+
+  - name: 'Deploy {{ __freeradius__confdir }}/linuxfabrik/{{ item["dest"] }}'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/raddb/linuxfabrik/allowlist.j2'
+      dest: '{{ __freeradius__confdir }}/linuxfabrik/{{ item["dest"] }}'
+      owner: 'root'
+      group: '{{ __freeradius__group }}'
+      mode: 0o640
+    loop:
+      - dest: 'eap-tls-allowlist'
+        list: '{{ freeradius__eap_tls_allowlist__combined_var }}'
+      - dest: 'mac-allowlist'
+        list: '{{ freeradius__mac_allowlist__combined_var }}'
+    loop_control:
+      label: '{{ item["dest"] }}'
+    vars:
+      __freeradius__allowlist: '{{ item["list"] }}'
+    notify: 'freeradius: validate config; restart freeradius'
+
+  # `always` (reject, ok, handled ...), `expr` (tolower, escape) and the
+  # canonicalization policies come from the package.
+  - name: 'ln -s {{ item["src"] }} {{ __freeradius__confdir }}/linuxfabrik/{{ item["dest"] }}' # noqa risky-file-permissions (a symlink has no mode)
+    ansible.builtin.file:
+      src: '{{ item["src"] }}'
+      dest: '{{ __freeradius__confdir }}/linuxfabrik/{{ item["dest"] }}'
+      state: 'link'
+      owner: 'root'
+      group: '{{ __freeradius__group }}'
+      follow: false
+      force: '{{ ansible_check_mode | bool }}' # on a fresh host, check mode has not created the target
+    loop:
+      - src: '../../mods-available/always'
+        dest: 'mods-enabled/always'
+      - src: '../../mods-available/expr'
+        dest: 'mods-enabled/expr'
+      - src: '../../policy.d/canonicalization'
+        dest: 'policy.d/canonicalization'
+    loop_control:
+      label: '{{ item["dest"] }}'
+    notify: 'freeradius: validate config; restart freeradius'
+
+  - name: 'ln -s ../{{ item["dir"] }}-available/{{ item["name"] }} {{ __freeradius__confdir }}/linuxfabrik/{{ item["dir"] }}-enabled/{{ item["name"] }}' # noqa risky-file-permissions (a symlink has no mode)
+    ansible.builtin.file:
+      src: '{{ (item["enabled"] | d(true) | bool) | ternary("../" ~ item["dir"] ~ "-available/" ~ item["name"], omit) }}'
+      dest: '{{ __freeradius__confdir }}/linuxfabrik/{{ item["dir"] }}-enabled/{{ item["name"] }}'
+      state: '{{ (item["enabled"] | d(true) | bool) | ternary("link", "absent") }}'
+      owner: 'root'
+      group: '{{ __freeradius__group }}'
+      follow: false
+      force: '{{ ansible_check_mode | bool }}' # on a fresh host, check mode has not created the target
+    loop: '{{ __freeradius__modules | map("combine", {"dir": "mods"}) | list
+      + __freeradius__sites | map("combine", {"dir": "sites"}) | list }}'
+    loop_control:
+      label: '{{ item["dir"] }}-enabled/{{ item["name"] }}'
+    notify: 'freeradius: validate config; restart freeradius'
+
+  - name: 'Report the files that the role does not manage'
+    ansible.builtin.import_tasks: 'unmanaged.yml'
+    when:
+      - 'freeradius__report_unmanaged | bool'
+
+  # Red Hat drops `net_timeout` of the ldap module for TLS connections
+  # (freeradius-ldap-infinite-timeout-on-starttls.patch), and libldap ignores the
+  # LDAPNETWORK_TIMEOUT environment variable in radiusd, which starts as root and then
+  # changes its effective UID. Only the system-wide ldap.conf remains. Verified against
+  # freeradius 3.0.27-3.el9_9.2 on Rocky 9; 3.2.8-2.el10_3.2 carries the same patch.
+  - name: 'Set NETWORK_TIMEOUT in {{ __freeradius__ldap_conf }}'
+    ansible.builtin.lineinfile:
+      path: '{{ __freeradius__ldap_conf }}'
+      regexp: '^#?\s*NETWORK_TIMEOUT\s'
+      line: 'NETWORK_TIMEOUT {{ freeradius__ldap_network_timeout }}'
+      backup: true
+    when:
+      - '"ldap" in __freeradius__modules_enabled'
+      - '__freeradius__ldap_conf | length > 0'
+    notify: 'freeradius: validate config; restart freeradius'
+
+  tags:
+    - 'freeradius'
+    - 'freeradius:configure'
+
+
+- block:
+
+  # no backup copies: an old private key stays valid as long as its certificate
+  - name: 'Deploy {{ __freeradius__confdir }}/linuxfabrik/certs/{{ item["name"] }}'
+    ansible.builtin.copy:
+      content: "{{ item['content'] | trim }}\n"
+      dest: '{{ __freeradius__confdir }}/linuxfabrik/certs/{{ item["name"] }}'
+      owner: 'root'
+      group: '{{ __freeradius__group }}'
+      mode: 0o640
+    loop:
+      - name: 'ca.pem'
+        content: '{{ freeradius__tls_ca }}'
+      - name: 'ldap-ca.pem'
+        content: '{{ ("ldap" in __freeradius__modules_enabled) | ternary(freeradius__ldap_tls_ca, "") }}'
+      - name: 'radius.key'
+        content: '{{ freeradius__tls_key }}'
+      - name: 'radius.pem'
+        content: '{{ freeradius__tls_cert }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+    no_log: true
+    when:
+      - 'item["content"] | length > 0'
+    notify: 'freeradius: validate config; restart freeradius'
+
+  - name: 'Deploy /usr/local/sbin/freeradius-fetch-crl'
+    ansible.builtin.template:
+      backup: true
+      src: 'usr/local/sbin/freeradius-fetch-crl.j2'
+      dest: '/usr/local/sbin/freeradius-fetch-crl'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
+  - name: 'Deploy /etc/systemd/system/freeradius-fetch-crl.{{ item }}'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/systemd/system/freeradius-fetch-crl.{{ item }}.j2'
+      dest: '/etc/systemd/system/freeradius-fetch-crl.{{ item }}'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+    loop:
+      - 'service'
+      - 'timer'
+    register: '__freeradius__crl_units_result'
+
+  - name: 'Reload systemd without letting a timer with a changed schedule fire at once'
+    ansible.builtin.include_role:
+      name: 'shared'
+      tasks_from: 'reload-changed-timers.yml'
+    vars:
+      shared__reload_changed_timers: '{{
+          (__freeradius__crl_units_result["results"] | selectattr("item", "eq", "timer") | selectattr("changed") | list | length > 0)
+          | ternary(["freeradius-fetch-crl.timer"], [])
+        }}'
+
+  - name: 'systemctl daemon-reload' # noqa no-handler (the units are needed right away)
+    ansible.builtin.systemd:
+      daemon_reload: true
+    when: '__freeradius__crl_units_result is changed'
+
+  - name: 'find {{ __freeradius__confdir }}/linuxfabrik/certs/crl -name "*.crl.pem"'
+    ansible.builtin.find:
+      paths: '{{ __freeradius__confdir }}/linuxfabrik/certs/crl'
+      patterns: '*.crl.pem'
+    register: '__freeradius__crl_find_result'
+
+  # FreeRADIUS refuses every client certificate while the CRL of its issuer is missing, and an
+  # expired CRL of a URL that is no longer configured may still be picked
+  - name: '/usr/local/sbin/freeradius-fetch-crl'
+    ansible.builtin.command: '/usr/local/sbin/freeradius-fetch-crl'
+    register: '__freeradius__fetch_crl_result'
+    changed_when: '__freeradius__fetch_crl_result["stdout"] is search("new CRL|CRL removed")'
+    when:
+      - '__freeradius__crl_find_result["files"] | map(attribute="path") | map("basename") | sort != __freeradius__crl_files'
+
+  - name: 'systemctl {{ (freeradius__crl_urls | length > 0) | ternary("enable --now", "disable --now") }} freeradius-fetch-crl.timer'
+    ansible.builtin.service:
+      name: 'freeradius-fetch-crl.timer'
+      enabled: '{{ freeradius__crl_urls | length > 0 }}'
+      state: '{{ (freeradius__crl_urls | length > 0) | ternary("started", "stopped") }}'
+    # on a fresh host, check mode has not created the units
+    when: 'not (ansible_check_mode and __freeradius__crl_units_result is changed)'
+
+  tags:
+    - 'freeradius'
+    - 'freeradius:certs'
+
+
+- block:
+
+  - name: 'Deploy /etc/logrotate.d/freeradius-auth'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/logrotate.d/freeradius-auth.j2'
+      dest: '/etc/logrotate.d/freeradius-auth'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+
+  tags:
+    - 'freeradius'
+    - 'freeradius:logrotate'
+
+
+- block:
+
+  - name: 'systemctl {{ freeradius__service_enabled | bool | ternary("enable", "disable") }} {{ __freeradius__service }}'
+    ansible.builtin.service:
+      name: '{{ __freeradius__service }}'
+      enabled: '{{ freeradius__service_enabled | bool }}'
+    # on a fresh host, check mode has not installed the service
+    when: 'not (ansible_check_mode and __freeradius__package_result is defined and __freeradius__package_result is changed)'
+
+  - name: 'systemctl {{ freeradius__service_state | regex_replace("p?ed$", "") }} {{ __freeradius__service }}'
+    ansible.builtin.service:
+      name: '{{ __freeradius__service }}'
+      state: '{{ freeradius__service_state }}'
+    register: '__freeradius__service_state_result'
+    when: 'not (ansible_check_mode and __freeradius__package_result is defined and __freeradius__package_result is changed)'
+
+  tags:
+    - 'freeradius'
+    - 'freeradius:state'

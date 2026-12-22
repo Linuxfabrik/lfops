@@ -1,0 +1,144 @@
+freeradius__clients__combined_var: '{{ (
+      freeradius__clients__role_var +
+      freeradius__clients__dependent_var +
+      freeradius__clients__group_var +
+      freeradius__clients__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+freeradius__clients__dependent_var: []
+freeradius__clients__group_var: []
+freeradius__clients__host_var: []
+freeradius__clients__role_var: []
+
+freeradius__crl_urls: []
+
+freeradius__dictionary_attributes__combined_var: '{{ (
+      freeradius__dictionary_attributes__role_var +
+      freeradius__dictionary_attributes__dependent_var +
+      freeradius__dictionary_attributes__group_var +
+      freeradius__dictionary_attributes__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+freeradius__dictionary_attributes__dependent_var: []
+freeradius__dictionary_attributes__group_var: []
+freeradius__dictionary_attributes__host_var: []
+freeradius__dictionary_attributes__role_var: []
+
+freeradius__eap_allow_expired_crl: false
+freeradius__eap_check_crl: true  # upstream default: no
+freeradius__eap_cipher_list: '{{ __freeradius__eap_cipher_list }}'
+freeradius__eap_tls_allowlist__combined_var: '{{ (
+      freeradius__eap_tls_allowlist__role_var +
+      freeradius__eap_tls_allowlist__dependent_var +
+      freeradius__eap_tls_allowlist__group_var +
+      freeradius__eap_tls_allowlist__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+freeradius__eap_tls_allowlist__dependent_var: []
+freeradius__eap_tls_allowlist__group_var: []
+freeradius__eap_tls_allowlist__host_var: []
+freeradius__eap_tls_allowlist__role_var: []
+freeradius__eap_tls_match: 'cn'
+freeradius__eap_tls_max_version: '1.2'
+freeradius__eap_tls_min_version: '1.2'
+
+freeradius__ldap_base_dn: ''
+freeradius__ldap_bind: {}
+freeradius__ldap_group_filter: '(objectClass=group)'
+freeradius__ldap_group_membership_filter: '(member=%{control:LDAP-UserDN})'
+freeradius__ldap_group_policies__combined_var: '{{ (
+      freeradius__ldap_group_policies__role_var +
+      freeradius__ldap_group_policies__dependent_var +
+      freeradius__ldap_group_policies__group_var +
+      freeradius__ldap_group_policies__host_var
+    ) | linuxfabrik.lfops.combine_lod(unique_key=["group", "nas_type"])
+  }}'
+freeradius__ldap_group_policies__dependent_var: []
+freeradius__ldap_group_policies__group_var: []
+freeradius__ldap_group_policies__host_var: []
+freeradius__ldap_group_policies__role_var: []
+freeradius__ldap_network_timeout: 3  # upstream default: 10, none on RHEL 9 and 10 (the TCP connect timeout of the kernel)
+freeradius__ldap_pool_max: '${thread[pool].max_servers}'
+freeradius__ldap_pool_min: 1  # upstream default: ${thread[pool].min_spare_servers}
+freeradius__ldap_pool_spare: 0  # upstream default: ${thread[pool].max_spare_servers}
+freeradius__ldap_res_timeout: 5  # upstream default: 20
+freeradius__ldap_servers: []
+freeradius__ldap_start_tls: true  # upstream default: no
+freeradius__ldap_tls_ca: '{{ freeradius__tls_ca }}'
+freeradius__ldap_user_filter: '(&(sAMAccountName=%{User-Name})(!(userAccountControl:1.2.840.113556.1.4.803:=2)))'
+
+freeradius__logrotate: '{{ logrotate__rotate | d(14) }}'
+
+freeradius__mac_allowlist__combined_var: '{{ (
+      freeradius__mac_allowlist__role_var +
+      freeradius__mac_allowlist__dependent_var +
+      freeradius__mac_allowlist__group_var +
+      freeradius__mac_allowlist__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+freeradius__mac_allowlist__dependent_var: []
+freeradius__mac_allowlist__group_var: []
+freeradius__mac_allowlist__host_var: []
+freeradius__mac_allowlist__role_var: []
+
+freeradius__modules__combined_var: '{{ (
+      freeradius__modules__role_var +
+      freeradius__modules__dependent_var +
+      freeradius__modules__group_var +
+      freeradius__modules__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+freeradius__modules__dependent_var: []
+freeradius__modules__group_var: []
+freeradius__modules__host_var: []
+freeradius__modules__role_var:
+  - name: 'auth_line'
+    template: 'auth_line'
+    state: 'present'
+
+freeradius__nas_types__combined_var: '{{ (
+      freeradius__nas_types__role_var +
+      freeradius__nas_types__dependent_var +
+      freeradius__nas_types__group_var +
+      freeradius__nas_types__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+freeradius__nas_types__dependent_var: []
+freeradius__nas_types__group_var: []
+freeradius__nas_types__host_var: []
+freeradius__nas_types__role_var:
+  # Cisco IOS / IOS-XE send MAC Authentication Bypass (MAB) requests with
+  # Service-Type = Call-Check.
+  - name: 'cisco'
+    mac_auth_condition: '&Service-Type == Call-Check'
+    state: 'present'
+
+freeradius__report_unmanaged: true
+
+freeradius__service_enabled: true
+freeradius__service_state: 'started'
+
+freeradius__sites__combined_var: '{{ (
+      freeradius__sites__role_var +
+      freeradius__sites__dependent_var +
+      freeradius__sites__group_var +
+      freeradius__sites__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+freeradius__sites__dependent_var: []
+freeradius__sites__group_var: []
+freeradius__sites__host_var: []
+freeradius__sites__role_var:
+  # called by the eap module
+  - name: 'check-eap-tls'
+    template: 'check-eap-tls'
+    enabled: '{{ "eap" in __freeradius__modules_enabled }}'
+    state: 'present'
+  - name: 'default'
+    template: 'default'
+    state: 'present'
+
+freeradius__tls_ca: ''
+freeradius__tls_cert: ''
+freeradius__tls_key: ''
+freeradius__tls_key_password: ''
