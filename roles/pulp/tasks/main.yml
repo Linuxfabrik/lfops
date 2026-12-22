@@ -73,6 +73,22 @@
 
 - block:
 
+  # The Quadlets tell the restart handler which containers existed when the role started (see
+  # handlers/main.yml), and the block below which workers are surplus. The stat comes first,
+  # since find warns about a missing directory.
+  - name: 'stat /etc/containers/systemd/users/$UID'
+    ansible.builtin.stat:
+      path: '/etc/containers/systemd/users/{{ __pulp__uid }}'
+    register: '__pulp__quadlet_directory_stat_result'
+
+  - name: 'find /etc/containers/systemd/users/$UID -name "pulp-*-container.container"'
+    ansible.builtin.find:
+      paths: '/etc/containers/systemd/users/{{ __pulp__uid }}'
+      patterns: 'pulp-*-container.container'
+    register: '__pulp__quadlets_result'
+    when:
+      - '__pulp__quadlet_directory_stat_result["stat"]["exists"]'
+
   # Otherwise the first module that runs as the user creates its remote_tmp and warns that it did
   # so with a mode of 0700. As root, like the podman_containers role does.
   - name: 'mkdir -p ~pulp/.ansible/tmp'
@@ -160,6 +176,7 @@
       owner: 'root'
       group: 'pulp'
       mode: 0o640
+    notify: 'pulp: systemctl --user restart pulp-*-container.service'
 
   # The secrets the containers need, as one JSON document that settings.py reads. Built inline
   # with to_json, see "Secrets for systemd Services" in docs/developer-guide/systemd.md.
@@ -175,6 +192,7 @@
       scope: 'user'
     become: true
     become_user: 'pulp'
+    notify: 'pulp: systemctl --user restart pulp-*-container.service'
 
   # The bare key: Pulp reads the whole file (DB_ENCRYPTION_KEY), one key per line.
   - name: 'Store the database encryption key as the user-scoped systemd credential database_fields.symmetric.key'
@@ -184,13 +202,7 @@
       scope: 'user'
     become: true
     become_user: 'pulp'
-
-  # For pulp-admin, which the sync and cleanup units run as root. The preflight checks ensure
-  # systemd 256, so the credential is always encrypted.
-  - name: 'Store the pulp-cli configuration as the systemd credential pulp-cli.toml'
-    linuxfabrik.lfops.systemd_credential:
-      name: 'pulp-cli.toml'
-      content: '{{ lookup("ansible.builtin.template", "etc/credstore/pulp-cli.toml.j2") }}'
+    notify: 'pulp: systemctl --user restart pulp-*-container.service'
 
   when:
     - 'not (ansible_check_mode and __pulp__uid is not defined)'
@@ -199,128 +211,37 @@
     - 'pulp:configure'
 
 
+# After pulp__workers was lowered. Not left to podman_containers with `state: 'absent'`, which
+# only removes the Quadlet: the container would keep running until the next reboot. Stopped while
+# the Quadlet is still there, afterwards systemd can no longer resolve the unit.
 - block:
 
-  # A checksum of what the containers read only at their start goes into a label of their Quadlet
-  # (see __pulp__quadlet in vars/main.yml), so that the podman_containers role restarts them when
-  # it changes. The credentials are encrypted anew only when their content changes, so their
-  # checksum changes only then and tells nothing about the secret.
-  - name: 'stat the files the containers read at their start'
-    ansible.builtin.stat:
-      path: '{{ item }}'
-      get_checksum: true
-      checksum_algorithm: 'sha256'
-    loop:
-      - '{{ __pulp__settings_file }}'
-      - '{{ pulp__user_home_directory }}/.config/credstore.encrypted/database_fields.symmetric.key'
-      - '{{ pulp__user_home_directory }}/.config/credstore.encrypted/pulp-settings.json'
-    register: '__pulp__fingerprint_stat_result'
-
-  - name: 'Set the fingerprint of the container inputs'
-    ansible.builtin.set_fact:
-      __pulp__fingerprint: '{{
-          __pulp__fingerprint_stat_result["results"]
-          | map(attribute="stat")
-          | map(attribute="checksum", default="")
-          | join("")
-          | hash("sha256")
-        }}'
-
-  # Evaluates __pulp__quadlet once per container, see vars/main.yml.
-  - name: 'Build the Quadlets of the containers'
-    ansible.builtin.set_fact:
-      __pulp__podman_containers: '{{ __pulp__podman_containers | d([]) + [__pulp__quadlet] }}'
-    loop: '{{ __pulp__containers }}'
-    loop_control:
-      label: '{{ item["name"] }}'
-
-  when:
-    - '__pulp__uid is defined'
-  tags:
-    - 'always'
-
-
-# podman_containers is imported here rather than run by the playbook, because the tasks that
-# follow talk to the API and therefore need the containers running. The tags sit on the import, so
-# that they reach the imported tasks, which keep their own podman_containers tags as well.
-- ansible.builtin.import_role:
-    name: 'linuxfabrik.lfops.podman_containers'
-  vars:
-    podman_containers__auto_update__dependent_var: '{{ pulp__podman_containers__auto_update__dependent_var }}'
-    podman_containers__containers__dependent_var: '{{ __pulp__podman_containers | d([]) }}'
-  when:
-    - 'not (ansible_check_mode and __pulp__uid is not defined)'
-  tags:
-    - 'pulp'
-    - 'pulp:containers'
-
-
-- block:
-
-  # systemd considers a container unit started once the container runs, but the API container
-  # migrates the database first, gunicorn needs a while to bind, and a worker has to check in
-  # before it can run a task. The distributions below are asynchronous tasks.
-  - name: 'Wait for the Pulp API and a worker'
-    ansible.builtin.uri:
-      url: '{{ __pulp__api_url }}/pulp/api/v3/status/'
-    register: '__pulp__status_result'
-    until:
-      - '__pulp__status_result["status"] | d(0) == 200'
-      - '__pulp__status_result["json"]["database_connection"]["connected"] | d(false)'
-      - '__pulp__status_result["json"]["online_workers"] | d([]) | length >= 1'
-    retries: 120
-    delay: 5
-    changed_when: false
-    check_mode: false # read-only
-
-  # Through the shell of Django on stdin, so that the password appears neither on a command line
-  # nor in the environment of a container. The script prints whether it changed something.
-  # `--command` instead of the shell's own stdin detection, which falls back to the interactive
-  # console if stdin has no data yet at the moment it looks.
-  - name: 'podman exec --interactive pulp-api pulpcore-manager shell # set the password of {{ pulp__admin_login["username"] }}'
-    ansible.builtin.command:
-      argv:
-        - 'podman'
-        - 'exec'
-        - '--interactive'
-        - 'pulp-api'
-        - 'pulpcore-manager'
-        - 'shell'
-        - '--command'
-        - 'import sys; exec(sys.stdin.read())'
-      stdin: '{{ lookup("ansible.builtin.template", "pulpcore-manager-shell/set-admin-password.py.j2") }}'
-    environment:
-      XDG_RUNTIME_DIR: '/run/user/{{ __pulp__uid }}'
-    register: '__pulp__admin_result'
-    changed_when: '"lfops: changed" in __pulp__admin_result["stdout_lines"]'
-    failed_when: >-
-      __pulp__admin_result["rc"] != 0
-      or __pulp__admin_result["stdout_lines"] | select("match", "^lfops: ") | list | length == 0
+  - name: 'systemctl --user stop the surplus pulp-worker-*-container.service'
+    ansible.builtin.systemd:
+      name: '{{ item }}-container.service'
+      scope: 'user'
+      state: 'stopped'
     become: true
     become_user: 'pulp'
-    no_log: true # stdin holds the password
+    loop: '{{ __pulp__surplus_containers }}'
+
+  - name: 'rm -f /etc/containers/systemd/users/$UID/pulp-worker-*-container.container'
+    ansible.builtin.file:
+      path: '/etc/containers/systemd/users/{{ __pulp__uid }}/{{ item }}-container.container'
+      state: 'absent'
+    loop: '{{ __pulp__surplus_containers }}'
+    register: '__pulp__surplus_quadlets_result'
+
+  - name: 'systemctl --user daemon-reload' # noqa no-handler (podman_containers runs before the handlers)
+    ansible.builtin.systemd:
+      daemon_reload: true
+      scope: 'user'
+    become: true
+    become_user: 'pulp'
+    when:
+      - '__pulp__surplus_quadlets_result is changed'
 
   when:
-    - 'pulp__container_state == "started"'
     - 'not (ansible_check_mode and __pulp__uid is not defined)'
   tags:
     - 'pulp'
-    - 'pulp:rbac'
-    - 'pulp:repositories'
-
-
-- ansible.builtin.import_tasks: 'rbac.yml'
-  when:
-    - 'pulp__container_state == "started"'
-    - 'not (ansible_check_mode and __pulp__uid is not defined)'
-
-
-- ansible.builtin.import_tasks: 'repositories.yml'
-  when:
-    - 'pulp__container_state == "started"'
-    - 'not (ansible_check_mode and __pulp__uid is not defined)'
-
-
-- ansible.builtin.import_tasks: 'timers.yml'
-  when:
-    - 'not (ansible_check_mode and __pulp__uid is not defined)'

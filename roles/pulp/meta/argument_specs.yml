@@ -81,11 +81,6 @@ argument_specs:
         required: true
         description: 'Domain the mirror is reachable at, e.g. `mirror.example.com`.'
 
-      pulp__orphan_cleanup_on_calendar:
-        type: 'str'
-        required: false
-        description: 'When the orphan cleanup runs, in systemd calendar format.'
-
       pulp__repositories__dependent_var:
         type: 'list'
         elements: 'dict'

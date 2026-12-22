@@ -5,7 +5,7 @@
 Description=Synchronize the Pulp repository %I
 
 [Timer]
-OnCalendar={{ item['sync_on_calendar'] | d(pulp__sync_on_calendar) }}
+OnCalendar={{ item[1] }}
 Persistent=true
 # spreads the repositories that share a schedule, so that they do not all hit the same upstream
 # mirror at once

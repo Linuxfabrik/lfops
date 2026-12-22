@@ -97,8 +97,19 @@
       when:
         - 'not setup_pulp__skip_login | d(false)'
 
-    # runs podman_containers itself, since its API tasks need the containers running
+    # stores the secrets and the configuration, which the containers load when podman_containers
+    # starts them
     - role: 'linuxfabrik.lfops.pulp'
+
+    - role: 'linuxfabrik.lfops.podman_containers'
+      podman_containers__auto_update__dependent_var: '{{
+          pulp__podman_containers__auto_update__dependent_var
+        }}'
+      podman_containers__containers__dependent_var: '{{
+          pulp__podman_containers__containers__dependent_var
+        }}'
+      when:
+        - 'not setup_pulp__skip_podman_containers | d(false)'
 
     # serves the acme.sh package, so it only runs together with acme_sh
     - role: 'linuxfabrik.lfops.repo_linuxfabrik'
@@ -122,6 +133,23 @@
     - role: 'linuxfabrik.lfops.acme_sh'
       when:
         - 'not setup_pulp__skip_acme_sh | d(true)'
+
+
+  tasks:
+
+    # the API has to run with the configuration of this run
+    - name: 'Flush the handlers of pulp and podman_containers'
+      ansible.builtin.meta: 'flush_handlers'
+      tags:
+        - 'always'
+
+    # imported, not included, so that the tags set in the role apply
+    - name: 'Manage the objects of Pulp through its API, and the sync timers'
+      ansible.builtin.import_role:
+        name: 'linuxfabrik.lfops.pulp'
+        tasks_from: 'after-podman-containers.yml'
+      when:
+        - 'not setup_pulp__skip_podman_containers | d(false)'
 
 
   post_tasks:
