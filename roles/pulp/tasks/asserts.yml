@@ -1,0 +1,97 @@
+# Simple "required" and type checks live in meta/argument_specs.yml. Only checks that
+# argument_specs cannot express belong here: value ranges, cross-variable dependencies and the
+# subkeys of the credential dictionaries, which are declared without options because the Bitwarden
+# lookup returns additional keys. One assert per subject, so that the failure message names the
+# variable at fault.
+
+- name: 'Check pulp__admin_login and pulp__database_login'
+  ansible.builtin.assert:
+    that:
+      - 'pulp__admin_login["username"] | d("") | length > 0'
+      - 'pulp__admin_login["password"] | d("") | length > 0'
+      - 'pulp__database_login["username"] | d("") | length > 0'
+      - 'pulp__database_login["password"] | d("") | length > 0'
+    quiet: true
+    fail_msg: >-
+      pulp__admin_login and pulp__database_login need a non-empty "username" and "password".
+
+# Fernet (cryptography), which Pulp uses for the fields it encrypts, takes 32 bytes encoded with
+# base64: `openssl rand -base64 32` prints 44 characters ending in "=".
+- name: 'Check pulp__database_fields_key'
+  ansible.builtin.assert:
+    that:
+      - 'pulp__database_fields_key is match("^[A-Za-z0-9+/_-]{43}=$")'
+    quiet: true
+    fail_msg: >-
+      pulp__database_fields_key must be 32 random bytes encoded with base64, as
+      `openssl rand -base64 32` prints them.
+
+# Django's deploy check asks for at least 50 characters with at least 5 different ones.
+- name: 'Check pulp__secret_key'
+  ansible.builtin.assert:
+    that:
+      - 'pulp__secret_key | length >= 50'
+      - 'pulp__secret_key | list | unique | length >= 5'
+    quiet: true
+    fail_msg: >-
+      pulp__secret_key needs at least 50 characters, at least 5 of them different.
+
+- name: 'Check the S3 settings'
+  ansible.builtin.assert:
+    that:
+      - 'pulp__s3_bucket_name | d("") | length > 0'
+      - 'pulp__s3_endpoint_url | d("") is match("^https?://")'
+      - 'pulp__s3_login["username"] | d("") | length > 0'
+      - 'pulp__s3_login["password"] | d("") | length > 0'
+    quiet: true
+    fail_msg: >-
+      With pulp__storage_backend 's3', set pulp__s3_bucket_name, pulp__s3_endpoint_url (a URL)
+      and pulp__s3_login with "username" (the access key) and "password" (the secret key).
+  when:
+    - 'pulp__storage_backend == "s3"'
+
+- name: 'Check the worker counts'
+  ansible.builtin.assert:
+    that:
+      - 'pulp__api_workers | int >= 1'
+      - 'pulp__content_workers | int >= 1'
+      - 'pulp__workers | int >= 1'
+    quiet: true
+    fail_msg: >-
+      pulp__api_workers, pulp__content_workers and pulp__workers must each be at least 1.
+
+# Not a loop: Ansible prints the loop item when a check fails, including the login of the remote.
+- name: 'Check pulp__repositories'
+  ansible.builtin.assert:
+    that:
+      - '__pulp__repositories_present
+          | map(attribute="remote.url", default="")
+          | reject("match", "^https?://") | length == 0'
+      - '__pulp__repositories_present
+          | map(attribute="sync_policy", default="mirror_complete")
+          | difference(["mirror_complete", "mirror_content_only"]) | length == 0'
+    quiet: true
+    fail_msg: >-
+      Every entry of pulp__repositories needs a remote with a "url", and a sync_policy of
+      'mirror_complete' or 'mirror_content_only'. Check
+      {% for repository in __pulp__repositories_present
+          if (repository["remote"] | d({}))["url"] | d("") is not match("^https?://")
+          or repository["sync_policy"] | d("mirror_complete") not in ["mirror_complete", "mirror_content_only"] %}
+      {{ repository["name"] }}{{ loop.last | ternary("", ",") }}
+      {% endfor %}.
+
+# A misspelled name would leave the repository it means public. tasks/rbac.yml checks that every
+# access group selects a repository at all.
+- name: 'Check the repositories of pulp__access_groups'
+  ansible.builtin.assert:
+    that:
+      - '__pulp__unknown_repositories | length == 0'
+    quiet: true
+    fail_msg: >-
+      pulp__access_groups selects repositories that are not in pulp__repositories:
+      {{ __pulp__unknown_repositories | join(", ") }}.
+  vars:
+    __pulp__unknown_repositories: '{{
+        __pulp__access_groups_present | map(attribute="repositories", default=[]) | flatten
+        | difference(pulp__repositories__combined_var | map(attribute="name") | list)
+      }}'

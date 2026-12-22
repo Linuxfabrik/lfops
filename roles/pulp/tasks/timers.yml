@@ -1,0 +1,167 @@
+# One sync timer per repository, all of them instances of one templated service. A timer starts
+# the service of the same name including the instance part, so no Unit= is needed. A oneshot
+# service does not start again while it runs, and pulp-sync waits for the Pulp task, so the syncs
+# of one repository never overlap.
+- block:
+
+  # systemd-escape takes all names at once and prints them on one line, separated by a space,
+  # which it escapes itself (\x20) within a name.
+  - name: 'systemd-escape the repository names'
+    ansible.builtin.command:
+      argv: '{{ ["systemd-escape", "--"] + (__pulp__repositories_present | map(attribute="name") | list) }}'
+    register: '__pulp__systemd_escape_result'
+    changed_when: false
+    check_mode: false # read-only
+    when:
+      - '__pulp__repositories_present | length > 0'
+
+  tags:
+    - 'pulp'
+    - 'pulp:configure'
+    - 'pulp:state'
+
+
+- block:
+
+  - name: 'Deploy /usr/local/sbin/pulp-admin'
+    ansible.builtin.template:
+      backup: true
+      src: 'usr/local/sbin/pulp-admin.j2'
+      dest: '/usr/local/sbin/pulp-admin'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
+  - name: 'Deploy /usr/local/sbin/pulp-sync'
+    ansible.builtin.template:
+      backup: true
+      src: 'usr/local/sbin/pulp-sync.j2'
+      dest: '/usr/local/sbin/pulp-sync'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
+  - name: 'Deploy {{ __pulp__sync_config_file }}'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/pulp/pulp-sync.conf.j2'
+      dest: '{{ __pulp__sync_config_file }}'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+
+  - name: 'Deploy /etc/systemd/system/pulp-sync@.service'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/systemd/system/pulp-sync@.service.j2'
+      dest: '/etc/systemd/system/pulp-sync@.service'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+    register: '__pulp__sync_service_result'
+
+  - name: 'Deploy /etc/systemd/system/pulp-sync@*.timer'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/systemd/system/pulp-sync@.timer.j2'
+      dest: '/etc/systemd/system/{{ item[0] }}'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+    loop: '{{ __pulp__sync_timers }}'
+    loop_control:
+      label: '{{ item[0] }}'
+    register: '__pulp__sync_timers_result'
+
+  - name: 'Reload systemd for the changed timers'
+    ansible.builtin.include_role:
+      name: 'shared'
+      tasks_from: 'reload-changed-timers.yml'
+    vars:
+      shared__reload_changed_timers: '{{
+          __pulp__sync_timers_result["results"] | d([])
+          | selectattr("changed", "defined") | selectattr("changed")
+          | map(attribute="item") | map("first") | list
+        }}'
+
+  - name: 'find /etc/systemd/system -name "pulp-sync@*.timer"'
+    ansible.builtin.find:
+      paths: '/etc/systemd/system'
+      patterns: 'pulp-sync@*.timer'
+    register: '__pulp__deployed_sync_timers_result'
+
+  # A repository that left the inventory leaves its timer behind. Stop and disable it while the
+  # unit file is still on disk, afterwards systemd can no longer resolve the name.
+  - name: 'systemctl stop the sync timers of removed repositories'
+    ansible.builtin.service:
+      name: '{{ item }}'
+      state: 'stopped'
+    loop: '{{ __pulp__stale_sync_timers }}'
+
+  - name: 'systemctl disable the sync timers of removed repositories'
+    ansible.builtin.service:
+      name: '{{ item }}'
+      enabled: false
+    loop: '{{ __pulp__stale_sync_timers }}'
+
+  - name: 'rm -f the sync timers of removed repositories'
+    ansible.builtin.file:
+      path: '/etc/systemd/system/{{ item }}'
+      state: 'absent'
+    loop: '{{ __pulp__stale_sync_timers }}'
+    register: '__pulp__stale_sync_timers_result'
+
+  - name: 'systemctl daemon-reload' # noqa no-handler (the timers are enabled right below)
+    ansible.builtin.systemd:
+      daemon_reload: true
+    when:
+      - '__pulp__sync_service_result is changed
+        or __pulp__stale_sync_timers_result is changed'
+
+  vars:
+    __pulp__stale_sync_timers: '{{
+        __pulp__deployed_sync_timers_result["files"] | d([])
+        | map(attribute="path") | map("basename") | list
+        | difference(__pulp__sync_timer_units)
+      }}'
+  tags:
+    - 'pulp'
+    - 'pulp:configure'
+
+
+- block:
+
+  # Under --check, the timer of a new repository is not deployed, and systemd does not know it.
+  - name: 'find /etc/systemd/system -name "pulp-sync@*.timer"'
+    ansible.builtin.find:
+      paths: '/etc/systemd/system'
+      patterns: 'pulp-sync@*.timer'
+    register: '__pulp__timer_files_result'
+    when:
+      - 'ansible_check_mode'
+
+  # Without running containers, every sync would fail.
+  - name: 'systemctl {{ __pulp__timers_active | bool | ternary("enable", "disable") }} pulp-sync@*.timer'
+    ansible.builtin.service:
+      name: '{{ item }}'
+      enabled: '{{ __pulp__timers_active | bool }}'
+    loop: '{{ __pulp__sync_timer_units }}'
+    when:
+      - 'not ansible_check_mode or item in __pulp__timer_files'
+
+  - name: 'systemctl {{ __pulp__timers_active | bool | ternary("start", "stop") }} pulp-sync@*.timer'
+    ansible.builtin.service:
+      name: '{{ item }}'
+      state: '{{ __pulp__timers_active | bool | ternary("started", "stopped") }}'
+    loop: '{{ __pulp__sync_timer_units }}'
+    when:
+      - 'not ansible_check_mode or item in __pulp__timer_files'
+
+  vars:
+    __pulp__timer_files: '{{
+        __pulp__timer_files_result["files"] | d([]) | map(attribute="path") | map("basename") | list
+      }}'
+    __pulp__timers_active: '{{ pulp__container_state == "started" }}'
+  tags:
+    - 'pulp'
+    - 'pulp:state'

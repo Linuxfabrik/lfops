@@ -1,0 +1,247 @@
+- name: 'Run the preflight checks'
+  ansible.builtin.import_tasks: 'preflight.yml'
+
+
+# The tag sits on the import, not on a surrounding block, so that it propagates to the imported
+# tasks.
+- ansible.builtin.import_tasks: 'asserts.yml'
+  tags:
+    - 'always'
+
+
+- block:
+
+  # Missing on a host where the login role has not created the user yet, which only matters to
+  # tags of other roles and to --check.
+  - name: 'getent passwd pulp'
+    ansible.builtin.getent:
+      database: 'passwd'
+      key: 'pulp'
+      fail_key: false
+
+  - name: 'Set the UID of pulp'
+    ansible.builtin.set_fact:
+      __pulp__uid: '{{ ansible_facts["getent_passwd"]["pulp"][1] }}'
+    when:
+      - 'ansible_facts["getent_passwd"]["pulp"] | d(none) is not none'
+
+  - name: 'The user pulp does not exist yet, nothing to preview'
+    ansible.builtin.debug:
+      msg: 'pulp: the user pulp does not exist yet, so --check cannot preview this role.'
+    when:
+      - 'ansible_check_mode | bool'
+      - '__pulp__uid is not defined'
+
+  tags:
+    - 'always'
+
+
+- block:
+
+  - name: 'Install pulp-cli python3-pulp-glue'
+    ansible.builtin.package:
+      name: '{{ __pulp__packages }}'
+      state: 'present'
+    retries: 3 # ride out a brief outage of the package repository
+    delay: 10
+
+  - name: 'Gather package facts'
+    ansible.builtin.package_facts: # yamllint disable-line rule:empty-values
+    check_mode: false
+
+  # The pulp.squeezer modules import pulp-glue and refuse to run outside of this range
+  # (GLUE_VERSION_SPEC in plugins/module_utils/pulp_glue.py of pulp.squeezer 0.4.0). Checking it
+  # here fails the run once with a readable message, instead of on every squeezer task.
+  - name: 'Assert that pulp-glue is >= 0.29.2 and < 0.40'
+    ansible.builtin.assert:
+      that:
+        - '__pulp__glue_version is version("0.29.2", ">=")'
+        - '__pulp__glue_version is version("0.40", "<")'
+      quiet: true
+      fail_msg: >-
+        pulp.squeezer requires a pulp-glue >=0.29.2,<0.40, but EPEL provides
+        {{ __pulp__glue_version }}. Pin the package with the dnf_versionlock role.
+    vars:
+      __pulp__glue_version: '{{ ansible_facts["packages"]["python3-pulp-glue"][0]["version"] }}'
+    when:
+      # nothing to check under --check on a host without the package
+      - '"python3-pulp-glue" in ansible_facts["packages"]'
+
+  tags:
+    - 'pulp'
+
+
+- block:
+
+  # The Quadlets tell the restart handler which containers existed when the role started (see
+  # handlers/main.yml), and the block below which workers are surplus. The stat comes first,
+  # since find warns about a missing directory.
+  - name: 'stat /etc/containers/systemd/users/$UID'
+    ansible.builtin.stat:
+      path: '/etc/containers/systemd/users/{{ __pulp__uid }}'
+    register: '__pulp__quadlet_directory_stat_result'
+
+  - name: 'find /etc/containers/systemd/users/$UID -name "pulp-*-container.container"'
+    ansible.builtin.find:
+      paths: '/etc/containers/systemd/users/{{ __pulp__uid }}'
+      patterns: 'pulp-*-container.container'
+    register: '__pulp__quadlets_result'
+    when:
+      - '__pulp__quadlet_directory_stat_result["stat"]["exists"]'
+
+  # Otherwise the first module that runs as the user creates its remote_tmp and warns that it did
+  # so with a mode of 0700. As root, like the podman_containers role does.
+  - name: 'mkdir -p ~pulp/.ansible/tmp'
+    ansible.builtin.file:
+      path: '{{ pulp__user_home_directory }}/{{ item }}'
+      state: 'directory'
+      owner: 'pulp'
+      group: 'pulp'
+      mode: 0o700
+    loop:
+      - '.ansible'
+      - '.ansible/tmp'
+
+  # The containers read settings.py as the service user, through the group.
+  - name: 'mkdir -p {{ __pulp__config_directory }}'
+    ansible.builtin.file:
+      path: '{{ __pulp__config_directory }}'
+      state: 'directory'
+      owner: 'root'
+      group: 'pulp'
+      mode: 0o750
+
+  # The image creates these below /var/lib/pulp, and the bind mount of the storage directory
+  # hides them. Without them, Django's system check aborts the migration
+  # ("FILE_UPLOAD_TEMP_DIR ... refers to the nonexistent directory"). Mode 2775 as in the image.
+  # Below the home of the service user, so as the user: root writing into a directory the user
+  # controls could be redirected by a symlink.
+  - name: 'mkdir -p ~pulp/storage/{assets,media,scripts,tmp}'
+    ansible.builtin.file:
+      path: '{{ __pulp__storage_directory }}/{{ item["path"] }}'
+      state: 'directory'
+      owner: 'pulp'
+      group: 'pulp'
+      mode: '{{ item["mode"] }}'
+    loop:
+      - path: ''
+        mode: 0o750
+      - path: 'assets'
+        mode: 0o2775
+      - path: 'media'
+        mode: 0o2775
+      - path: 'scripts'
+        mode: 0o2775
+      - path: 'tmp'
+        mode: 0o2775
+    loop_control:
+      label: '{{ item["path"] }}'
+    become: true
+    become_user: 'pulp'
+
+  # The containers run rootless, so Podman cannot relabel these mounts itself: `:z` on the
+  # root-owned settings.py fails with "lsetxattr ... operation not permitted", and on the storage
+  # directory it would relabel every file on every container start. The type is therefore part of
+  # the policy, and the Quadlets mount without a relabel option.
+  - name: 'semanage fcontext --add --type container_file_t ...'
+    community.general.sefcontext:
+      setype: 'container_file_t'
+      target: '{{ item | ansible.builtin.regex_escape }}(/.*)?'
+      state: 'present'
+    loop:
+      - '{{ __pulp__config_directory }}'
+      - '{{ __pulp__storage_directory }}'
+    register: '__pulp__sefcontext_result'
+    when:
+      - 'ansible_facts["selinux"]["status"] != "disabled"'
+
+  # Only for the paths whose rule was just added. A file created below a directory inherits its
+  # type, so the storage directory is not walked on every run.
+  - name: 'restorecon -Fvr ...'
+    ansible.builtin.command: 'restorecon -Fvr {{ item["item"] | quote }}'
+    register: '__pulp__restorecon_result'
+    changed_when: '__pulp__restorecon_result["stdout"] | length > 0'
+    loop: '{{
+        __pulp__sefcontext_result["results"] | d([])
+        | selectattr("changed", "defined") | selectattr("changed") | list
+      }}'
+    loop_control:
+      label: '{{ item["item"] }}'
+
+  - name: 'Deploy {{ __pulp__settings_file }}'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/pulp/settings.py.j2'
+      dest: '{{ __pulp__settings_file }}'
+      owner: 'root'
+      group: 'pulp'
+      mode: 0o640
+    notify: 'pulp: systemctl --user restart pulp-*-container.service'
+
+  # The secrets the containers need, as one JSON document that settings.py reads. Built inline
+  # with to_json, see "Secrets for systemd Services" in docs/developer-guide/systemd.md.
+  - name: 'Store the secret settings as the user-scoped systemd credential pulp-settings.json'
+    linuxfabrik.lfops.systemd_credential:
+      name: 'pulp-settings.json'
+      content: '{{ {
+          "database_password": pulp__database_login["password"],
+          "s3_access_key": pulp__s3_login["username"] | d(""),
+          "s3_secret_key": pulp__s3_login["password"] | d(""),
+          "secret_key": pulp__secret_key,
+        } | to_json }}'
+      scope: 'user'
+    become: true
+    become_user: 'pulp'
+    notify: 'pulp: systemctl --user restart pulp-*-container.service'
+
+  # The bare key: Pulp reads the whole file (DB_ENCRYPTION_KEY), one key per line.
+  - name: 'Store the database encryption key as the user-scoped systemd credential database_fields.symmetric.key'
+    linuxfabrik.lfops.systemd_credential:
+      name: 'database_fields.symmetric.key'
+      content: '{{ pulp__database_fields_key }}'
+      scope: 'user'
+    become: true
+    become_user: 'pulp'
+    notify: 'pulp: systemctl --user restart pulp-*-container.service'
+
+  when:
+    - 'not (ansible_check_mode and __pulp__uid is not defined)'
+  tags:
+    - 'pulp'
+    - 'pulp:configure'
+
+
+# After pulp__workers was lowered. Not left to podman_containers with `state: 'absent'`, which
+# only removes the Quadlet: the container would keep running until the next reboot. Stopped while
+# the Quadlet is still there, afterwards systemd can no longer resolve the unit.
+- block:
+
+  - name: 'systemctl --user stop the surplus pulp-worker-*-container.service'
+    ansible.builtin.systemd:
+      name: '{{ item }}-container.service'
+      scope: 'user'
+      state: 'stopped'
+    become: true
+    become_user: 'pulp'
+    loop: '{{ __pulp__surplus_containers }}'
+
+  - name: 'rm -f /etc/containers/systemd/users/$UID/pulp-worker-*-container.container'
+    ansible.builtin.file:
+      path: '/etc/containers/systemd/users/{{ __pulp__uid }}/{{ item }}-container.container'
+      state: 'absent'
+    loop: '{{ __pulp__surplus_containers }}'
+    register: '__pulp__surplus_quadlets_result'
+
+  - name: 'systemctl --user daemon-reload' # noqa no-handler (podman_containers runs before the handlers)
+    ansible.builtin.systemd:
+      daemon_reload: true
+      scope: 'user'
+    become: true
+    become_user: 'pulp'
+    when:
+      - '__pulp__surplus_quadlets_result is changed'
+
+  when:
+    - 'not (ansible_check_mode and __pulp__uid is not defined)'
+  tags:
+    - 'pulp'

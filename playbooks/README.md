@@ -1504,6 +1504,26 @@ Calls the following roles (in order):
 * [acme_sh](https://github.com/Linuxfabrik/lfops/tree/main/roles/acme_sh): `setup_nextcloud__skip_acme_sh` (default: `true`)
 
 
+## setup_pulp.yml
+
+Calls the following roles (in order):
+
+* [repo_baseos](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_baseos): `setup_pulp__skip_repo_baseos`
+* [repo_epel](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_epel): `setup_pulp__skip_repo_epel`
+* [kernel_modules](https://github.com/Linuxfabrik/lfops/tree/main/roles/kernel_modules): `setup_pulp__skip_kernel_modules`
+* [python](https://github.com/Linuxfabrik/lfops/tree/main/roles/python): `setup_pulp__skip_python`
+* [repo_postgresql](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_postgresql): `setup_pulp__skip_repo_postgresql`
+* [postgresql_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/postgresql_server): `setup_pulp__skip_postgresql_server`
+* [policycoreutils](https://github.com/Linuxfabrik/lfops/tree/main/roles/policycoreutils): `setup_pulp__skip_policycoreutils`
+* [selinux](https://github.com/Linuxfabrik/lfops/tree/main/roles/selinux): `setup_pulp__skip_selinux`
+* [login](https://github.com/Linuxfabrik/lfops/tree/main/roles/login): `setup_pulp__skip_login`
+* [pulp](https://github.com/Linuxfabrik/lfops/tree/main/roles/pulp)
+* [podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers): `setup_pulp__skip_podman_containers`
+* [repo_linuxfabrik](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_linuxfabrik): `setup_pulp__skip_repo_linuxfabrik` (runs only together with `acme_sh`)
+* [apache_httpd](https://github.com/Linuxfabrik/lfops/tree/main/roles/apache_httpd): `setup_pulp__skip_apache_httpd`
+* [acme_sh](https://github.com/Linuxfabrik/lfops/tree/main/roles/acme_sh): `setup_pulp__skip_acme_sh` (default: `true`)
+
+
 ## setup_regula_document_reader.yml
 
 Calls the following roles (in order):

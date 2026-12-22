@@ -1,0 +1,195 @@
+# The two halves of the combined variables, split on the state key.
+__pulp__access_groups_absent: '{{
+    pulp__access_groups__combined_var
+    | selectattr("state", "defined") | selectattr("state", "eq", "absent") | list
+  }}'
+__pulp__access_groups_present: '{{
+    (pulp__access_groups__combined_var
+      | selectattr("state", "defined") | selectattr("state", "ne", "absent") | list) +
+    (pulp__access_groups__combined_var | selectattr("state", "undefined") | list)
+  }}'
+__pulp__repositories_absent: '{{
+    pulp__repositories__combined_var
+    | selectattr("state", "defined") | selectattr("state", "eq", "absent") | list
+  }}'
+__pulp__repositories_present: '{{
+    (pulp__repositories__combined_var
+      | selectattr("state", "defined") | selectattr("state", "ne", "absent") | list) +
+    (pulp__repositories__combined_var | selectattr("state", "undefined") | list)
+  }}'
+# Without `remote`, which holds the login and the client key: Ansible prints the whole loop item
+# when a task fails, whatever loop_control.label says.
+__pulp__repositories_without_remote: '{{
+    __pulp__repositories_present
+    | map("dict2items") | map("rejectattr", "key", "equalto", "remote") | map("list")
+    | map("items2dict") | list
+  }}'
+__pulp__users_absent: '{{
+    pulp__users__combined_var
+    | selectattr("state", "defined") | selectattr("state", "eq", "absent") | list
+  }}'
+__pulp__users_present: '{{
+    (pulp__users__combined_var
+      | selectattr("state", "defined") | selectattr("state", "ne", "absent") | list) +
+    (pulp__users__combined_var | selectattr("state", "undefined") | list)
+  }}'
+__pulp__users_without_password: '{{
+    __pulp__users_present
+    | map("dict2items") | map("rejectattr", "key", "equalto", "password") | map("list")
+    | map("items2dict") | list
+  }}'
+
+__pulp__config_directory: '/etc/pulp'
+
+# The containers the inventory asks for, and those whose Quadlet the role found when it started.
+__pulp__container_names: '{{
+    pulp__podman_containers__containers__dependent_var | map(attribute="name") | list
+  }}'
+__pulp__existing_containers: '{{
+    __pulp__quadlets_result["files"] | d([])
+    | map(attribute="path") | map("basename")
+    | map("regex_replace", "-container\.container$", "") | list
+  }}'
+__pulp__surplus_containers: '{{
+    __pulp__existing_containers | select("match", "pulp-worker-\d+$")
+    | reject("in", __pulp__container_names) | list
+  }}'
+
+# The container user of the image (useradd -u 700 in Containerfile.core.base of
+# pulp-oci-images). UIDMap= / GIDMap= map it to the service user on the host, so that the files
+# it writes into the storage directory belong to that user.
+__pulp__container_uid: 700
+
+# The API and the content app as the host reaches them: published on the loopback address only.
+# Apache forwards to the content app, nothing forwards to the API.
+__pulp__api_port: 24817
+__pulp__api_url: 'http://127.0.0.1:{{ __pulp__api_port }}'
+__pulp__content_port: 24816
+
+# The containers reach PostgreSQL, which listens on the loopback address of the host, through
+# this address: pasta translates connections to it into connections to 127.0.0.1 of the host
+# (--map-host-loopback). Link-local, so it never collides with a real network. Podman's own
+# host.containers.internal (169.254.1.2, --map-guest-addr) reaches the routable address of the
+# host instead, which PostgreSQL does not listen on.
+__pulp__host_loopback_address: '169.254.1.3'
+
+__pulp__image: 'ghcr.io/pulp/pulp-minimal'
+
+# pulp-cli and its pulp-glue library come from EPEL. pulp.squeezer refuses to run with a
+# pulp-glue outside the range tasks/main.yml asserts.
+__pulp__packages:
+  - 'pulp-cli'
+  - 'python3-pulp-glue'
+
+# The secrets reach the containers as two user-scoped systemd credentials, decrypted into the
+# runtime directory of each container unit and mounted read-only below /run/secrets/.
+# settings.py reads the JSON one, Pulp reads the key file itself (DB_ENCRYPTION_KEY).
+__pulp__secret_files:
+  - 'database_fields.symmetric.key'
+  - 'pulp-settings.json'
+
+__pulp__settings_file: '{{ __pulp__config_directory }}/settings.py'
+__pulp__storage_directory: '{{ pulp__user_home_directory }}/storage'
+__pulp__sync_config_file: '{{ __pulp__config_directory }}/pulp-sync.conf'
+
+# One timer per entry of __pulp__repositories_present, in the same order, see tasks/timers.yml.
+__pulp__sync_timer_schedules: '{{
+    __pulp__repositories_present
+    | map(attribute="sync_on_calendar", default=pulp__sync_on_calendar) | list
+  }}'
+__pulp__sync_timer_units: '{{
+    __pulp__systemd_escape_result["stdout"] | d("") | split
+    | map("regex_replace", "^(.+)$", "pulp-sync@\1.timer") | list
+  }}'
+# Pairs of the unit and its schedule.
+__pulp__sync_timers: '{{ __pulp__sync_timer_units | zip(__pulp__sync_timer_schedules) | list }}'
+
+# The containers that exist once. The workers are in __pulp__worker_containers.
+__pulp__app_containers:
+  - name: 'pulp-api'
+    raw_container: |-
+      ContainerName=pulp-api
+      Environment=PULP_API_WORKERS={{ pulp__api_workers }}
+      Exec=/bin/bash -c "wait_on_postgres.py && pulpcore-manager migrate --noinput && exec pulp-api"
+      HealthCmd=readyz.py /pulp/api/v3/status/
+      PublishPort=127.0.0.1:{{ __pulp__api_port }}:24817/tcp
+      {{ __pulp__quadlet_container }}
+    raw_service: '{{ __pulp__quadlet_service }}'
+    user: 'pulp'
+    state: '{{ pulp__container_state }}'
+    enabled: '{{ pulp__container_enabled | bool }}'
+  - name: 'pulp-content'
+    raw_container: |-
+      ContainerName=pulp-content
+      Environment=PULP_CONTENT_WORKERS={{ pulp__content_workers }}
+      Exec=pulp-content
+      HealthCmd=readyz.py /pulp/content/
+      PublishPort=127.0.0.1:{{ __pulp__content_port }}:24816/tcp
+      {{ __pulp__quadlet_container }}
+    raw_service: '{{ __pulp__quadlet_service }}'
+    user: 'pulp'
+    state: '{{ pulp__container_state }}'
+    enabled: '{{ pulp__container_enabled | bool }}'
+
+# The parts of the Quadlets that all containers share.
+#
+# * AutoUpdate=registry: podman-auto-update.timer pulls the tag again and restarts the
+#   containers whose image changed.
+# * Network=pasta: each container gets its own network namespace. Nothing talks between the
+#   containers, they only reach PostgreSQL (through --map-host-loopback), the upstream
+#   repositories and the object storage.
+# * No relabelling of settings.py and the storage directory (`:z` fails on a root-owned file in a
+#   rootless container, and would walk the whole storage on every start), their SELinux type
+#   is set by tasks/main.yml. The secrets live in the runtime directory of the user, which the
+#   user may relabel.
+# * The image has no ENTRYPOINT, so the Exec= of each container replaces its CMD.
+# * %N is the name of the unit without its suffix, so each container has a runtime directory of
+#   its own.
+# * ExecStartPre=: systemd 257 cannot load a user-scoped credential with
+#   LoadCredentialEncrypted= in a user unit, see "Secrets for systemd Services" in
+#   docs/developer-guide/systemd.md. RuntimeDirectory= is a tmpfs, removed on stop.
+__pulp__quadlet_container: |-
+  AutoUpdate=registry
+  DropCapability=all
+  GIDMap=+{{ __pulp__container_uid }}:0:1
+  Image={{ __pulp__image }}:{{ pulp__version }}
+  LogDriver=journald
+  Network=pasta:--map-host-loopback,{{ __pulp__host_loopback_address }}
+  NoNewPrivileges=true
+  UIDMap=+{{ __pulp__container_uid }}:0:1
+  User=pulp
+  Volume={{ __pulp__settings_file }}:/etc/pulp/settings.py:ro
+  Volume={{ __pulp__storage_directory }}:/var/lib/pulp
+  {% for file in __pulp__secret_files %}
+  Volume=%t/%N/{{ file }}:/run/secrets/{{ file }}:ro,Z
+  {% endfor %}
+__pulp__quadlet_service: |-
+  {% for file in __pulp__secret_files %}
+  ExecStartPre=/usr/bin/systemd-creds decrypt --user --name={{ file }} %h/.config/credstore.encrypted/{{ file }} %t/%N/{{ file }}
+  {% endfor %}
+  Restart=always
+  RestartSec=10
+  RuntimeDirectory=%N
+  RuntimeDirectoryMode=0700
+  # the first start pulls the image, the first start of the API migrates the database
+  TimeoutStartSec=900
+  UMask=0077
+
+# The workers only differ in their name, `\1` of the regular expression.
+__pulp__worker_containers: '{{
+    dict(__pulp__worker_names | zip(
+      __pulp__worker_names
+      | map("regex_replace", "^(.+)$", "ContainerName=\1\nExec=pulp-worker\n" ~ __pulp__quadlet_container)
+    ))
+    | dict2items(key_name="name", value_name="raw_container")
+    | map("combine", {
+      "raw_service": __pulp__quadlet_service,
+      "user": "pulp",
+      "state": pulp__container_state,
+      "enabled": pulp__container_enabled | bool,
+    }) | list
+  }}'
+__pulp__worker_names: '{{
+    range(1, pulp__workers | int + 1) | map("string")
+    | map("regex_replace", "^", "pulp-worker-") | list
+  }}'

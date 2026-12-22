@@ -127,6 +127,7 @@ This role is compatible with the following aide versions:
     * `!/opt/gitlab/sv/[^/]+/(log/)?supervise` and `!/opt/gitlab/var` are added. GitLab writes the pid and the state of its services there whenever it starts them.
     * `!/opt/librenms/\.cache`, `!/opt/librenms/\.git`, `!/opt/librenms/bootstrap/cache`, `!/opt/librenms/logs`, `!/opt/librenms/rrd` and `!/opt/librenms/storage` are added. LibreNMS writes its time series, logs and caches there with every poll, and its nightly `daily.sh` fetches the git metadata and refreshes the caches of Composer and pip. The code and `.env` stay covered, so an update to a new release is reported.
     * `!/opt/[^/]+/\.local/share/containers` is added. Rootless podman of service users with their home below `/opt` rewrites its container storage on every container start and image update.
+    * `!/opt/pulp/storage` is added. Every sync of the pulp role changes the mirrored packages there.
     * `!/opt/regula/[^/]+/_MEI[^/]+`, `!/opt/regula/[^/]+/logs`, `!/opt/regula/document-reader-webapi/docreader-transactions` and `!/opt/regula/face-rec-service/faceapi-sessions` are added. The Regula services rotate their logs daily, store their transactions there, and the Document Reader unpacks itself into a directory with a new name on every start.
     * `!/root/\.local/share/glances` is added. Glances keeps and rotates its log file there when run as root.
     * `!/root/\.mongodb/mongosh` is added. mongosh writes a log file per session there and removes the old ones itself.

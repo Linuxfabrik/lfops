@@ -1,0 +1,13 @@
+# Molecule scenario marker for the 'remove' sub-scenario, run with
+# `molecule test --scenario-name setup_pulp/remove`.
+#
+# It overrides the prepare step (see prepare.yml): removing a repository, an
+# access group or a user is only interesting if they are there in the first
+# place, and Molecule creates a fresh VM for every scenario run, so the
+# sub-scenario has to set up its own starting point. Unlike the login scenario,
+# the precondition is built by running the playbook under test - a Pulp
+# installation cannot reasonably be assembled by hand - and only the inputs
+# differ between prepare and converge.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'

@@ -44,7 +44,7 @@ _PLUGIN_GLOBS = [
 ]
 # Vendored plugins are kept in lockstep with upstream and not restyled here.
 _VENDORED_PREFIXES = ('ipa',)
-_VENDORED_NAMES = {'lvm_pv.py'}
+_VENDORED_NAMES = {'lvm_pv.py', 'pulp_rbac_content_guard.py'}
 
 
 def _in_house_plugin_files():

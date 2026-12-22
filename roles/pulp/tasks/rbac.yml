@@ -1,0 +1,224 @@
+# Consumer access, which is not Pulp's RBAC but a ContentGuard on the distribution: the
+# content app serves everything unguarded. One RBACContentGuard per access group, with
+# the Pulp group of the same name granted the download role on it. The guard is the
+# group, so adding a consumer is one role assignment and adding a repository to a
+# customer's access is one field on its distribution (see tasks/repositories.yml).
+#
+# Runs before tasks/repositories.yml, because a distribution can only reference a guard
+# that already exists.
+
+# A distribution carries exactly one content guard, so a repository can belong to one
+# access group only. Matching by explicit name and by label selector is resolved here,
+# once, and tasks/repositories.yml reads the result. An empty match clears the guard,
+# which is what makes removing a repository from an access group take effect.
+- name: 'Map the repositories to their access group'
+  ansible.builtin.set_fact:
+    __pulp__repository_access_groups: '{{
+        __pulp__repository_access_groups | d({}) | combine({
+          item[0]["name"]: ((__pulp__repository_access_groups | d({}))[item[0]["name"]] | d([]))
+            | union([item[1]["name"]])
+        })
+      }}'
+  loop: '{{ __pulp__repositories_without_remote | product(__pulp__access_groups_present) | list }}'
+  loop_control:
+    label: '{{ item[0]["name"] }} -> {{ item[1]["name"] }}'
+  when:
+    - '(item[1]["repositories"] | d([]) | length > 0 and item[0]["name"] in item[1]["repositories"])
+       or (item[1]["labels"] | d({}) | length > 0
+           and (item[1]["labels"] | dictsort | map("join", "=") | list)
+               is subset (item[0]["labels"] | d({}) | dictsort | map("join", "=") | list))'
+  tags:
+    - 'pulp'
+    - 'pulp:rbac'
+    - 'pulp:repositories'
+
+
+# A misspelled key or label would leave the repositories it means public.
+- name: 'Check that every access group selects a repository'
+  ansible.builtin.assert:
+    that:
+      - '__pulp__idle_access_groups | length == 0'
+    quiet: true
+    fail_msg: >-
+      These access groups select no repository: {{ __pulp__idle_access_groups | join(", ") }}.
+      Check their "labels" and "repositories", or set them to `state: 'absent'`.
+  vars:
+    # the names in "repositories" are checked by tasks/asserts.yml, their repositories may be absent
+    __pulp__idle_access_groups: '{{
+        __pulp__access_groups_present
+        | rejectattr("name", "in", (__pulp__repository_access_groups | d({})).values() | flatten)
+        | rejectattr("repositories.0", "defined")
+        | map(attribute="name") | list
+      }}'
+  tags:
+    - 'pulp'
+    - 'pulp:rbac'
+    - 'pulp:repositories'
+
+
+- name: 'Check that no repository belongs to more than one access group'
+  ansible.builtin.assert:
+    that:
+      - '(__pulp__repository_access_groups | d({}) | dict2items
+          | map(attribute="value") | map("length") | max | d(0)) <= 1'
+    quiet: true
+    fail_msg: >-
+      A repository carries exactly one content guard, but these match more than one
+      access group:
+      {% for repository, groups in (__pulp__repository_access_groups | d({})).items() if groups | length > 1 %}
+      {{ repository }} ({{ groups | join(", ") }})
+      {% endfor %}.
+      Narrow the label selectors, or name the repository in one access group only.
+  tags:
+    - 'pulp'
+    - 'pulp:rbac'
+    - 'pulp:repositories'
+
+
+# The first task of the run that uses the API. pulp-glue caches the API schema without ever
+# invalidating it, while podman-auto-update moves Pulp on underneath.
+#
+# Read before the guards are created, so that tasks/repositories.yml knows under --check which
+# guards the run only pretends to create.
+- name: 'Read the existing content guards'
+  linuxfabrik.lfops.pulp_rbac_content_guard:  # yamllint disable-line rule:empty-values
+  module_defaults:
+    linuxfabrik.lfops.pulp_rbac_content_guard:
+      pulp_url: '{{ __pulp__api_url }}'
+      username: '{{ pulp__admin_login["username"] }}'
+      password: '{{ pulp__admin_login["password"] }}'
+      refresh_api_cache: true
+  register: '__pulp__existing_guards_result'
+  tags:
+    - 'pulp'
+    - 'pulp:rbac'
+    - 'pulp:repositories'
+
+
+- block:
+
+  - name: 'Create or update the Pulp groups'
+    pulp.squeezer.group:
+      group:
+        name: '{{ item["name"] }}'
+      state: 'present'
+    loop: '{{ __pulp__access_groups_present }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+    register: '__pulp__groups_result'
+
+  - name: 'Read the existing Pulp users'
+    pulp.squeezer.api_call:
+      operation_id: 'users_list'
+      parameters:
+        fields:
+          - 'username'
+        limit: 1000
+    register: '__pulp__existing_users_result'
+
+  # The list above is one page. Fail instead of treating the users beyond it as new.
+  - name: 'Assert that the existing Pulp users fit into one page'
+    ansible.builtin.assert:
+      that:
+        - '__pulp__existing_users_result["response"]["count"] | int <= 1000'
+      quiet: true
+      fail_msg: >-
+        Pulp has {{ __pulp__existing_users_result["response"]["count"] }} users, the role reads
+        only the first 1000.
+
+  # The password is only sent when the user is created, or when the entry asks for it
+  # with update_password. squeezer cannot compare a password against the stored hash,
+  # so passing one on every run would report changed every time.
+  - name: 'Create the Pulp users'
+    pulp.squeezer.user:
+      user:
+        username: '{{ item["username"] }}'
+        password: '{{ item["password"] }}'
+      state: 'present'
+    loop: '{{ __pulp__users_present }}'
+    loop_control:
+      label: '{{ item["username"] }}'
+    when:
+      - 'item["password"] is defined'
+      - 'item["username"] not in __pulp__existing_usernames or item["update_password"] | d(false) | bool'
+    no_log: true
+
+  - name: 'Update the Pulp users'
+    pulp.squeezer.user:
+      user:
+        username: '{{ item["username"] }}'
+        email: '{{ item["email"] | d(omit) }}'
+        first_name: '{{ item["first_name"] | d(omit) }}'
+        last_name: '{{ item["last_name"] | d(omit) }}'
+        is_active: '{{ item["is_active"] | d(omit) }}'
+        groups: '{{ item["groups"] | d([]) }}'
+      state: 'present'
+    loop: '{{ __pulp__users_without_password }}'
+    loop_control:
+      label: '{{ item["username"] }}'
+    # under --check, squeezer only pretends to create a missing group, which the user references
+    when:
+      - 'not ansible_check_mode or item["groups"] | d([]) | intersect(__pulp__new_groups) | length == 0'
+
+  # The groups list is exact: a group that was granted the download role by hand loses it.
+  # The users are left alone, Pulp grants the download role to the user that creates a guard.
+  # Under --check, squeezer only pretends to create a missing group, which the module would
+  # fail to look up, so its role is left out of the dry run.
+  - name: 'Create or update the content guards and grant the download role to their group'
+    linuxfabrik.lfops.pulp_rbac_content_guard:
+      name: '{{ item["name"] }}'
+      description: '{{ item["description"] | d("Download access for " ~ item["name"]) }}'
+      groups: '{{
+          omit if (ansible_check_mode and item["name"] in __pulp__new_groups)
+          else [item["name"]]
+        }}'
+      state: 'present'
+    loop: '{{ __pulp__access_groups_present }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+
+  - name: 'Remove the content guards'
+    linuxfabrik.lfops.pulp_rbac_content_guard:
+      name: '{{ item["name"] }}'
+      state: 'absent'
+    loop: '{{ __pulp__access_groups_absent }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+
+  - name: 'Remove the Pulp groups'
+    pulp.squeezer.group:
+      group:
+        name: '{{ item["name"] }}'
+      state: 'absent'
+    loop: '{{ __pulp__access_groups_absent }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+
+  - name: 'Remove the Pulp users'
+    pulp.squeezer.user:
+      user:
+        username: '{{ item }}'
+      state: 'absent'
+    loop: '{{ __pulp__users_absent | map(attribute="username") | list }}'
+
+  module_defaults:
+    group/pulp.squeezer.squeezer: &pulp__connection
+      pulp_url: '{{ __pulp__api_url }}'
+      username: '{{ pulp__admin_login["username"] }}'
+      password: '{{ pulp__admin_login["password"] }}'
+    linuxfabrik.lfops.pulp_rbac_content_guard: *pulp__connection
+
+  vars:
+    __pulp__new_groups: '{{
+        __pulp__groups_result["results"] | d([])
+        | selectattr("changed", "defined") | selectattr("changed")
+        | map(attribute="item") | map(attribute="name") | list
+      }}'
+    __pulp__existing_usernames: '{{
+        __pulp__existing_users_result["response"]["results"] | d([])
+        | map(attribute="username") | list
+      }}'
+
+  tags:
+    - 'pulp'
+    - 'pulp:rbac'
