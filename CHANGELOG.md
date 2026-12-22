@@ -98,6 +98,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:mariadb_server**: A run without `mariadb_server:upgrade` no longer updates a MariaDB server from the MariaDB repository on its own, which moved it to the next release series without `mariadb-upgrade` once `repo_mariadb__version` was raised.
+* **role:mariadb_server**: `mariadb_server:upgrade` on Rocky now updates every installed MariaDB package, where `MariaDB-client-compat`, `MariaDB-backup` and the plugins stayed on the old release.
 * **role:aide**: The AIDE check no longer reports the cache Keycloak fills when its admin console is opened, which stopped every playbook run on a Keycloak host.
 * **plugin:bitwarden_item**: Playbooks that run in parallel on one controller no longer sync the Bitwarden vault on every lookup, which made tasks with credentials from Bitwarden take minutes.
 * **role:grav**: A system update, a security update or the scheduled reboot no longer interrupts a running update or self-upgrade of Grav, but waits for it.
