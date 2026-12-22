@@ -35,7 +35,7 @@ duplicity__backup_sources__role_var:
     state: 'present'
   # bitwarden_server: the live database files (the dump is in /backup) and the container images.
   # open_integration_engine: the unpacked release, which the role downloads again.
-  # pulp: the container images and the mirrored packages, which the next sync downloads again
+  # pulp: the container images and the mirrored packages, which Pulp can download again.
   - path: '/opt'
     divide: false
     excludes:

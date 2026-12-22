@@ -90,6 +90,9 @@ aide__rules__role_var:
     type: 'negative'
   - path: '/opt/librenms/storage'
     type: 'negative'
+  # Not in the shipped list. The mirrored packages of Pulp (pulp role), which every sync changes.
+  - path: '/opt/pulp/storage'
+    type: 'negative'
   # Not in the shipped list. The runtime data of the Regula services (regula_document_reader and
   # regula_face roles): the logs, which they rotate daily, the transactions they store, and the
   # directory the Document Reader unpacks itself into under a new name on every start

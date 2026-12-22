@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026121602
+# 2026122201
 
 # Read by dynaconf, which executes this file as Python (pulpcore DJANGO_SETTINGS_MODULE with
 # PULP_SETTINGS=/etc/pulp/settings.py). Only names in upper case become settings, so `_secrets`
@@ -51,6 +51,10 @@ SILENCED_SYSTEM_CHECKS = [
 # The path the image collects its static files to at build time (Containerfile.core of
 # pulp-oci-images).
 STATIC_ROOT = '/var/lib/operator/static/'
+
+# Minutes. Pulp keeps every finished task forever by default, and each repository adds one with
+# every sync.
+TASK_PROTECTION_TIME = 30 * 24 * 60
 
 # The container registry of pulp_container is not used. With token authentication on, it demands
 # a key pair and a token server.

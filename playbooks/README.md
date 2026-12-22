@@ -1517,7 +1517,8 @@ Calls the following roles (in order):
 * [policycoreutils](https://github.com/Linuxfabrik/lfops/tree/main/roles/policycoreutils): `setup_pulp__skip_policycoreutils`
 * [selinux](https://github.com/Linuxfabrik/lfops/tree/main/roles/selinux): `setup_pulp__skip_selinux`
 * [login](https://github.com/Linuxfabrik/lfops/tree/main/roles/login): `setup_pulp__skip_login`
-* [pulp](https://github.com/Linuxfabrik/lfops/tree/main/roles/pulp), which runs [podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers) itself
+* [pulp](https://github.com/Linuxfabrik/lfops/tree/main/roles/pulp)
+* [podman_containers](https://github.com/Linuxfabrik/lfops/tree/main/roles/podman_containers): `setup_pulp__skip_podman_containers`
 * [repo_linuxfabrik](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_linuxfabrik): `setup_pulp__skip_repo_linuxfabrik` (runs only together with `acme_sh`)
 * [apache_httpd](https://github.com/Linuxfabrik/lfops/tree/main/roles/apache_httpd): `setup_pulp__skip_apache_httpd`
 * [acme_sh](https://github.com/Linuxfabrik/lfops/tree/main/roles/acme_sh): `setup_pulp__skip_acme_sh` (default: `true`)

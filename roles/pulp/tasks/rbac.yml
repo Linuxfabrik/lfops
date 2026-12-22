@@ -16,10 +16,10 @@
     __pulp__repository_access_groups: '{{
         __pulp__repository_access_groups | d({}) | combine({
           item[0]["name"]: ((__pulp__repository_access_groups | d({}))[item[0]["name"]] | d([]))
-            + [item[1]["name"]]
+            | union([item[1]["name"]])
         })
       }}'
-  loop: '{{ __pulp__repositories_present | product(__pulp__access_groups_present) | list }}'
+  loop: '{{ __pulp__repositories_without_remote | product(__pulp__access_groups_present) | list }}'
   loop_control:
     label: '{{ item[0]["name"] }} -> {{ item[1]["name"] }}'
   when:
@@ -27,6 +27,29 @@
        or (item[1]["labels"] | d({}) | length > 0
            and (item[1]["labels"] | dictsort | map("join", "=") | list)
                is subset (item[0]["labels"] | d({}) | dictsort | map("join", "=") | list))'
+  tags:
+    - 'pulp'
+    - 'pulp:rbac'
+    - 'pulp:repositories'
+
+
+# A misspelled key or label would leave the repositories it means public.
+- name: 'Check that every access group selects a repository'
+  ansible.builtin.assert:
+    that:
+      - '__pulp__idle_access_groups | length == 0'
+    quiet: true
+    fail_msg: >-
+      These access groups select no repository: {{ __pulp__idle_access_groups | join(", ") }}.
+      Check their "labels" and "repositories", or set them to `state: 'absent'`.
+  vars:
+    # the names in "repositories" are checked by tasks/asserts.yml, their repositories may be absent
+    __pulp__idle_access_groups: '{{
+        __pulp__access_groups_present
+        | rejectattr("name", "in", (__pulp__repository_access_groups | d({})).values() | flatten)
+        | rejectattr("repositories.0", "defined")
+        | map(attribute="name") | list
+      }}'
   tags:
     - 'pulp'
     - 'pulp:rbac'
@@ -52,6 +75,9 @@
     - 'pulp:repositories'
 
 
+# The first task of the run that uses the API. pulp-glue caches the API schema without ever
+# invalidating it, while podman-auto-update moves Pulp on underneath.
+#
 # Read before the guards are created, so that tasks/repositories.yml knows under --check which
 # guards the run only pretends to create.
 - name: 'Read the existing content guards'
@@ -61,6 +87,7 @@
       pulp_url: '{{ __pulp__api_url }}'
       username: '{{ pulp__admin_login["username"] }}'
       password: '{{ pulp__admin_login["password"] }}'
+      refresh_api_cache: true
   register: '__pulp__existing_guards_result'
   tags:
     - 'pulp'
@@ -126,7 +153,7 @@
         is_active: '{{ item["is_active"] | d(omit) }}'
         groups: '{{ item["groups"] | d([]) }}'
       state: 'present'
-    loop: '{{ __pulp__users_present }}'
+    loop: '{{ __pulp__users_without_password }}'
     loop_control:
       label: '{{ item["username"] }}'
     # under --check, squeezer only pretends to create a missing group, which the user references
@@ -170,11 +197,9 @@
   - name: 'Remove the Pulp users'
     pulp.squeezer.user:
       user:
-        username: '{{ item["username"] }}'
+        username: '{{ item }}'
       state: 'absent'
-    loop: '{{ __pulp__users_absent }}'
-    loop_control:
-      label: '{{ item["username"] }}'
+    loop: '{{ __pulp__users_absent | map(attribute="username") | list }}'
 
   module_defaults:
     group/pulp.squeezer.squeezer: &pulp__connection

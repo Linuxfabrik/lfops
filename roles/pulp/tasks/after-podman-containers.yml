@@ -1,0 +1,96 @@
+# Not part of tasks/main.yml: the tasks talk to the API of Pulp, whose containers the
+# podman_containers role only starts after this role has deployed the configuration. The playbook
+# imports this file after podman_containers.
+- block:
+
+  # `--tags pulp` does not deploy the containers. Say so right away, instead of waiting ten minutes
+  # for an API that cannot come up.
+  - name: 'stat /etc/containers/systemd/users/$UID/pulp-api-container.container'
+    ansible.builtin.stat:
+      path: '/etc/containers/systemd/users/{{ __pulp__uid }}/pulp-api-container.container'
+    register: '__pulp__api_quadlet_stat_result'
+
+  - name: 'Assert that the containers are deployed'
+    ansible.builtin.assert:
+      that:
+        - '__pulp__api_quadlet_stat_result["stat"]["exists"]'
+      quiet: true
+      fail_msg: >-
+        The containers of Pulp are not deployed yet. Run the playbook without tags first, or with
+        `--tags pulp,podman_containers`.
+
+  # systemd considers a container unit started once the container runs, but the API container
+  # migrates the database first, gunicorn needs a while to bind, and a worker has to check in
+  # before it can run a task. The distributions below are asynchronous tasks.
+  - name: 'Wait for the Pulp API and a worker'
+    ansible.builtin.uri:
+      url: '{{ __pulp__api_url }}/pulp/api/v3/status/'
+    register: '__pulp__status_result'
+    until:
+      - '__pulp__status_result["status"] | d(0) == 200'
+      - '__pulp__status_result["json"]["database_connection"]["connected"] | d(false)'
+      - '__pulp__status_result["json"]["online_workers"] | d([]) | length >= 1'
+    retries: 120
+    delay: 5
+    changed_when: false
+    check_mode: false # read-only
+
+  # Through the shell of Django on stdin, so that the password appears neither on a command line
+  # nor in the environment of a container. The script prints whether it changed something.
+  # `--command` instead of the shell's own stdin detection, which falls back to the interactive
+  # console if stdin has no data yet at the moment it looks.
+  - name: 'podman exec --interactive pulp-api pulpcore-manager shell # set the password of {{ pulp__admin_login["username"] }}'
+    ansible.builtin.command:
+      argv:
+        - 'podman'
+        - 'exec'
+        - '--interactive'
+        - 'pulp-api'
+        - 'pulpcore-manager'
+        - 'shell'
+        - '--command'
+        - 'import sys; exec(sys.stdin.read())'
+      stdin: '{{ lookup("ansible.builtin.template", "pulpcore-manager-shell/set-admin-password.py.j2") }}'
+    environment:
+      XDG_RUNTIME_DIR: '/run/user/{{ __pulp__uid }}'
+    register: '__pulp__admin_result'
+    changed_when: '"lfops: changed" in __pulp__admin_result["stdout_lines"]'
+    failed_when: >-
+      __pulp__admin_result["rc"] != 0
+      or __pulp__admin_result["stdout_lines"] | select("match", "^lfops: ") | list | length == 0
+    become: true
+    become_user: 'pulp'
+    no_log: true # stdin holds the password
+
+  # For pulp-admin, which the sync units run as root. Next to the password it has to match, so
+  # that no tag changes only one of the two. The preflight checks ensure systemd 256, so the
+  # credential is always encrypted.
+  - name: 'Store the pulp-cli configuration as the systemd credential pulp-cli.toml'
+    linuxfabrik.lfops.systemd_credential:
+      name: 'pulp-cli.toml'
+      content: '{{ lookup("ansible.builtin.template", "etc/credstore/pulp-cli.toml.j2") }}'
+
+  when:
+    - 'pulp__container_state == "started"'
+    - 'not (ansible_check_mode and __pulp__uid is not defined)'
+  tags:
+    - 'pulp'
+    - 'pulp:rbac'
+    - 'pulp:repositories'
+
+
+- ansible.builtin.import_tasks: 'rbac.yml'
+  when:
+    - 'pulp__container_state == "started"'
+    - 'not (ansible_check_mode and __pulp__uid is not defined)'
+
+
+- ansible.builtin.import_tasks: 'repositories.yml'
+  when:
+    - 'pulp__container_state == "started"'
+    - 'not (ansible_check_mode and __pulp__uid is not defined)'
+
+
+- ansible.builtin.import_tasks: 'timers.yml'
+  when:
+    - 'not (ansible_check_mode and __pulp__uid is not defined)'

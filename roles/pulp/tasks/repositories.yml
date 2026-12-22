@@ -11,31 +11,35 @@
 
   - name: 'Remove the distributions'
     pulp.squeezer.rpm_distribution:
-      name: '{{ item["name"] }}'
+      name: '{{ item }}'
       state: 'absent'
-    loop: '{{ __pulp__repositories_absent }}'
-    loop_control:
-      label: '{{ item["name"] }}'
+    loop: '{{ __pulp__repositories_absent | map(attribute="name") | list }}'
 
   - name: 'Remove the repositories'
     pulp.squeezer.rpm_repository:
-      name: '{{ item["name"] }}'
+      name: '{{ item }}'
       state: 'absent'
-    loop: '{{ __pulp__repositories_absent }}'
-    loop_control:
-      label: '{{ item["name"] }}'
+    loop: '{{ __pulp__repositories_absent | map(attribute="name") | list }}'
 
   - name: 'Remove the remotes'
     pulp.squeezer.rpm_remote:
-      name: '{{ item["name"] }}'
+      name: '{{ item }}'
       state: 'absent'
-    loop: '{{ __pulp__repositories_absent }}'
-    loop_control:
-      label: '{{ item["name"] }}'
+    loop: '{{ __pulp__repositories_absent | map(attribute="name") | list }}'
 
   - name: 'Read the existing remotes'
     pulp.squeezer.rpm_remote: # yamllint disable-line rule:empty-values
     register: '__pulp__existing_remotes_result'
+
+  # By name, for the loop below: Ansible prints the loop item when a task fails, including the
+  # login of the remote. As a fact, so that the lookups in the entries run once and not for
+  # every iteration.
+  - name: 'Collect the repositories by name'
+    ansible.builtin.set_fact:
+      __pulp__repositories: '{{
+          dict(__pulp__repositories_present | map(attribute="name") | zip(__pulp__repositories_present))
+        }}'
+    no_log: true # holds the logins of the remotes
 
   # `immediate`: a mirror has to serve every package even if the upstream is down or dropped it.
   # Pulp never returns the login and the client key of a remote, so squeezer cannot compare them
@@ -43,26 +47,25 @@
   # the entry asks for it with `update_credentials`.
   - name: 'Create or update the remotes'
     pulp.squeezer.rpm_remote:
-      name: '{{ item["name"] }}'
-      url: '{{ item["remote"]["url"] }}'
+      name: '{{ item }}'
+      url: '{{ __pulp__remote["url"] }}'
       policy: 'immediate'
-      ca_cert: '{{ item["remote"]["ca_cert"] | d(omit) }}'
-      client_cert: '{{ item["remote"]["client_cert"] | d(omit) }}'
-      client_key: '{{ __pulp__send_credentials | ternary(item["remote"]["client_key"] | d(omit), omit) }}'
-      download_concurrency: '{{ item["remote"]["download_concurrency"] | d(omit) }}'
-      proxy_url: '{{ item["remote"]["proxy_url"] | d(omit) }}'
-      rate_limit: '{{ item["remote"]["rate_limit"] | d(omit) }}'
-      remote_username: '{{ __pulp__send_credentials | ternary(item["remote"]["login"]["username"] | d(omit), omit) }}'
-      remote_password: '{{ __pulp__send_credentials | ternary(item["remote"]["login"]["password"] | d(omit), omit) }}'
-      tls_validation: '{{ item["remote"]["tls_validation"] | d(omit) }}'
+      ca_cert: '{{ __pulp__remote["ca_cert"] | d(omit) }}'
+      client_cert: '{{ __pulp__remote["client_cert"] | d(omit) }}'
+      client_key: '{{ __pulp__send_credentials | ternary(__pulp__remote["client_key"] | d(omit), omit) }}'
+      download_concurrency: '{{ __pulp__remote["download_concurrency"] | d(omit) }}'
+      proxy_url: '{{ __pulp__remote["proxy_url"] | d(omit) }}'
+      rate_limit: '{{ __pulp__remote["rate_limit"] | d(omit) }}'
+      remote_username: '{{ __pulp__send_credentials | ternary(__pulp__remote["login"]["username"] | d(omit), omit) }}'
+      remote_password: '{{ __pulp__send_credentials | ternary(__pulp__remote["login"]["password"] | d(omit), omit) }}'
+      tls_validation: '{{ __pulp__remote["tls_validation"] | d(omit) }}'
       state: 'present'
-    loop: '{{ __pulp__repositories_present }}'
-    loop_control:
-      label: '{{ item["name"] }}'
+    loop: '{{ __pulp__repositories | list }}'
     vars:
+      __pulp__remote: '{{ __pulp__repositories[item]["remote"] }}'
       __pulp__send_credentials: '{{
-          item["name"] not in __pulp__existing_remotes
-          or item["update_credentials"] | d(false) | bool
+          item not in __pulp__existing_remotes
+          or __pulp__repositories[item]["update_credentials"] | d(false) | bool
         }}'
 
   # One version is kept: a mirror rolls back by syncing against another upstream, not by an older
@@ -74,9 +77,9 @@
       autopublish: '{{ item["sync_policy"] | d("mirror_complete") == "mirror_content_only" }}'
       remote: '{{ item["name"] }}'
       retain_repo_versions: 1
-      pulp_labels: '{{ item["labels"] | d(omit) }}'
+      pulp_labels: '{{ item["labels"] | d({}) }}'
       state: 'present'
-    loop: '{{ __pulp__repositories_present }}'
+    loop: '{{ __pulp__repositories_without_remote }}'
     loop_control:
       label: '{{ item["name"] }}'
     # under --check, squeezer only pretends to create a missing remote, which the repository
@@ -95,7 +98,7 @@
           (__pulp__repository_access_groups | d({}))[item["name"]] | d([]) | first | d("")
         }}'
       state: 'present'
-    loop: '{{ __pulp__repositories_present }}'
+    loop: '{{ __pulp__repositories_without_remote }}'
     loop_control:
       label: '{{ item["name"] }}'
     # under --check, neither a new repository nor a new content guard exists to reference

@@ -106,3 +106,44 @@
     - name: 'Assert Pulp is still running'
       ansible.builtin.assert:
         that: '__molecule__status_result["json"]["database_connection"]["connected"]'
+
+    - name: 'getent passwd pulp'
+      ansible.builtin.getent:
+        database: 'passwd'
+        key: 'pulp'
+
+    - name: 'podman ps --all'
+      ansible.builtin.command: 'podman ps --all --format "{{ "{{" }}.Names{{ "}}" }}"'
+      become: true
+      become_user: 'pulp'
+      environment:
+        XDG_RUNTIME_DIR: '/run/user/{{ ansible_facts["getent_passwd"]["pulp"][1] }}'
+      changed_when: false
+      register: '__molecule__podman_ps_result'
+
+    - name: 'Assert the surplus worker is gone and the others run'
+      ansible.builtin.assert:
+        that: '__molecule__podman_ps_result["stdout_lines"] | sort == ["pulp-api", "pulp-content", "pulp-worker-1"]'
+        fail_msg: '{{ __molecule__podman_ps_result["stdout_lines"] }}'
+
+    # Each container decrypts the secrets when it starts, so the changed key only shows up in
+    # there after a restart.
+    - name: 'podman exec pulp-* cat /run/secrets/pulp-settings.json'
+      ansible.builtin.command: 'podman exec {{ item }} cat /run/secrets/pulp-settings.json'
+      become: true
+      become_user: 'pulp'
+      environment:
+        XDG_RUNTIME_DIR: '/run/user/{{ ansible_facts["getent_passwd"]["pulp"][1] }}'
+      changed_when: false
+      loop:
+        - 'pulp-api'
+        - 'pulp-content'
+        - 'pulp-worker-1'
+      register: '__molecule__secrets_result'
+
+    - name: 'Assert the containers were restarted with the changed secret'
+      ansible.builtin.assert:
+        that: '(item["stdout"] | from_json)["secret_key"] == pulp__secret_key'
+      loop: '{{ __molecule__secrets_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] }}'

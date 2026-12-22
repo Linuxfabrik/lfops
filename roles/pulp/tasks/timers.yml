@@ -15,20 +15,6 @@
     when:
       - '__pulp__repositories_present | length > 0'
 
-  - name: 'Build the list of sync timers'
-    ansible.builtin.set_fact:
-      __pulp__sync_timers: '{{
-          __pulp__sync_timers | d([]) + [item[0] | combine({
-            "unit": "pulp-sync@" ~ item[1] ~ ".timer",
-          })]
-        }}'
-    loop: '{{
-        __pulp__repositories_present
-        | zip(__pulp__systemd_escape_result["stdout"] | d("") | split) | list
-      }}'
-    loop_control:
-      label: '{{ item[0]["name"] }}'
-
   tags:
     - 'pulp'
     - 'pulp:configure'
@@ -74,37 +60,17 @@
       mode: 0o644
     register: '__pulp__sync_service_result'
 
-  - name: 'Deploy /etc/systemd/system/pulp-orphan-cleanup.service'
-    ansible.builtin.template:
-      backup: true
-      src: 'etc/systemd/system/pulp-orphan-cleanup.service.j2'
-      dest: '/etc/systemd/system/pulp-orphan-cleanup.service'
-      owner: 'root'
-      group: 'root'
-      mode: 0o644
-    register: '__pulp__orphan_cleanup_service_result'
-
-  - name: 'Deploy /etc/systemd/system/pulp-orphan-cleanup.timer'
-    ansible.builtin.template:
-      backup: true
-      src: 'etc/systemd/system/pulp-orphan-cleanup.timer.j2'
-      dest: '/etc/systemd/system/pulp-orphan-cleanup.timer'
-      owner: 'root'
-      group: 'root'
-      mode: 0o644
-    register: '__pulp__orphan_cleanup_timer_result'
-
   - name: 'Deploy /etc/systemd/system/pulp-sync@*.timer'
     ansible.builtin.template:
       backup: true
       src: 'etc/systemd/system/pulp-sync@.timer.j2'
-      dest: '/etc/systemd/system/{{ item["unit"] }}'
+      dest: '/etc/systemd/system/{{ item[0] }}'
       owner: 'root'
       group: 'root'
       mode: 0o644
-    loop: '{{ __pulp__sync_timers | d([]) }}'
+    loop: '{{ __pulp__sync_timers }}'
     loop_control:
-      label: '{{ item["unit"] }}'
+      label: '{{ item[0] }}'
     register: '__pulp__sync_timers_result'
 
   - name: 'Reload systemd for the changed timers'
@@ -113,10 +79,9 @@
       tasks_from: 'reload-changed-timers.yml'
     vars:
       shared__reload_changed_timers: '{{
-          (__pulp__sync_timers_result["results"] | d([])
-            | selectattr("changed", "defined") | selectattr("changed")
-            | map(attribute="item") | map(attribute="unit") | list)
-          + ((__pulp__orphan_cleanup_timer_result is changed) | ternary(["pulp-orphan-cleanup.timer"], []))
+          __pulp__sync_timers_result["results"] | d([])
+          | selectattr("changed", "defined") | selectattr("changed")
+          | map(attribute="item") | map("first") | list
         }}'
 
   - name: 'find /etc/systemd/system -name "pulp-sync@*.timer"'
@@ -151,14 +116,13 @@
       daemon_reload: true
     when:
       - '__pulp__sync_service_result is changed
-        or __pulp__orphan_cleanup_service_result is changed
         or __pulp__stale_sync_timers_result is changed'
 
   vars:
     __pulp__stale_sync_timers: '{{
         __pulp__deployed_sync_timers_result["files"] | d([])
         | map(attribute="path") | map("basename") | list
-        | difference(__pulp__sync_timers | d([]) | map(attribute="unit") | list)
+        | difference(__pulp__sync_timer_units)
       }}'
   tags:
     - 'pulp'
@@ -168,40 +132,34 @@
 - block:
 
   # Under --check, the timer of a new repository is not deployed, and systemd does not know it.
-  - name: 'find /etc/systemd/system -name "pulp-sync@*.timer" -o -name pulp-orphan-cleanup.timer'
+  - name: 'find /etc/systemd/system -name "pulp-sync@*.timer"'
     ansible.builtin.find:
       paths: '/etc/systemd/system'
-      patterns:
-        - 'pulp-orphan-cleanup.timer'
-        - 'pulp-sync@*.timer'
+      patterns: 'pulp-sync@*.timer'
     register: '__pulp__timer_files_result'
     when:
       - 'ansible_check_mode'
 
-  # Without running containers, every sync and cleanup would fail.
-  - name: 'systemctl {{ __pulp__timers_active | bool | ternary("enable", "disable") }} pulp-sync@*.timer pulp-orphan-cleanup.timer'
+  # Without running containers, every sync would fail.
+  - name: 'systemctl {{ __pulp__timers_active | bool | ternary("enable", "disable") }} pulp-sync@*.timer'
     ansible.builtin.service:
       name: '{{ item }}'
       enabled: '{{ __pulp__timers_active | bool }}'
-    loop: '{{ __pulp__timer_units }}'
+    loop: '{{ __pulp__sync_timer_units }}'
     when:
       - 'not ansible_check_mode or item in __pulp__timer_files'
 
-  - name: 'systemctl {{ __pulp__timers_active | bool | ternary("start", "stop") }} pulp-sync@*.timer pulp-orphan-cleanup.timer'
+  - name: 'systemctl {{ __pulp__timers_active | bool | ternary("start", "stop") }} pulp-sync@*.timer'
     ansible.builtin.service:
       name: '{{ item }}'
       state: '{{ __pulp__timers_active | bool | ternary("started", "stopped") }}'
-    loop: '{{ __pulp__timer_units }}'
+    loop: '{{ __pulp__sync_timer_units }}'
     when:
       - 'not ansible_check_mode or item in __pulp__timer_files'
 
   vars:
     __pulp__timer_files: '{{
         __pulp__timer_files_result["files"] | d([]) | map(attribute="path") | map("basename") | list
-      }}'
-    __pulp__timer_units: '{{
-        (__pulp__sync_timers | d([]) | map(attribute="unit") | list)
-        + ["pulp-orphan-cleanup.timer"]
       }}'
     __pulp__timers_active: '{{ pulp__container_state == "started" }}'
   tags:

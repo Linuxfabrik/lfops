@@ -6,10 +6,15 @@
 
 # The starting point for the removal: a Pulp installation holding a mirrored repository with a
 # sync timer, an access group guarding it, and a member of that group. The play variables below
-# override the group_vars of this sub-scenario, which describe the same objects as 'absent'.
+# override the group_vars of this sub-scenario, which describe the same objects as 'absent'. The
+# second worker goes with the converge as well, and the other secret key is a changed secret,
+# which has to restart the containers.
 - name: 'Install Pulp with the objects the converge removes again'
   ansible.builtin.import_playbook: 'linuxfabrik.lfops.setup_pulp'
   vars:
+
+    pulp__secret_key: 'insecure-molecule-only-before-the-converge-dc93kKUz7Xq2mL8vR4p'
+    pulp__workers: 2
 
     pulp__repositories__group_var:
       - name: 'molecule-guarded'

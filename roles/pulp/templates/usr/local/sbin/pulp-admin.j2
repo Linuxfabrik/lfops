@@ -1,22 +1,25 @@
 #!/bin/bash
 # {{ ansible_managed }}
-# 2026121601
+# 2026122201
 #
 # Runs pulp-cli as the Pulp admin user against the local API, e.g. `pulp-admin status` or
-# `pulp-admin rpm repository list`. Used by pulp-sync@.service and pulp-orphan-cleanup.service.
+# `pulp-admin rpm repository list`. Used by pulp-sync@.service.
 #
 # The login is the systemd credential pulp-cli.toml. A unit loads it with
 # LoadCredentialEncrypted=, run by hand as root the script decrypts it into a private temporary
 # directory below /run (tmpfs), which is removed on exit. pulp-cli needs a path to a regular
 # file: `--config <(...)` aborts with a traceback (verified with pulp-cli 0.37.0 on Rocky 10), and
 # it reads neither the login from the environment nor the configuration from stdin.
+#
+# --refresh-api: pulp-cli caches the API schema without ever invalidating it, while
+# podman-auto-update moves Pulp on underneath.
 
 set -o errexit
 set -o nounset
 set -o pipefail
 
 if [ -n "${CREDENTIALS_DIRECTORY:-}" ] && [ -r "${CREDENTIALS_DIRECTORY}/pulp-cli.toml" ]; then
-    pulp --config "${CREDENTIALS_DIRECTORY}/pulp-cli.toml" "$@"
+    pulp --refresh-api --config "${CREDENTIALS_DIRECTORY}/pulp-cli.toml" "$@"
     exit
 fi
 
@@ -28,4 +31,4 @@ fi
 tmp_dir="$(mktemp --directory --tmpdir=/run pulp-admin.XXXXXXXXXX)"
 trap 'rm --recursive --force -- "${tmp_dir}"' EXIT
 systemd-creds decrypt --name=pulp-cli.toml /etc/credstore.encrypted/pulp-cli.toml "${tmp_dir}/pulp-cli.toml"
-pulp --config "${tmp_dir}/pulp-cli.toml" "$@"
+pulp --refresh-api --config "${tmp_dir}/pulp-cli.toml" "$@"

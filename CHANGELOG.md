@@ -76,6 +76,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* LFOps requires the `pulp.squeezer` collection 0.4.x, which `ansible-galaxy collection install linuxfabrik.lfops` pulls in, while a manually maintained collection list has to add it. Without it, `setup_pulp` and `all` abort. If you run LFOps in the Execution Environment, pull the current image.
 * **role:system_update**: On Rocky, an update no longer fails as a whole when a dependency has not reached the mirrors yet: the role tries again for up to 30 minutes, which delays the reboot, then installs the rest and mails which packages it skipped.
 * The dump services record their last successful run in `/var/lib/<name>-dump/last-success`, so that monitoring can alert on an outdated dump (**all roles with a dump service**: bitwarden_server, gitlab_ce, influxdb, ...).
 * **role:icinga2_agent, role:monitoring_plugins**: On Windows, a run only installs, runs `icinga2 node setup` and restarts the Icinga2 service if the host differs from the inventory, instead of on every run. The first run after the update still deploys the monitoring plugins and runs the node setup once. `icinga2_agent__parent_zone` now also applies on Windows.

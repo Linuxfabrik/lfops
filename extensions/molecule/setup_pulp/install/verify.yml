@@ -149,21 +149,35 @@
         - 'molecule\x2dgh'
         - 'molecule\x2dguarded'
 
-    - name: 'systemctl is-enabled pulp-sync@*.timer pulp-orphan-cleanup.timer'
+    - name: 'systemctl is-enabled pulp-sync@*.timer'
       ansible.builtin.command:
         argv:
           - 'systemctl'
           - 'is-enabled'
           - 'pulp-sync@molecule\x2dgh.timer'
           - 'pulp-sync@molecule\x2dguarded.timer'
-          - 'pulp-orphan-cleanup.timer'
       changed_when: false
 
-    - name: 'systemctl start pulp-orphan-cleanup.service'
-      ansible.builtin.systemd:
-        name: 'pulp-orphan-cleanup.service'
-        state: 'started'
-      changed_when: true
+    # Pulp schedules both itself, derived from settings.py: a daily removal of what no repository
+    # references anymore, and the removal of the finished tasks.
+    - name: 'GET /pulp/api/v3/task-schedules/'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/task-schedules/'
+        url_username: 'admin'
+        url_password: 'linuxfabrik'
+        force_basic_auth: true
+      register: '__molecule__task_schedules_result'
+
+    - name: 'Assert the orphan cleanup and the task purge are scheduled'
+      ansible.builtin.assert:
+        that:
+          - '"pulpcore.app.tasks.orphan.orphan_cleanup" in __molecule__task_names'
+          - '"pulpcore.app.tasks.purge.purge" in __molecule__task_names'
+        fail_msg: '{{ __molecule__task_names | join(", ") }}'
+      vars:
+        __molecule__task_names: '{{
+            __molecule__task_schedules_result["json"]["results"] | map(attribute="task_name") | list
+          }}'
 
 
     # ----- public repository with mirror_complete -----
@@ -303,3 +317,18 @@
         that:
           - '"repodata/" in __molecule__listing_repository_result["content"]'
         fail_msg: '{{ __molecule__listing_repository_result["content"] }}'
+
+    # The content app redirects to a path below /pulp/content/, which the vHost has to translate.
+    - name: 'GET {{ __molecule__mirror_url }}/el/10/x86_64/gh-cli without the trailing slash'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/el/10/x86_64/gh-cli'
+        follow_redirects: 'none'
+        status_code:
+          - 301
+      register: '__molecule__redirect_result'
+
+    - name: 'Assert the redirect leads to the directory on the mirror'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__redirect_result["location"] is match("^(http://pulp\.example\.com)?/el/10/x86_64/gh-cli/$")'
+        fail_msg: '{{ __molecule__redirect_result["location"] }}'
