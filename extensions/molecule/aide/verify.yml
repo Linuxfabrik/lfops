@@ -966,6 +966,45 @@
     - name: 'Wait for the units to finish (before the runs)'
       ansible.builtin.include_tasks: 'tasks/wait-for-aide.yml'
 
+    # 0: a host whose aide role predates aide-update.service. the run cannot have the database
+    # updated and has to say so. the unit is moved aside and back before run 1, whose update
+    # accepts what the two moves changed in /etc/systemd/system.
+    - name: 'mv /etc/systemd/system/aide-update.service /etc/systemd/system/aide-update.service.lfops-molecule'
+      ansible.builtin.command: 'mv /etc/systemd/system/aide-update.service /etc/systemd/system/aide-update.service.lfops-molecule'
+      changed_when: true
+
+    - name: 'Run the AIDE check before the run (host without aide-update.service)'
+      ansible.builtin.include_role:
+        name: 'linuxfabrik.lfops.shared'
+        tasks_from: 'aide-check-before-run.yml'
+
+    - name: 'Run the AIDE database update after the run (host without aide-update.service)'
+      ansible.builtin.include_role:
+        name: 'linuxfabrik.lfops.shared'
+        tasks_from: 'aide-update-db-after-run.yml'
+
+    - name: 'stat /run/aide-update.request (host without aide-update.service)'
+      ansible.builtin.stat:
+        path: '/run/aide-update.request'
+      register: '__molecule__aide_request_without_unit_result'
+
+    - name: 'mv /etc/systemd/system/aide-update.service.lfops-molecule /etc/systemd/system/aide-update.service'
+      ansible.builtin.command: 'mv /etc/systemd/system/aide-update.service.lfops-molecule /etc/systemd/system/aide-update.service'
+      changed_when: true
+
+    - name: 'Assert that the run reported the missing update and requested none'
+      ansible.builtin.assert:
+        that:
+          - '__shared__aide_check_before_run_passed | bool'
+          - '__shared__end_of_play_messages | d([]) | select("search", "has no aide-update.service") | list | length == 1'
+          - '__shared__end_of_play_messages | d([]) | select("search", "linuxfabrik.lfops.aide --limit " ~ inventory_hostname ~ " --tags aide`") | list | length == 1'
+          - 'not __molecule__aide_request_without_unit_result["stat"]["exists"]'
+        fail_msg: '{{ __shared__end_of_play_messages | d([]) }}'
+
+    - name: 'Reset the collected messages'
+      ansible.builtin.set_fact:
+        __shared__end_of_play_messages: []
+
     # 1: one run from a clean check
     - name: 'Run the AIDE check before the run (clean host)'
       ansible.builtin.include_role:

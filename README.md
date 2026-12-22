@@ -476,6 +476,8 @@ On a host where the [aide](https://github.com/Linuxfabrik/lfops/tree/main/roles/
 
 The update accepts everything that changed on the host since the last clean check, not only the changes of the run. It logs every added, removed and changed file it accepts to the journal of the host, so review them after a deploy with `journalctl --identifier=aide-update`. A failed run gets no update, so the next check reports its changes and the next run stops until they are accepted.
 
+A host whose aide role predates `aide-update.service` gets no update either. Every run says so at its end, until the aide role has been deployed again.
+
 Set `lfops__skip_aide_check_before_run` to `true` to deploy to a host with a pending finding. The database is then not updated after the run either, since nothing vouched for the state before it. Set `lfops__skip_aide_update_db_after_run` to `true` to keep the check before the run, but leave the database as it is afterwards, so that the next check reports the changes of the run.
 
 ```bash

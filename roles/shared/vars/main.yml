@@ -1,3 +1,9 @@
+# The message aide-update-db-after-run.yml shows the operator when the host has no
+# aide-update.service, and appends to __shared__end_of_play_messages. It names the playbook that
+# reaches this host, like the message of aide-check-before-run.yml: most hosts get AIDE through
+# setup_basic and are not in lfops_aide.
+__shared__aide_update_unit_missing_message: 'aide: The AIDE database was not updated after this run, because this host has no aide-update.service. The next AIDE check will report the changes of this run. Deploy the aide role with `ansible-playbook --inventory inventory linuxfabrik.lfops.{{ ("lfops_aide" in group_names) | ternary("aide", "setup_basic") }} --limit {{ inventory_hostname }} --tags aide`, which has the database updated after its run. If a check has reported the changes by then, review /var/log/aide/aide.log and add `--tags aide,aide:update_db_force`.'
+
 # The message request-reboot.yml shows the operator when the schedule_reboot mechanism is not
 # deployed, and appends to __shared__end_of_play_messages. It lives here rather than in a set_fact
 # task so that both places read the same string without composing it twice. Jinja is evaluated
