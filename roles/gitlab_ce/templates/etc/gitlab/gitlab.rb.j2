@@ -1,6 +1,6 @@
 # {{ ansible_managed }}
-# 2026112401
-{# Based on gitlab-ce 19.6.4 #}
+# 2026122201
+{# Based on gitlab-ce 19.7.0 #}
 
 ## GitLab configuration settings
 ##! This file is generated during initial installation and **is not** modified
@@ -53,7 +53,7 @@ external_url '{{ gitlab_ce__rb_external_url }}'
 ##!   sidekiq_role
 ##!   gitaly_role
 ##! For more details on each role, see:
-##! https://docs.gitlab.com/omnibus/roles/index.html#roles
+##! https://docs.gitlab.com/omnibus/roles/#roles
 ##!
 # roles ['redis_sentinel_role', 'redis_master_role']
 
@@ -87,7 +87,7 @@ gitlab_rails['time_zone'] = '{{ gitlab_ce__rb_gitlab_rails_time_zone | d("UTC") 
 
 ### Rails asset / CDN host
 ###! Defines a url for a host/cdn to use for the Rails assets
-###! Docs: https://docs.gitlab.com/omnibus/settings/configuration.html#set-a-content-delivery-network-url
+###! Docs: https://docs.gitlab.com/omnibus/settings/configuration/#set-a-content-delivery-network-url
 # gitlab_rails['cdn_host'] = 'https://mycdnsubdomain.fictional-cdn.com'
 
 ### Request duration
@@ -97,12 +97,12 @@ gitlab_rails['time_zone'] = '{{ gitlab_ce__rb_gitlab_rails_time_zone | d("UTC") 
 # gitlab_rails['max_request_duration_seconds'] = 57
 
 ### GitLab email server settings
-###! Docs: https://docs.gitlab.com/omnibus/settings/smtp.html
+###! Docs: https://docs.gitlab.com/omnibus/settings/smtp/
 ###! **Use smtp instead of sendmail/postfix.**
 
 # gitlab_rails['smtp_enable'] = true
 # gitlab_rails['smtp_address'] = "smtp.server"
-# gitlab_rails['smtp_port'] = 465
+# gitlab_rails['smtp_port'] = 587
 # gitlab_rails['smtp_user_name'] = "smtp user"
 # gitlab_rails['smtp_password'] = "smtp password"
 # gitlab_rails['smtp_domain'] = "example.com"
@@ -162,7 +162,7 @@ gitlab_rails['gitlab_email_reply_to'] = '{{ gitlab_ce__rb_gitlab_rails_gitlab_em
 # gitlab_rails['gitlab_default_color_mode'] = 1
 
 ### Custom html header tags
-###! See https://docs.gitlab.com/ee/administration/custom_html_header_tags.html for more
+###! See https://docs.gitlab.com/administration/custom_html_header_tags/ for more
 ###! In some cases some custom header tags are needed
 ###! e.g., to add the EU cookie consent
 ###! Tip: you must add the externals source to the content_security_policy as
@@ -178,7 +178,7 @@ gitlab_rails['gitlab_default_projects_features_builds'] = {{ gitlab_ce__rb_gitla
 gitlab_rails['gitlab_default_projects_features_container_registry'] = {{ gitlab_ce__rb_gitlab_rails_gitlab_default_projects_features_container_registry | string | lower }}
 
 ### Automatic issue closing
-###! See https://docs.gitlab.com/ee/administration/issue_closing_pattern.html for more
+###! See https://docs.gitlab.com/administration/issue_closing_pattern/ for more
 ###! information about this pattern.
 # gitlab_rails['gitlab_issue_closing_pattern'] = '\b((?:[Cc]los(?:e[sd]?|ing)|\b[Ff]ix(?:e[sd]|ing)?|\b[Rr]esolv(?:e[sd]?|ing)|\b[Ii]mplement(?:s|ed|ing)?)(:?) +(?:(?:issues? +)?%{issue_ref}(?:(?: *,? +and +| *,? *)?)|([A-Z][A-Z0-9_]+-\d+))+)'
 
@@ -196,7 +196,7 @@ gitlab_rails['gitlab_default_projects_features_container_registry'] = {{ gitlab_
 ###! Periodically executed jobs, to self-heal Gitlab, do external
 ###! synchronizations, etc.
 ###! Docs: https://github.com/ondrejbartas/sidekiq-cron#adding-cron-job
-###!       https://docs.gitlab.com/ee/ci/yaml/index.html#artifactsexpire_in
+###!       https://docs.gitlab.com/ci/yaml/#artifactsexpire_in
 # gitlab_rails['stuck_ci_jobs_worker_cron'] = "0 0 * * *"
 # gitlab_rails['expire_build_artifacts_worker_cron'] = "*/7 * * * *"
 # gitlab_rails['environments_auto_stop_cron_worker_cron'] = "24 * * * *"
@@ -264,7 +264,7 @@ gitlab_rails['gitlab_default_projects_features_container_registry'] = {{ gitlab_
 #  'report_only' => false,
 #  # Each directive is a String (e.g. "'self'").
 #  # This section only needs to be set if you need custom CSP directives
-#  # See https://docs.gitlab.com/omnibus/settings/configuration.html#set-a-content-security-policy
+#  # See https://docs.gitlab.com/omnibus/settings/configuration/#set-a-content-security-policy
 #  'directives' => {
 #    'base_uri' => nil,
 #    'child_src' => nil,
@@ -290,6 +290,11 @@ gitlab_rails['gitlab_default_projects_features_container_registry'] = {{ gitlab_
 ###! application. By default, everything is allowed.
 # gitlab_rails['allowed_hosts'] = []
 
+### Embed providers
+###! Embed providers to add, or to replace the ones GitLab defines, keyed by ID.
+###! See: https://docs.gitlab.com/administration/settings/embedded-content/#add-or-replace-embed-providers
+# gitlab_rails['iframe_providers'] = {}
+
 ### Monitoring settings
 ###! IP whitelist controlling access to monitoring endpoints
 # gitlab_rails['monitoring_whitelist'] = ['127.0.0.0/8', '::1/128']
@@ -309,7 +314,7 @@ gitlab_rails['gitlab_default_projects_features_container_registry'] = {{ gitlab_
 ### Microsoft Graph Mailer
 ###! Allows delivery of emails using Microsoft Graph API with OAuth 2.0 client
 ###! credentials flow.
-###! Docs: https://docs.gitlab.com/omnibus/settings/microsoft_graph_mailer.html
+###! Docs: https://docs.gitlab.com/omnibus/settings/microsoft_graph_mailer/
 # gitlab_rails['microsoft_graph_mailer_enabled'] = false
 # gitlab_rails['microsoft_graph_mailer_user_id'] = "YOUR-USER-ID"
 # gitlab_rails['microsoft_graph_mailer_tenant'] = "YOUR-TENANT-ID"
@@ -320,7 +325,7 @@ gitlab_rails['gitlab_default_projects_features_container_registry'] = {{ gitlab_
 
 ### Amazon SES Mailer
 ###! Allows delivery of emails using the Amazon SES API.
-###! Docs: https://docs.gitlab.com/omnibus/settings/amazon_ses_mailer.html
+###! Docs: https://docs.gitlab.com/omnibus/settings/amazon_ses_mailer/
 # gitlab_rails['amazon_ses_mailer_enabled'] = false
 # gitlab_rails['amazon_ses_mailer_region'] = "YOUR-AWS-REGION"
 # gitlab_rails['amazon_ses_mailer_role_arn'] = "arn:aws:iam::123456789012:role/your-role"
@@ -333,7 +338,7 @@ gitlab_rails['gitlab_default_projects_features_container_registry'] = {{ gitlab_
 ###! is skipped when no key is configured. The auth key path, key ID, and
 ###! team ID must all be set together. The topic defaults to
 ###! "com.gitlab-mobile.app" when unset.
-###! Docs: https://docs.gitlab.com/omnibus/settings/mobile_push.html
+###! Docs: https://docs.gitlab.com/omnibus/settings/mobile_push/
 # gitlab_rails['mobile_push_apns_auth_key_path'] = "/etc/gitlab/mobile_push_apns_auth_key.p8"
 # gitlab_rails['mobile_push_apns_key_id'] = "YOUR-APNS-KEY-ID"
 # gitlab_rails['mobile_push_apns_team_id'] = "YOUR-APPLE-TEAM-ID"
@@ -344,7 +349,7 @@ gitlab_rails['gitlab_default_projects_features_container_registry'] = {{ gitlab_
 ################################################################
 ###! Allow users to comment on issues and merge requests by replying to
 ###! notification emails.
-###! Docs: https://docs.gitlab.com/ee/administration/reply_by_email.html
+###! Docs: https://docs.gitlab.com/administration/reply_by_email/
 # gitlab_rails['incoming_email_enabled'] = true
 
 ### Incoming Email Address
@@ -416,7 +421,7 @@ gitlab_rails['gitlab_default_projects_features_container_registry'] = {{ gitlab_
 ###! consolidated settings from being used.
 ###!
 ###! Be sure to use different buckets for each type of object.
-###! Docs: https://docs.gitlab.com/ee/administration/object_storage.html
+###! Docs: https://docs.gitlab.com/administration/object_storage/
 # gitlab_rails['object_store']['enabled'] = false
 # gitlab_rails['object_store']['connection'] = {}
 # gitlab_rails['object_store']['storage_options'] = {}
@@ -434,6 +439,7 @@ gitlab_rails['gitlab_default_projects_features_container_registry'] = {{ gitlab_
 # gitlab_rails['object_store']['objects']['ci_secure_files']['bucket'] = nil
 # gitlab_rails['object_store']['objects']['agent_plan_content']['bucket'] = nil
 # gitlab_rails['object_store']['objects']['ci_catalog_bundles']['bucket'] = nil
+# gitlab_rails['object_store']['objects']['duo_session_capsules']['bucket'] = nil
 # gitlab_rails['object_store']['objects']['pages']['bucket'] = nil
 
 ### Job Artifacts
@@ -501,7 +507,7 @@ gitlab_rails['gitlab_default_projects_features_container_registry'] = {{ gitlab_
 # }
 
 ### GitLab uploads
-###! Docs: https://docs.gitlab.com/ee/administration/uploads.html
+###! Docs: https://docs.gitlab.com/administration/uploads/
 {% if gitlab_ce__rb_gitlab_rails_uploads_directory is defined and gitlab_ce__rb_gitlab_rails_uploads_directory | length %}
 gitlab_rails['uploads_directory'] = "{{ gitlab_ce__rb_gitlab_rails_uploads_directory }}"
 {% endif %}
@@ -525,7 +531,7 @@ gitlab_rails['uploads_directory'] = "{{ gitlab_ce__rb_gitlab_rails_uploads_direc
 # }
 
 ### Terraform state
-###! Docs: https://docs.gitlab.com/ee/administration/terraform_state
+###! Docs: https://docs.gitlab.com/administration/terraform_state/
 # gitlab_rails['terraform_state_enabled'] = true
 # gitlab_rails['terraform_state_storage_path'] = "/var/opt/gitlab/gitlab-rails/shared/terraform_state"
 # gitlab_rails['terraform_state_object_store_enabled'] = false
@@ -601,6 +607,25 @@ gitlab_rails['uploads_directory'] = "{{ gitlab_ce__rb_gitlab_rails_uploads_direc
 #   # 'path_style' => false # Use 'host/bucket_name/object' instead of 'bucket_name.host/object'
 # }
 
+### GitLab Duo Agent Platform session capsules
+# gitlab_rails['duo_session_capsules_enabled'] = true
+# gitlab_rails['duo_session_capsules_storage_path'] = "/var/opt/gitlab/gitlab-rails/shared/duo_session_capsules"
+# gitlab_rails['duo_session_capsules_object_store_enabled'] = false
+###! Docs: https://docs.gitlab.com/administration/object_storage/#allow-client-override-for-proxy-download
+# gitlab_rails['duo_session_capsules_object_store_allowed_download_modes'] = []
+# gitlab_rails['duo_session_capsules_object_store_remote_directory'] = "duo-session-capsules"
+# gitlab_rails['duo_session_capsules_object_store_connection'] = {
+#   'provider' => 'AWS',
+#   'region' => 'eu-west-1',
+#   'aws_access_key_id' => 'AWS_ACCESS_KEY_ID',
+#   'aws_secret_access_key' => 'AWS_SECRET_ACCESS_KEY',
+#   # # The below options configure an S3 compatible host instead of AWS
+#   # 'host' => 's3.amazonaws.com',
+#   # 'aws_signature_version' => 4, # For creation of signed URLs. Set to 2 if provider does not support v4.
+#   # 'endpoint' => 'https://s3.amazonaws.com', # default: nil - Useful for S3 compliant services such as DigitalOcean Spaces
+#   # 'path_style' => false # Use 'host/bucket_name/object' instead of 'bucket_name.host/object'
+# }
+
 ### GitLab Pages
 # gitlab_rails['pages_object_store_enabled'] = false
 ###! Docs: https://docs.gitlab.com/administration/object_storage/#allow-client-override-for-proxy-download
@@ -643,7 +668,7 @@ gitlab_rails['uploads_directory'] = "{{ gitlab_ce__rb_gitlab_rails_uploads_direc
 # gitlab_rails['mattermost_host'] = "https://mattermost.example.com"
 
 ### LDAP Settings
-###! Docs: https://docs.gitlab.com/ee/administration/auth/ldap/index.html
+###! Docs: https://docs.gitlab.com/administration/auth/ldap/
 ###! **Be careful not to break the indentation in the ldap_servers block. It is
 ###!   in yaml format and the spaces must be retained. Using tabs will not work.**
 
@@ -658,7 +683,7 @@ EOS
 {% endif %}
 
 ### Smartcard authentication settings
-###! Docs: https://docs.gitlab.com/ee/administration/auth/smartcard.html
+###! Docs: https://docs.gitlab.com/administration/auth/smartcard/
 # gitlab_rails['smartcard_enabled'] = false
 # gitlab_rails['smartcard_ca_file'] = "/etc/gitlab/ssl/CA.pem"
 # gitlab_rails['smartcard_client_certificate_required_host'] = 'smartcard.gitlab.example.com'
@@ -667,7 +692,7 @@ EOS
 # gitlab_rails['smartcard_san_extensions'] = false
 
 ### OmniAuth Settings
-###! Docs: https://docs.gitlab.com/ee/integration/omniauth.html
+###! Docs: https://docs.gitlab.com/integration/omniauth/
 {% if gitlab_ce__rb_gitlab_rails_omniauth_enabled is defined %}
 gitlab_rails['omniauth_enabled'] = {{ gitlab_ce__rb_gitlab_rails_omniauth_enabled | string | lower }}
 gitlab_rails['omniauth_allow_single_sign_on'] = ['{{ gitlab_ce__rb_gitlab_rails_omniauth_allow_single_sign_on | join("', '") }}']
@@ -726,7 +751,7 @@ gitlab_rails['omniauth_providers'] = [
 # gitlab_rails['duo_auth_hostname'] = 'duo_auth.example.com'
 
 ### Backup Settings
-###! Docs: https://docs.gitlab.com/omnibus/settings/backups.html
+###! Docs: https://docs.gitlab.com/omnibus/settings/backups/
 
 # gitlab_rails['manage_backup_path'] = true
 gitlab_rails['backup_path'] = "{{ gitlab_ce__rb_gitlab_rails_backup_path }}"
@@ -742,7 +767,7 @@ gitlab_rails['backup_path'] = "{{ gitlab_ce__rb_gitlab_rails_backup_path }}"
 #   'dbname' => "registry"
 # }
 
-###! Docs: https://docs.gitlab.com/ee/administration/backup_restore/backup_gitlab.html#backup-archive-permissions
+###! Docs: https://docs.gitlab.com/administration/backup_restore/backup_gitlab/#backup-archive-permissions
 # gitlab_rails['backup_archive_permissions'] = 0644
 
 # gitlab_rails['backup_pg_schema'] = 'public'
@@ -780,7 +805,7 @@ gitlab_rails['backup_keep_time'] = {{ gitlab_ce__rb_gitlab_rails_backup_keep_tim
 # gitlab_rails['backup_storage_class'] = 'STANDARD'
 
 ###! Skip parts of the backup. Comma separated.
-###! Docs: https://docs.gitlab.com/ee/administration/backup_restore/backup_gitlab.html#excluding-specific-data-from-the-backup
+###! Docs: https://docs.gitlab.com/administration/backup_restore/backup_gitlab/#excluding-specific-data-from-the-backup
 #gitlab_rails['env'] = {
 #    "SKIP" => "db,uploads,repositories,builds,artifacts,lfs,registry,pages"
 #}
@@ -812,15 +837,15 @@ gitaly['configuration'] = {
 # }
 
 ### For storing GitLab application uploads, eg. LFS objects, build artifacts
-###! Docs: https://docs.gitlab.com/ee/development/shared_files.html
+###! Docs: https://docs.gitlab.com/development/shared_files/
 # gitlab_rails['shared_path'] = '/var/opt/gitlab/gitlab-rails/shared'
 
 ### For storing encrypted configuration files
-###! Docs: https://docs.gitlab.com/ee/administration/encrypted_configuration.html
+###! Docs: https://docs.gitlab.com/administration/encrypted_configuration/
 # gitlab_rails['encrypted_settings_path'] = '/var/opt/gitlab/gitlab-rails/shared/encrypted_settings'
 
 ### Wait for file system to be mounted
-###! Docs: https://docs.gitlab.com/omnibus/settings/configuration.html#start-linux-package-installation-services-only-after-a-given-file-system-is-mounted
+###! Docs: https://docs.gitlab.com/omnibus/settings/configuration/#start-linux-package-installation-services-only-after-a-given-file-system-is-mounted
 # high_availability['mountpoint'] = ["/var/opt/gitlab/git-data", "/var/opt/gitlab/gitlab-rails/shared"]
 
 ### GitLab Shell settings for GitLab
@@ -840,7 +865,7 @@ gitlab_rails['extra_matomo_site_id'] = '{{ gitlab_ce__rb_gitlab_rails_extra_mato
 # gitlab_rails['extra_matomo_disable_cookies'] = false
 # gitlab_rails['extra_maximum_text_highlight_size_kilobytes'] = 512
 
-##! Docs: https://docs.gitlab.com/omnibus/settings/environment-variables.html
+##! Docs: https://docs.gitlab.com/omnibus/settings/environment-variables/
 # gitlab_rails['env'] = {
 #   'BUNDLE_GEMFILE' => "/opt/gitlab/embedded/service/gitlab-rails/Gemfile",
 #   'PATH' => "/opt/gitlab/bin:/opt/gitlab/embedded/bin:/bin:/usr/bin"
@@ -891,7 +916,7 @@ gitlab_rails['rack_attack_git_basic_auth'] = {
 # gitlab_rails['rake_cache_clear'] = true
 
 ### GitLab database settings
-###! Docs: https://docs.gitlab.com/omnibus/settings/database.html
+###! Docs: https://docs.gitlab.com/omnibus/settings/database/
 ###! **Only needed if you use an external database.**
 # gitlab_rails['db_adapter'] = "postgresql"
 # gitlab_rails['db_encoding'] = "unicode"
@@ -922,7 +947,7 @@ gitlab_rails['rack_attack_git_basic_auth'] = {
 # gitlab_rails['db_extra_config_command'] = nil
 
 ### Gitlab decomposed database settings
-###! Docs: https://docs.gitlab.com/omnibus/settings/database.html
+###! Docs: https://docs.gitlab.com/omnibus/settings/database/
 # gitlab_rails['databases']['main']['db_database'] = 'gitlabhq_production'
 # gitlab_rails['databases']['main']['database_tasks'] = true
 # gitlab_rails['databases']['ci']['enable'] = true
@@ -939,7 +964,7 @@ gitlab_rails['rack_attack_git_basic_auth'] = {
 ### GitLab Managed Settings
 ###! Settings listed here override the value stored in the database.
 ###! They cannot be changed from the Admin UI or API.
-###! Docs: https://docs.gitlab.com/omnibus/settings/configuration.html#managed-settings
+###! Docs: https://docs.gitlab.com/omnibus/settings/configuration/#managed-settings
 # gitlab_rails['managed_settings']['installation']['managed_by'] = 'GitLab Omnibus'
 # gitlab_rails['managed_settings']['settings'] = {
 #   'sidekiq_timezone_override' => 'Europe/London'
@@ -947,12 +972,13 @@ gitlab_rails['rack_attack_git_basic_auth'] = {
 
 ### GitLab Redis settings
 ###! Connect to your own Redis instance
-###! Docs: https://docs.gitlab.com/omnibus/settings/redis.html
+###! Docs: https://docs.gitlab.com/omnibus/settings/redis/
 
 #### Redis TCP connection
 # gitlab_rails['redis_host'] = "127.0.0.1"
 # gitlab_rails['redis_port'] = 6379
 # gitlab_rails['redis_ssl'] = false
+# gitlab_rails['redis_username'] = nil
 # gitlab_rails['redis_password'] = nil
 # gitlab_rails['redis_database'] = 0
 # gitlab_rails['redis_enable_client'] = true
@@ -965,11 +991,14 @@ gitlab_rails['rack_attack_git_basic_auth'] = {
 # gitlab_rails['redis_write_timeout'] = nil
 
 #### Authenticate to Redis with a rotating token (for example Microsoft Entra). Requires TLS.
-####! Docs: https://docs.gitlab.com/administration/redis/credentials_provider/
+####! Docs: https://docs.gitlab.com/administration/redis/credentials-provider/
 # gitlab_rails['redis_credentials_provider'] = {
 #   'provider' => 'azure',
 #   'resource' => 'https://redis.azure.com',
-#   'scope' => 'https://redis.azure.com/.default'
+#   'scope' => 'https://redis.azure.com/.default',
+#   # Optional: pick one of several identities on the host with one of:
+#   'object_id' => '<identity-object-id>',
+#   # 'client_id' => '<identity-client-id>'
 # }
 
 #### Redis local UNIX socket (will be disabled if TCP method is used)
@@ -1043,7 +1072,7 @@ gitlab_rails['rack_attack_git_basic_auth'] = {
 # ]
 
 #### Separate instances support
-####! Docs: https://docs.gitlab.com/omnibus/settings/redis.html#running-with-multiple-redis-instances
+####! Docs: https://docs.gitlab.com/omnibus/settings/redis/#running-with-multiple-redis-instances
 # gitlab_rails['redis_cache_instance'] = nil
 # gitlab_rails['redis_cache_sentinels'] = nil
 # gitlab_rails['redis_cache_sentinels_password'] = nil
@@ -1192,7 +1221,7 @@ gitlab_rails['rack_attack_git_basic_auth'] = {
 
 ################################################################################
 ## Container Registry settings
-##! Docs: https://docs.gitlab.com/ee/administration/packages/container_registry.html
+##! Docs: https://docs.gitlab.com/administration/packages/container_registry/
 ################################################################################
 
 {% if gitlab_ce__rb_registry_external_url is defined and gitlab_ce__rb_registry_external_url | length %}
@@ -1231,8 +1260,7 @@ gitlab_rails['registry_path'] = "{{ gitlab_ce__rb_gitlab_rails_registry_path }}"
 # registry['log_directory'] = "/var/log/gitlab/registry"
 # registry['env_directory'] = "/opt/gitlab/etc/registry/env"
 # registry['env'] = {
-#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/",
-#   'GODEBUG' => "tlsmlkem=0",
+#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/"
 # }
 # registry['log_level'] = "info"
 # registry['log_formatter'] = "text"
@@ -1246,7 +1274,7 @@ gitlab_rails['registry_path'] = "{{ gitlab_ce__rb_gitlab_rails_registry_path }}"
 # registry['http_draintimeout'] = 0
 
 ### Registry backend storage
-###! Docs: https://docs.gitlab.com/ee/administration/packages/container_registry.html#configure-storage-for-the-container-registry
+###! Docs: https://docs.gitlab.com/administration/packages/container_registry/#configure-storage-for-the-container-registry
 registry['storage'] = {
 #   's3' => {
 #     'accesskey' => 's3-access-key',
@@ -1271,7 +1299,7 @@ registry['storage'] = {
 }
 
 ### Registry database
-###! Docs: https://docs.gitlab.com/ee/administration/packages/container_registry_metadata_database.html#new-installations
+###! Docs: https://docs.gitlab.com/administration/packages/container_registry_metadata_database/#new-installations
 # registry['auto_migrate'] = true
 registry['database'] = {
   'enabled' => {{ gitlab_ce__rb_registry_database_enabled | string | lower }}
@@ -1457,8 +1485,7 @@ registry['database'] = {
 # gitlab_workhorse['env_directory'] = "/opt/gitlab/etc/gitlab-workhorse/env"
 # gitlab_workhorse['env'] = {
 #   'PATH' => "/opt/gitlab/bin:/opt/gitlab/embedded/bin:/bin:/usr/bin",
-#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/",
-#   'GODEBUG' => "tlsmlkem=0",
+#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/"
 # }
 
 ##! Resource limitations for the dynamic image scaler.
@@ -1512,7 +1539,7 @@ registry['database'] = {
 ################################################################################
 ## GitLab User Settings
 ##! Modify default git user.
-##! Docs: https://docs.gitlab.com/omnibus/settings/configuration.html#change-the-name-of-the-git-user-or-group
+##! Docs: https://docs.gitlab.com/omnibus/settings/configuration/#change-the-name-of-the-git-user-or-group
 ################################################################################
 
 # user['username'] = "git"
@@ -1532,7 +1559,7 @@ registry['database'] = {
 ################################################################################
 ## GitLab Puma
 ##! Tweak puma settings.
-##! Docs: https://docs.gitlab.com/ee/administration/operations/puma.html
+##! Docs: https://docs.gitlab.com/administration/operations/puma/
 ################################################################################
 
 # puma['enable'] = true
@@ -1603,7 +1630,7 @@ registry['database'] = {
 ##! GitLab allows one to start multiple sidekiq processes. These
 ##! processes can be used to consume a dedicated set of queues. This
 ##! can be used to ensure certain queues are able to handle additional workload.
-##! https://docs.gitlab.com/ee/administration/sidekiq/extra_sidekiq_processes.html
+##! https://docs.gitlab.com/administration/sidekiq/extra_sidekiq_processes/
 
 # sidekiq['enable'] = true
 # sidekiq['log_directory'] = "/var/log/gitlab/sidekiq"
@@ -1611,6 +1638,10 @@ registry['database'] = {
 # sidekiq['shutdown_timeout'] = 4
 # sidekiq['interval'] = nil
 # sidekiq['concurrency'] = 20
+
+##! RUBY_GC_HEAP_FREE_SLOTS_MAX_RATIO for Sidekiq processes only.
+##! Docs: https://docs.gitlab.com/omnibus/settings/environment-variables/#ruby_gc_heap_free_slots_max_ratio
+# sidekiq['ruby_gc_heap_free_slots_max_ratio'] = 0.45
 
 ##! GitLab allows route a job to a particular queue determined by an array of ##! routing rules.
 ##! Each routing rule is a tuple of queue selector query and corresponding queue. By default,
@@ -1756,7 +1787,7 @@ registry['database'] = {
 ##! Enforce Least Privileged Access by revoking the implicit PUBLIC CONNECT
 ##! privilege on managed databases and granting CONNECT only to the roles that
 ##! need it (plus pgbouncer). Defaults to false so upgrades are unaffected.
-##! See https://docs.gitlab.com/omnibus/settings/database.html
+##! See https://docs.gitlab.com/omnibus/settings/database/
 # postgresql['restrict_database_access'] = false
 # postgresql['max_connections'] = 400
 # postgresql['md5_auth_cidr_addresses'] = []
@@ -1787,6 +1818,8 @@ registry['database'] = {
 # postgresql['ssl'] = 'on'
 # postgresql['hostssl'] = false
 # postgresql['ssl_ciphers'] = 'HIGH:MEDIUM:+3DES:!aNULL:!SSLv3:!TLSv1'
+###! See https://docs.gitlab.com/omnibus/settings/database/#set-the-minimum-tls-protocol-version for valid values
+# postgresql['ssl_min_protocol_version'] = nil
 # postgresql['ssl_cert_file'] = 'server.crt'
 # postgresql['ssl_key_file'] = 'server.key'
 # postgresql['ssl_ca_file'] = '/opt/gitlab/embedded/ssl/certs/cacert.pem'
@@ -1889,7 +1922,7 @@ registry['database'] = {
 ################################################################################
 ## GitLab Redis
 ##! **Can be disabled if you are using your own Redis instance.**
-##! Docs: https://docs.gitlab.com/omnibus/settings/redis.html
+##! Docs: https://docs.gitlab.com/omnibus/settings/redis/
 ################################################################################
 
 # redis['enable'] = true
@@ -1938,7 +1971,7 @@ registry['database'] = {
 
 ###! Disable or obfuscate unnecessary redis command names
 ###! Uncomment and edit this block to add or remove entries.
-###! See https://docs.gitlab.com/omnibus/settings/redis.html#renamed-commands
+###! See https://docs.gitlab.com/omnibus/settings/redis/#renamed-commands
 ###! for detailed usage
 ###!
 # redis['rename_commands'] = {
@@ -1952,8 +1985,8 @@ registry['database'] = {
 
 ###! **To enable only Redis service in this machine, uncomment
 ###!   one of the lines below (choose master or replica instance types).**
-###! Docs: https://docs.gitlab.com/omnibus/settings/redis.html
-###!       https://docs.gitlab.com/ee/administration/redis/replication_and_failover.html
+###! Docs: https://docs.gitlab.com/omnibus/settings/redis/
+###!       https://docs.gitlab.com/administration/redis/replication_and_failover/
 # redis_master_role['enable'] = true
 # redis_replica_role['enable'] = true
 
@@ -1966,7 +1999,7 @@ registry['database'] = {
 ###! **You need a master replica Redis replication to be able to do failover**
 ###! **Please read the documentation before enabling it to understand the
 ###!   caveats:**
-###! Docs: https://docs.gitlab.com/ee/administration/redis/replication_and_failover.html
+###! Docs: https://docs.gitlab.com/administration/redis/replication_and_failover/
 
 ### Replication support
 #### Replica Redis instance
@@ -2016,7 +2049,7 @@ registry['database'] = {
 ###! Use Valkey instead of Redis.
 ###! When enabled, uses valkey-server/valkey-sentinel instead of redis-server/redis-sentinel.
 ###! All other Redis settings remain the same.
-###! Docs: https://docs.gitlab.com/omnibus/settings/redis.html#using-valkey-instead-of-redis
+###! Docs: https://docs.gitlab.com/omnibus/settings/redis/#using-valkey-instead-of-redis
 # redis['backend'] = 'redis'  # 'redis' (default) or 'valkey'
 
 ################################################################################
@@ -2036,7 +2069,7 @@ registry['database'] = {
 
 ################################################################################
 ## GitLab NGINX
-##! Docs: https://docs.gitlab.com/omnibus/settings/nginx.html
+##! Docs: https://docs.gitlab.com/omnibus/settings/nginx/
 ##! NGINX settings for the main GitLab application moved from `nginx[...]`
 ##! to `gitlab_rails['nginx'][...]` in GitLab 19.2. The previous keys are
 ##! deprecated, but are still applied automatically.
@@ -2107,7 +2140,7 @@ gitlab_rails['nginx']['listen_https'] = {{ gitlab_ce__rb_nginx_listen_https | st
 # gitlab_rails['nginx']['proxy_protocol'] = false
 
 ##! **Set to false if you need to add your own server block with default_server**
-##! Docs: https://docs.gitlab.com/omnibus/settings/nginx.html
+##! Docs: https://docs.gitlab.com/omnibus/settings/nginx/
 # gitlab_rails['nginx']['default_server_enabled'] = true
 
 # gitlab_rails['nginx']['custom_gitlab_server_config'] = "location ^~ /foo-namespace/bar-project/raw/ {\n deny all;\n}\n"
@@ -2154,7 +2187,7 @@ gitlab_rails['nginx']['real_ip_recursive'] = '{{ "on" if gitlab_ce__rb_nginx_rea
 # nginx['gzip_http_version'] = "1.0"
 # nginx['gzip_comp_level'] = "2"
 # nginx['gzip_proxied'] = "any"
-# nginx['gzip_types'] = [ "text/plain", "text/css", "application/x-javascript", "text/xml", "application/xml", "application/xml+rss", "text/javascript", "application/json" ]
+# nginx['gzip_types'] = [ "text/plain", "text/css", "application/x-javascript", "text/xml", "application/xml", "application/xml+rss", "text/javascript", "application/json", "application/yaml", "text/yaml" ]
 # nginx['keepalive_timeout'] = 65
 # nginx['keepalive_time'] = '1h'
 # nginx['cache_max_size'] = '5000m'
@@ -2177,6 +2210,28 @@ gitlab_rails['nginx']['real_ip_recursive'] = '{{ "on" if gitlab_ce__rb_nginx_rea
 #  }
 # }
 
+### Component proxy for advanced components
+##! Docs: https://docs.gitlab.com/omnibus/settings/nginx/#proxy-traffic-to-advanced-components
+##! Forwards traffic for an advanced component, such as OpenBao, from its
+##! external URL to upstreams outside the GitLab host (for example, NodePort
+##! addresses of a Kubernetes cluster). One server block is rendered per entry.
+##! Values in an entry take precedence over nginx['component_proxy_defaults'].
+##! Allowed keys: external_url, upstreams, protocol (http, https, grpc or
+##! grpcs), resolver, upstream_ca_file, upstream_verify,
+##! upstream_server_name, ssl_certificate, ssl_certificate_key,
+##! redirect_http_to_https, listen_port, listen_https, client_max_body_size,
+##! proxy_connect_timeout, proxy_read_timeout, proxy_send_timeout.
+##! nginx['component_proxy_defaults'] accepts the same keys except
+##! external_url and upstreams.
+# nginx['component_proxy_defaults'] = {
+#   'protocol' => 'https',
+#   'upstream_ca_file' => '/etc/gitlab/trusted-certs/cluster-ca.crt',
+# }
+# nginx['component_proxy']['openbao'] = {
+#   'external_url' => 'https://openbao.gitlab.example.com',
+#   'upstreams' => ['10.0.1.10:30200', '10.0.1.11:30200'],
+# }
+
 ##! Service name used to register Nginx as a Consul service
 # nginx['consul_service_name'] = 'nginx'
 ##! Semantic metadata used when registering NGINX as a Consul service
@@ -2184,7 +2239,7 @@ gitlab_rails['nginx']['real_ip_recursive'] = '{{ "on" if gitlab_ce__rb_nginx_rea
 
 ################################################################################
 ## GitLab Logging
-##! Docs: https://docs.gitlab.com/omnibus/settings/logs.html
+##! Docs: https://docs.gitlab.com/omnibus/settings/logs/
 ################################################################################
 
 # logging['svlogd_size'] = 200 * 1024 * 1024 # rotate after 200 MB of log data
@@ -2204,7 +2259,7 @@ gitlab_rails['nginx']['real_ip_recursive'] = '{{ "on" if gitlab_ce__rb_nginx_rea
 # logging['log_group'] = nil # assign this group to specified log directories and use it for runit-managed logs, can be overridden per-service
 
 ### UDP log forwarding
-##! Docs: http://docs.gitlab.com/omnibus/settings/logs.html#udp-log-forwarding
+##! Docs: https://docs.gitlab.com/omnibus/settings/logs/#udp-log-forwarding
 
 ##! remote host to ship log messages to via UDP
 # logging['udp_log_shipping_host'] = nil
@@ -2219,7 +2274,7 @@ gitlab_rails['nginx']['real_ip_recursive'] = '{{ "on" if gitlab_ce__rb_nginx_rea
 
 ################################################################################
 ## Logrotate
-##! Docs: https://docs.gitlab.com/omnibus/settings/logs.html#logrotate
+##! Docs: https://docs.gitlab.com/omnibus/settings/logs/#logrotate
 ##! You can disable built in logrotate feature.
 ################################################################################
 # logrotate['enable'] = true
@@ -2230,7 +2285,7 @@ gitlab_rails['nginx']['real_ip_recursive'] = '{{ "on" if gitlab_ce__rb_nginx_rea
 ## Users and groups accounts
 ##! Disable management of users and groups accounts.
 ##! **Set only if creating accounts manually**
-##! Docs: https://docs.gitlab.com/omnibus/settings/configuration.html#disable-user-and-group-account-management
+##! Docs: https://docs.gitlab.com/omnibus/settings/configuration/#disable-user-and-group-account-management
 ################################################################################
 
 # manage_accounts['enable'] = true
@@ -2238,7 +2293,7 @@ gitlab_rails['nginx']['real_ip_recursive'] = '{{ "on" if gitlab_ce__rb_nginx_rea
 ################################################################################
 ## Storage directories
 ##! Disable managing storage directories
-##! Docs: https://docs.gitlab.com/omnibus/settings/configuration.html#disable-storage-directories-management
+##! Docs: https://docs.gitlab.com/omnibus/settings/configuration/#disable-storage-directories-management
 ################################################################################
 
 ##! **Set only if the select directories are created manually**
@@ -2247,14 +2302,14 @@ gitlab_rails['nginx']['real_ip_recursive'] = '{{ "on" if gitlab_ce__rb_nginx_rea
 
 ################################################################################
 ## Runtime directory
-##! Docs: https://docs.gitlab.com//omnibus/settings/configuration.html#configure-the-runtime-directory
+##! Docs: https://docs.gitlab.com/omnibus/settings/configuration/#configure-the-runtime-directory
 ################################################################################
 
 # runtime_dir '/run'
 
 ################################################################################
 ## GitLab Pages
-##! Docs: https://docs.gitlab.com/ee/administration/pages/
+##! Docs: https://docs.gitlab.com/administration/pages/
 ################################################################################
 
 ##! Define to enable GitLab Pages
@@ -2432,8 +2487,7 @@ gitlab_rails['nginx']['real_ip_recursive'] = '{{ "on" if gitlab_ce__rb_nginx_rea
 
 # gitlab_pages['env_directory'] = "/opt/gitlab/etc/gitlab-pages/env"
 # gitlab_pages['env'] = {
-#   'SSL_CERT_DIR' => "#{node['package']['install-dir']}/embedded/ssl/certs/",
-#   'GODEBUG' => "tlsmlkem=0",
+#   'SSL_CERT_DIR' => "#{node['package']['install-dir']}/embedded/ssl/certs/"
 # }
 
 ##! Experimental - Enable namespace in path
@@ -2462,7 +2516,7 @@ gitlab_rails['nginx']['real_ip_recursive'] = '{{ "on" if gitlab_ce__rb_nginx_rea
 
 ################################################################################
 ## GitLab CI
-##! Docs: https://docs.gitlab.com/ee/ci/quick_start/
+##! Docs: https://docs.gitlab.com/ci/quick_start/
 ################################################################################
 
 # gitlab_ci['gitlab_ci_all_broken_builds'] = true
@@ -2535,7 +2589,6 @@ gitlab_rails['nginx']['real_ip_recursive'] = '{{ "on" if gitlab_ce__rb_nginx_rea
 ##! Environment variables for GitLab KAS
 # gitlab_kas['env'] = {
 #   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/",
-#   'GODEBUG' => "tlsmlkem=0",
 #   # In a multi-node setup, this address MUST be reachable from other KAS instances. In a single-node setup,
 #   # it can be on localhost for simplicity.
 #   # Use OWN_PRIVATE_API_CIDR + OWN_PRIVATE_API_PORT (optional) + OWN_PRIVATE_API_SCHEME (optional) if you cannot
@@ -2608,6 +2661,92 @@ gitlab_rails['nginx']['real_ip_recursive'] = '{{ "on" if gitlab_ce__rb_nginx_rea
 # gitlab_kas['nginx']['https'] = false
 
 ################################################################################
+## GitLab IAM (Identity and Access Management)
+##! Docs: https://gitlab.com/gitlab-org/auth/iam
+##! One `gitlab-iam` process runs the auth service (OAuth 2.0 / OIDC provider)
+##! and the data-access service (Lookup and Update gRPC APIs).
+##! Not ready for use: with `gitlab_iam['enable'] = true` this version of the
+##! package generates the secrets and creates the database, but does not run
+##! the service yet.
+################################################################################
+
+##! URL where browsers reach the OAuth issuer and where Rails reaches both
+##! services over TLS. Defaults to the external_url host on port 8164 so the
+##! primary certificate is reused; point it at a subdomain to use its own.
+# gitlab_iam_external_url "https://gitlab.example.com:8164"
+
+##! Settings for GitLab IAM
+# gitlab_iam['enable'] = true
+# gitlab_iam['dir'] = '/var/opt/gitlab/gitlab-iam'
+# gitlab_iam['log_directory'] = '/var/log/gitlab/gitlab-iam'
+# gitlab_iam['env_directory'] = '/opt/gitlab/etc/gitlab-iam/env'
+# gitlab_iam['env'] = {
+#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/"
+# }
+
+##! Database, created on the bundled PostgreSQL via
+##! postgresql['component_databases'] unless manage_database is false.
+##! Schema migrations run during reconfigure when auto_migrate is true, once
+##! per packaged IAM revision; delete gitlab_iam['dir']/upgrade-status/* to rerun them.
+# gitlab_iam['manage_database'] = true
+# gitlab_iam['auto_migrate'] = true
+# gitlab_iam['db_driver'] = 'postgres'
+# gitlab_iam['db_host'] = nil # Defaults to the PostgreSQL UNIX socket directory (peer auth)
+# gitlab_iam['db_port'] = 5432
+# gitlab_iam['db_name'] = 'gitlab_iam_production'
+# gitlab_iam['db_user'] = 'gitlab_iam'
+# gitlab_iam['db_password'] = nil # Will be generated if not set
+# gitlab_iam['db_ssl_mode'] = 'disable'
+# gitlab_iam['db_max_connections'] = nil
+# gitlab_iam['db_min_idle_connections'] = nil
+
+##! Listeners behind the NGINX vhost. One process, three listeners, however
+##! many services it hosts.
+# gitlab_iam['grpc_listen_address'] = 'localhost:8163' # every gRPC API and grpc.health.v1
+# gitlab_iam['http_listen_address'] = 'localhost:8161' # OAuth HTTP, JWKS, /health
+# gitlab_iam['metrics_listen_address'] = 'localhost:8162' # Prometheus /-/metrics, /-/liveness, /-/readiness
+
+##! The one shared secret Rails uses to call IAM. Will be generated if not set;
+##! next_service_token is accepted alongside the current one during rotation.
+# gitlab_iam['service_token'] = nil
+# gitlab_iam['next_service_token'] = nil
+
+##! OAuth server settings. Secrets will be generated if not set.
+# gitlab_iam['oauth_hmac_secret'] = nil # at least 32 bytes
+# gitlab_iam['oauth_signing_key'] = nil # base64-encoded PKCS#8 PEM RSA private key
+# gitlab_iam['oauth_access_token_audience'] = 'gitlab-rails'
+# gitlab_iam['oauth_jwks_cache_duration'] = '3600s'
+##! Rails endpoints the auth service redirects to and calls. Derived from external_url.
+# gitlab_iam['oauth_login_url'] = 'https://gitlab.example.com/users/sign_in'
+# gitlab_iam['oauth_consent_url'] = 'https://gitlab.example.com/-/iam/consent'
+# gitlab_iam['oauth_user_info_url'] = 'https://gitlab.example.com/api/v4/iam/userinfo'
+# gitlab_iam['gitlab_url'] = 'https://gitlab.example.com'
+##! The authorize endpoint takes a redirect URI that is https, http on a
+##! loopback host, or a custom scheme. true also takes http on any host, which
+##! GitLab still accepts when an application is created.
+# gitlab_iam['oauth_allow_insecure_redirect_uris'] = false
+##! Third-party sign-in providers (github, bitbucket, google_oauth2, salesforce)
+# gitlab_iam['oauth_client_providers'] = {
+#   'github' => {
+#     'client_id' => 'YOUR_CLIENT_ID',
+#     'client_secret' => 'YOUR_CLIENT_SECRET',
+#   }
+# }
+# gitlab_iam['cors_allowed_origins'] = ['https://gitlab.example.com']
+
+##! Issuers of the end-user JWTs the data-access service accepts. Defaults to
+##! this GitLab instance. IAM reads only the first entry today.
+# gitlab_iam['jwt_issuers'] = [
+#   { 'url' => 'https://gitlab.example.com', 'keys_url' => 'https://gitlab.example.com/-/cloud_connector/keys' }
+# ]
+##! A keys_url must use https unless this is true. Defaults to true only for
+##! the default issuer of an http external_url.
+# gitlab_iam['jwt_allow_insecure_keys_urls'] = false
+# gitlab_iam['jwt_expected_audiences'] = ['gitlab-iam-data-access']
+
+# gitlab_iam['grpc_enable_reflection'] = false
+
+################################################################################
 ## Orbit / Knowledge Graph
 ##! Docs: https://docs.gitlab.com/orbit/
 ################################################################################
@@ -2628,15 +2767,16 @@ gitlab_rails['nginx']['real_ip_recursive'] = '{{ "on" if gitlab_ce__rb_nginx_rea
 # gitlab_rails['orbit_secret'] = nil
 
 ################################################################################
-## GitLab Artifact Registry
+## GitLab Artifact Central
 ##! EXPERIMENTAL: GitLab.com-only, subject to change. Not installed or packaged
 ##! by omnibus. These settings connect GitLab Rails to a separately-run Artifact
-##! Registry service, for hybrid deployments only.
+##! Central service, for hybrid deployments only.
+##! gitlab_rails['artifact_registry'] is deprecated; use gitlab_rails['artifact_central'].
 ################################################################################
 
-# gitlab_rails['artifact_registry']['api_url'] = 'https://artifact-registry.example.com'
+# gitlab_rails['artifact_central']['api_url'] = 'https://artifact-central.example.com'
 ##! Path to an operator-supplied file holding the service token for the internal API.
-# gitlab_rails['artifact_registry']['service_token_file'] = '/etc/gitlab/artifact-registry/.gitlab_artifact_registry_secret'
+# gitlab_rails['artifact_central']['service_token_file'] = '/etc/gitlab/artifact-central/.gitlab_artifact_central_secret'
 
 ################################################################################
 ## Registry NGINX
@@ -2674,7 +2814,7 @@ registry['nginx']['listen_https'] = {{ gitlab_ce__rb_registry_nginx_listen_https
 
 ################################################################################
 ## Prometheus
-##! Docs: https://docs.gitlab.com/ee/administration/monitoring/prometheus/
+##! Docs: https://docs.gitlab.com/administration/monitoring/prometheus/
 ################################################################################
 
 ###! **To enable only Monitoring service in this machine, uncomment
@@ -2697,8 +2837,7 @@ prometheus['enable'] = false
 # prometheus['external_labels'] = { }
 # prometheus['env_directory'] = '/opt/gitlab/etc/prometheus/env'
 # prometheus['env'] = {
-#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/",
-#   'GODEBUG' => "tlsmlkem=0",
+#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/"
 # }
 
 ### Custom scrape configs
@@ -2752,7 +2891,7 @@ prometheus['enable'] = false
 
 ###! **Only needed if Prometheus and Rails are not on the same server.**
 ###! For example, in a multi-node architecture, Prometheus will be installed on the monitoring node, while Rails will be on the Rails node.
-###! https://docs.gitlab.com/ee/administration/monitoring/prometheus/index.html#using-an-external-prometheus-server
+###! https://docs.gitlab.com/administration/monitoring/prometheus/#using-an-external-prometheus-server
 ###! This value should be the address at which Prometheus is available to a GitLab Rails(Puma, Sidekiq) node.
 # gitlab_rails['prometheus_address'] = 'your.prom:9090'
 
@@ -2772,8 +2911,7 @@ prometheus['enable'] = false
 # }
 # alertmanager['env_directory'] = '/opt/gitlab/etc/alertmanager/env'
 # alertmanager['env'] = {
-#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/",
-#   'GODEBUG' => "tlsmlkem=0",
+#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/"
 # }
 
 ##! Advanced settings. Should be changed only if absolutely needed.
@@ -2782,7 +2920,7 @@ prometheus['enable'] = false
 
 ################################################################################
 ## Prometheus Node Exporter
-##! Docs: https://docs.gitlab.com/ee/administration/monitoring/prometheus/node_exporter.html
+##! Docs: https://docs.gitlab.com/administration/monitoring/prometheus/node_exporter/
 ################################################################################
 
 # node_exporter['enable'] = true
@@ -2794,8 +2932,7 @@ prometheus['enable'] = false
 # }
 # node_exporter['env_directory'] = '/opt/gitlab/etc/node-exporter/env'
 # node_exporter['env'] = {
-#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/",
-#   'GODEBUG' => "tlsmlkem=0",
+#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/"
 # }
 
 ##! Advanced settings. Should be changed only if absolutely needed.
@@ -2808,7 +2945,7 @@ prometheus['enable'] = false
 
 ################################################################################
 ## Prometheus Redis exporter
-##! Docs: https://docs.gitlab.com/ee/administration/monitoring/prometheus/redis_exporter.html
+##! Docs: https://docs.gitlab.com/administration/monitoring/prometheus/redis_exporter/
 ################################################################################
 
 # redis_exporter['enable'] = true
@@ -2822,8 +2959,7 @@ prometheus['enable'] = false
 # }
 # redis_exporter['env_directory'] = '/opt/gitlab/etc/redis-exporter/env'
 # redis_exporter['env'] = {
-#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/",
-#   'GODEBUG' => "tlsmlkem=0",
+#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/"
 # }
 
 ##! Advanced settings. Should be changed only if absolutely needed.
@@ -2836,7 +2972,7 @@ prometheus['enable'] = false
 
 ################################################################################
 ## Prometheus Postgres exporter
-##! Docs: https://docs.gitlab.com/ee/administration/monitoring/prometheus/postgres_exporter.html
+##! Docs: https://docs.gitlab.com/administration/monitoring/prometheus/postgres_exporter/
 ################################################################################
 
 # postgres_exporter['enable'] = true
@@ -2850,8 +2986,7 @@ prometheus['enable'] = false
 # postgres_exporter['listen_address'] = 'localhost:9187'
 # postgres_exporter['env_directory'] = '/opt/gitlab/etc/postgres-exporter/env'
 # postgres_exporter['env'] = {
-#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/",
-#   'GODEBUG' => "tlsmlkem=0",
+#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/"
 # }
 # postgres_exporter['sslmode'] = nil
 
@@ -2862,7 +2997,7 @@ prometheus['enable'] = false
 
 ################################################################################
 ## Prometheus PgBouncer exporter (EE only)
-##! Docs: https://docs.gitlab.com/ee/administration/monitoring/prometheus/pgbouncer_exporter.html
+##! Docs: https://docs.gitlab.com/administration/monitoring/prometheus/pgbouncer_exporter/
 ################################################################################
 
 # pgbouncer_exporter['enable'] = false
@@ -2871,13 +3006,12 @@ prometheus['enable'] = false
 # pgbouncer_exporter['listen_address'] = 'localhost:9188'
 # pgbouncer_exporter['env_directory'] = '/opt/gitlab/etc/pgbouncer-exporter/env'
 # pgbouncer_exporter['env'] = {
-#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/",
-#   'GODEBUG' => "tlsmlkem=0",
+#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/"
 # }
 
 ################################################################################
 ## Prometheus Gitlab exporter
-##! Docs: https://docs.gitlab.com/ee/administration/monitoring/prometheus/gitlab_exporter.html
+##! Docs: https://docs.gitlab.com/administration/monitoring/prometheus/gitlab_exporter/
 ################################################################################
 
 # gitlab_exporter['enable'] = true
@@ -2929,7 +3063,7 @@ prometheus['enable'] = false
 
 ################################################################################
 ## Gitaly
-##! Docs: https://docs.gitlab.com/ee/administration/gitaly/configure_gitaly.html
+##! Docs: https://docs.gitlab.com/administration/gitaly/configure_gitaly/
 ################################################################################
 
 ##! Default configuration for Gitaly clients
@@ -2939,7 +3073,7 @@ prometheus['enable'] = false
 # gitaly_client['max_backoff'] = '1.4s'
 
 ##! The gitaly['enable'] option exists for the purpose of cluster
-##! deployments, see https://docs.gitlab.com/ee/administration/gitaly/index.html .
+##! deployments, see https://docs.gitlab.com/administration/gitaly/ .
 # gitaly['enable'] = true
 # gitaly['dir'] = "/var/opt/gitlab/gitaly"
 # gitaly['log_group'] = nil
@@ -2953,8 +3087,7 @@ prometheus['enable'] = false
 #  'PYTHONPATH' => "/opt/gitlab/embedded/lib/python3.12/site-packages",
 #  'ICU_DATA' => "/opt/gitlab/embedded/share/icu/current",
 #  'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/",
-#  'WRAPPER_JSON_LOGGING' => true,
-#  'GODEBUG' => "tlsmlkem=0",
+#  'WRAPPER_JSON_LOGGING' => true
 # }
 # gitaly['gitlab_secret'] = <secret>
 
@@ -3068,7 +3201,7 @@ prometheus['enable'] = false
 
 ################################################################################
 ## Praefect
-##! Docs: https://docs.gitlab.com/ee/administration/gitaly/praefect.html
+##! Docs: https://docs.gitlab.com/administration/gitaly/praefect/
 ################################################################################
 
 # praefect['enable'] = false
@@ -3078,7 +3211,6 @@ prometheus['enable'] = false
 # praefect['env_directory'] = "/opt/gitlab/etc/praefect/env"
 # praefect['env'] = {
 #  'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/",
-#  'GODEBUG' => "tlsmlkem=0",
 #  'GITALY_PID_FILE' => "/var/opt/gitlab/praefect/praefect.pid",
 #  'WRAPPER_JSON_LOGGING' => true
 # }
@@ -3199,7 +3331,7 @@ letsencrypt['enable'] = {{ gitlab_ce__rb_letsencrypt_enable | string | lower }}
 # letsencrypt['ec_curve'] = nil # Supported EC curves: prime256v1, secp384r1, secp521r1
 # letsencrypt['owner'] = 'root'
 # letsencrypt['wwwroot'] = '/var/opt/gitlab/nginx/www'
-##! See https://docs.gitlab.com/omnibus/settings/ssl/index.html#renew-the-certificates-automatically for more on these settings
+##! See https://docs.gitlab.com/omnibus/settings/ssl/#renew-the-certificates-automatically for more on these settings
 # letsencrypt['auto_renew'] = true
 # letsencrypt['auto_renew_hour'] = 0
 # letsencrypt['auto_renew_minute'] = nil # Should be a number or cron expression, if specified.
@@ -3262,7 +3394,7 @@ letsencrypt['enable'] = {{ gitlab_ce__rb_letsencrypt_enable | string | lower }}
 
 ################################################################################
 ## Kerberos (EE Only)
-##! Docs: https://docs.gitlab.com/ee/integration/kerberos.html#http-git-access
+##! Docs: https://docs.gitlab.com/integration/kerberos/#http-git-access
 ################################################################################
 
 # gitlab_rails['kerberos_enabled'] = true
@@ -3275,7 +3407,7 @@ letsencrypt['enable'] = {{ gitlab_ce__rb_letsencrypt_enable | string | lower }}
 
 ################################################################################
 ## Package repository
-##! Docs: https://docs.gitlab.com/ee/administration/packages/
+##! Docs: https://docs.gitlab.com/administration/packages/
 ################################################################################
 
 # gitlab_rails['packages_enabled'] = true
@@ -3299,7 +3431,7 @@ letsencrypt['enable'] = {{ gitlab_ce__rb_letsencrypt_enable | string | lower }}
 
 ################################################################################
 ## Dependency proxy
-##! Docs: https://docs.gitlab.com/ee/administration/packages/dependency_proxy.html
+##! Docs: https://docs.gitlab.com/administration/packages/dependency_proxy/
 ################################################################################
 
 # gitlab_rails['dependency_proxy_enabled'] = true
@@ -3323,7 +3455,7 @@ letsencrypt['enable'] = {{ gitlab_ce__rb_letsencrypt_enable | string | lower }}
 
 ################################################################################
 ## GitLab Sentinel (EE Only)
-##! Docs: https://docs.gitlab.com/ee/administration/redis/replication_and_failover.html
+##! Docs: https://docs.gitlab.com/administration/redis/replication_and_failover/
 ################################################################################
 
 ##! **Make sure you configured all redis['master_*'] keys above before
@@ -3331,7 +3463,7 @@ letsencrypt['enable'] = {{ gitlab_ce__rb_letsencrypt_enable | string | lower }}
 
 ##! To enable Sentinel and disable all other services in this machine,
 ##! uncomment the line below (if you've enabled Redis role, it will keep it).
-##! Docs: https://docs.gitlab.com/ee/administration/redis/replication_and_failover.html
+##! Docs: https://docs.gitlab.com/administration/redis/replication_and_failover/
 # redis_sentinel_role['enable'] = true
 
 # sentinel['enable'] = true
@@ -3425,16 +3557,16 @@ letsencrypt['enable'] = {{ gitlab_ce__rb_letsencrypt_enable | string | lower }}
 
 ################################################################################
 ## Additional Database Settings (EE only)
-##! Docs: https://docs.gitlab.com/ee/administration/postgresql/database_load_balancing.html
+##! Docs: https://docs.gitlab.com/administration/postgresql/database_load_balancing/
 ################################################################################
 # gitlab_rails['db_load_balancing'] = { 'hosts' => ['secondary1.example.com'] }
 
 ################################################################################
 ## GitLab Geo
-##! Docs: https://docs.gitlab.com/ee/administration/geo/
+##! Docs: https://docs.gitlab.com/administration/geo/
 ################################################################################
 ##! Geo roles 'geo_primary_role' and 'geo_secondary_role' are set above with
-##! other roles. For more information, see: https://docs.gitlab.com/omnibus/roles/index.html#roles .
+##! other roles. For more information, see: https://docs.gitlab.com/omnibus/roles/#roles .
 
 ##! This is an optional identifier which Geo nodes can use to identify themselves.
 ##! For example, if external_url is the same for two secondaries, you must specify
@@ -3494,7 +3626,7 @@ letsencrypt['enable'] = {{ gitlab_ce__rb_letsencrypt_enable | string | lower }}
 ## Unleash
 ##! These settings are for GitLab internal use.
 ##! They are used to control feature flags during GitLab development.
-##! Docs: https://docs.gitlab.com/ee/development/feature_flags
+##! Docs: https://docs.gitlab.com/development/feature_flags/
 ################################################################################
 # gitlab_rails['feature_flags_unleash_enabled'] = false
 # gitlab_rails['feature_flags_unleash_url'] = nil
@@ -3503,7 +3635,7 @@ letsencrypt['enable'] = {{ gitlab_ce__rb_letsencrypt_enable | string | lower }}
 
 ################################################################################
 ## Pgbouncer (EE only)
-##! See the GitLab PgBouncer documentation: https://docs.gitlab.com/ee/administration/postgresql/pgbouncer.html
+##! See the GitLab PgBouncer documentation: https://docs.gitlab.com/administration/postgresql/pgbouncer/
 ##! See the PgBouncer page http://www.pgbouncer.org/config.html for details
 ################################################################################
 # pgbouncer['enable'] = false
@@ -3735,8 +3867,7 @@ letsencrypt['enable'] = {{ gitlab_ce__rb_letsencrypt_enable | string | lower }}
 # consul['log_group'] = nil
 # consul['env_directory'] = '/opt/gitlab/etc/consul/env'
 # consul['env'] = {
-#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/",
-#   'GODEBUG' => "tlsmlkem=0",
+#   'SSL_CERT_DIR' => "/opt/gitlab/embedded/ssl/certs/"
 # }
 # consul['monitoring_service_discovery'] = false
 # consul['node_name'] = nil
@@ -3798,7 +3929,7 @@ letsencrypt['enable'] = {{ gitlab_ce__rb_letsencrypt_enable | string | lower }}
 ### Service desk email
 ###! Allow users to create new service desk issues by sending an email to
 ###! service desk address.
-###! Docs: https://docs.gitlab.com/ee/user/project/service_desk/index.html
+###! Docs: https://docs.gitlab.com/user/project/service_desk/
 # gitlab_rails['service_desk_email_enabled'] = false
 
 #### Service Desk Mailbox Settings (via `mail_room`)
@@ -3867,6 +3998,14 @@ letsencrypt['enable'] = {{ gitlab_ce__rb_letsencrypt_enable | string | lower }}
 ################################################################################
 ## Omnibus Adjacent Kubernetes (OAK) Configuration
 ## Beta: These settings are subject to change
+##
+## Deprecated in GitLab 19.7 and planned for removal in 19.11.
+## OAK supports only Kubernetes clusters that run outside the GitLab hosts.
+## From 19.11, the Linux package no longer generates Helm values, binds NGINX
+## to oak['network_address'], or renders the OpenBao proxy. Replace
+## oak['components']['openbao'] with gitlab_rails['openbao'], and expose
+## OpenBao from the cluster or use nginx['component_proxy']['openbao'].
+##! Docs: https://docs.gitlab.com/administration/secrets_manager/linux_package_integration/
 ################################################################################
 # oak['enable'] = false
 # oak['network_address'] = '10.0.0.1'  # The K8s pod network IP that Omnibus listens on
