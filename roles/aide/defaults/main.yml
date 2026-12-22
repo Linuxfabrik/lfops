@@ -71,6 +71,24 @@ aide__rules__role_var:
     type: 'negative'
   - path: '/opt/gitlab/var'
     type: 'negative'
+  # Not in the shipped list. The runtime data of Keycloak (keycloak role) below its data
+  # directory: the gzip cache of the theme resources, which it fills below a directory named
+  # after the resources version whenever a browser first asks for a resource, so after every
+  # restart and update (initCacheDir() in GzipResourceEncodingProviderFactory.java), its
+  # exports (DirExportProvider.java), the store of its transaction manager, the logs of the
+  # upstream default path, and the H2 database of `keycloak__db_vendor: 'dev-file'`. The
+  # binaries, the providers, the themes and the configuration stay covered, as do the password
+  # blacklists, the only files in data an admin puts there. Gzip cache, transaction store and
+  # H2 database seen with Keycloak 26.8.3 in its container image, the rules verified with aide
+  # 0.19.2 on Rocky 10.
+  - path: '/opt/keycloak/data/h2'
+    type: 'negative'
+  - path: '/opt/keycloak/data/log'
+    type: 'negative'
+  - path: '/opt/keycloak/data/tmp'
+    type: 'negative'
+  - path: '/opt/keycloak/data/transaction-logs'
+    type: 'negative'
   # Not in the shipped list. The runtime data of LibreNMS (librenms role): the RRD files of every
   # poll, its logs and the caches of Laravel, which the writable directories of the upstream
   # install guide hold, and the git metadata, which its nightly daily.sh fetches. The code and
