@@ -18,3 +18,4 @@ collections:
   - name: 'hetzner.hcloud'
   - name: 'openstack.cloud'
   - name: 'pulp.squeezer'
+    version: '>=0.4.0,<0.5.0' # <0.5.0: needs ansible-core >= 2.20 and a pulp-glue newer than EPEL 10 ships; pulp_rbac_content_guard imports its module_utils

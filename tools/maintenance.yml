@@ -384,23 +384,25 @@
 - id: 'pulp-squeezer-glue-range'
   what: >
     The pulp role asserts the pulp-glue range that pulp.squeezer 0.4.0 accepts
-    (GLUE_VERSION_SPEC, >=0.29.2,<0.40), while requirements.yml installs the latest
-    pulp.squeezer and EPEL 10 ships its own python3-pulp-glue. Either side can move past
-    the range.
+    (GLUE_VERSION_SPEC, >=0.29.2,<0.40), while EPEL 10 ships its own python3-pulp-glue.
+    galaxy.yml and requirements.yml hold pulp.squeezer below 0.5.0, whose range starts
+    at 0.39.5 (EPEL 10 has 0.37.0) and which needs ansible-core >= 2.20.
   where:
+    - 'galaxy.yml'
     - 'roles/pulp/tasks/main.yml'
     - 'requirements.yml'
   done_when: >
-    A pulp.squeezer release changes GLUE_VERSION_SPEC, or EPEL 10 ships a python3-pulp-glue
-    outside the asserted range.
+    EPEL 10 ships a python3-pulp-glue outside the asserted range, or one that a newer
+    pulp.squeezer release accepts.
   check: >
     GLUE_VERSION_SPEC in plugins/module_utils/pulp_glue.py of the latest pulp.squeezer
     release (https://github.com/pulp/squeezer/releases), and
     `dnf --quiet --repo epel list --available python3-pulp-glue` in a rockylinux:10
     container with epel-release installed.
   action: >
-    Update the range and its comment in roles/pulp/tasks/main.yml, and rerun the
-    setup_pulp scenarios.
+    Update the range and its comment in roles/pulp/tasks/main.yml, raise the pulp.squeezer
+    pin if the controller side allows it (see entry `vendored-pulp-rbac-content-guard`),
+    and rerun the setup_pulp scenarios.
   interval: 'quarterly'
 
 - id: 'regula-repo-rhel9-only'
@@ -568,3 +570,30 @@
     Unchanged, newest upstream commit 6f22759f. Since 28b16eab upstream added 7 options
     (ead22d40), the module attributes (8ec4d10c) and moved to CmdRunner (ff5c34c4); no bug
     fix besides `rescan_device()`, already taken. A full re-sync was prepared and dropped.
+
+- id: 'vendored-pulp-rbac-content-guard'
+  what: >
+    `plugins/modules/pulp_rbac_content_guard.py` is vendored from the pulp.squeezer pull
+    request that adds `rbac_content_guard`, since no squeezer release has a module for
+    RBAC content guards.
+  where:
+    - 'docs/developer-guide/upstream.md'
+    - 'plugins/modules/pulp_rbac_content_guard.py'
+    - 'roles/pulp/tasks/rbac.yml'
+    - 'tests/unit/test_plugin_docs.py'
+  upstream:
+    - 'https://github.com/pulp/squeezer/pull/268'
+  done_when: >
+    A pulp.squeezer release contains `rbac_content_guard`, and LFOps can install that
+    release: it accepts the python3-pulp-glue of EPEL 10, and the controllers run an
+    ansible-core it supports.
+  check: >
+    gh pr view 268 --repo pulp/squeezer --json state,mergedAt; once merged, the
+    `requires_ansible` in meta/runtime.yml and GLUE_VERSION_SPEC in
+    plugins/module_utils/pulp_glue.py of the first release tag that contains the merge.
+  action: >
+    Raise the pulp.squeezer pin in galaxy.yml and requirements.yml, switch
+    roles/pulp/tasks/rbac.yml to `pulp.squeezer.rbac_content_guard`, delete the vendored
+    module and its entries in upstream.md and test_plugin_docs.py, and rerun the
+    setup_pulp scenarios. Until then, re-sync review changes of the pull request.
+  interval: 'monthly'

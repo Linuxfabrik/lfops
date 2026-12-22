@@ -35,10 +35,6 @@ __pulp__content_port: 24816
 
 __pulp__config_directory: '/etc/pulp'
 
-# The locked role that maps to the core.download_rbaccontentguard permission, which is what
-# RBACContentGuard.permit() checks.
-__pulp__downloader_role: 'core.rbaccontentguard_downloader'
-
 # The containers reach PostgreSQL, which listens on the loopback address of the host, through
 # this address: pasta translates connections to it into connections to 127.0.0.1 of the host
 # (--map-host-loopback). Link-local, so it never collides with a real network. Podman's own

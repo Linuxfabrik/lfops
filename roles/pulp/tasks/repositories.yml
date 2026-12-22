@@ -117,10 +117,8 @@
       }}'
     # the access groups whose guard the run creates, see tasks/rbac.yml
     __pulp__new_guards: '{{
-        __pulp__guard_read_result["results"] | d([])
-        | selectattr("response", "defined")
-        | selectattr("response.count", "eq", 0)
-        | map(attribute="item") | map(attribute="name") | list
+        __pulp__access_groups_present | map(attribute="name")
+        | difference(__pulp__existing_guards_result["content_guards"] | map(attribute="name"))
       }}'
 
   tags:

@@ -6,9 +6,6 @@
 #
 # Runs before tasks/repositories.yml, because a distribution can only reference a guard
 # that already exists.
-#
-# squeezer has no module for content guards, so those four calls go through api_call,
-# which is a raw operation and not idempotent. Hence the read-then-decide pattern.
 
 # A distribution carries exactly one content guard, so a repository can belong to one
 # access group only. Matching by explicit name and by label selector is resolved here,
@@ -49,6 +46,22 @@
       {{ repository }} ({{ groups | join(", ") }})
       {% endfor %}.
       Narrow the label selectors, or name the repository in one access group only.
+  tags:
+    - 'pulp'
+    - 'pulp:rbac'
+    - 'pulp:repositories'
+
+
+# Read before the guards are created, so that tasks/repositories.yml knows under --check which
+# guards the run only pretends to create.
+- name: 'Read the existing content guards'
+  linuxfabrik.lfops.pulp_rbac_content_guard:  # yamllint disable-line rule:empty-values
+  module_defaults:
+    linuxfabrik.lfops.pulp_rbac_content_guard:
+      pulp_url: '{{ __pulp__api_url }}'
+      username: '{{ pulp__admin_login["username"] }}'
+      password: '{{ pulp__admin_login["password"] }}'
+  register: '__pulp__existing_guards_result'
   tags:
     - 'pulp'
     - 'pulp:rbac'
@@ -120,93 +133,30 @@
     when:
       - 'not ansible_check_mode or item["groups"] | d([]) | intersect(__pulp__new_groups) | length == 0'
 
-  - name: 'Read the content guards'
-    pulp.squeezer.api_call:
-      operation_id: 'contentguards_core_rbac_list'
-      parameters:
-        name: '{{ item["name"] }}'
+  # The groups list is exact: a group that was granted the download role by hand loses it.
+  # The users are left alone, Pulp grants the download role to the user that creates a guard.
+  # Under --check, squeezer only pretends to create a missing group, which the module would
+  # fail to look up, so its role is left out of the dry run.
+  - name: 'Create or update the content guards and grant the download role to their group'
+    linuxfabrik.lfops.pulp_rbac_content_guard:
+      name: '{{ item["name"] }}'
+      description: '{{ item["description"] | d("Download access for " ~ item["name"]) }}'
+      groups: '{{
+          omit if (ansible_check_mode and item["name"] in __pulp__new_groups)
+          else [item["name"]]
+        }}'
+      state: 'present'
     loop: '{{ __pulp__access_groups_present }}'
     loop_control:
       label: '{{ item["name"] }}'
-    register: '__pulp__guard_read_result'
 
-  - name: 'Create the missing content guards'
-    pulp.squeezer.api_call:
-      operation_id: 'contentguards_core_rbac_create'
-      body:
-        name: '{{ item["item"]["name"] }}'
-        description: '{{ item["item"]["description"] | d("Download access for " ~ item["item"]["name"]) }}'
-    loop: '{{ __pulp__guard_read_result["results"] }}'
-    loop_control:
-      label: '{{ item["item"]["name"] }}'
-    when:
-      - 'item["response"]["count"] == 0'
-
-  - name: 'Read the content guards again'
-    pulp.squeezer.api_call:
-      operation_id: 'contentguards_core_rbac_list'
-      parameters:
-        name: '{{ item["name"] }}'
-    loop: '{{ __pulp__access_groups_present }}'
-    loop_control:
-      label: '{{ item["name"] }}'
-    register: '__pulp__guards_result'
-
-  - name: 'Read the role assignments of the content guards'
-    pulp.squeezer.api_call:
-      operation_id: 'contentguards_core_rbac_list_roles'
-      parameters:
-        r_b_a_c_content_guard_href: '{{ item["response"]["results"][0]["pulp_href"] }}'
-    loop: '{{ __pulp__guards_result["results"] }}'
-    loop_control:
-      label: '{{ item["item"]["name"] }}'
-    register: '__pulp__guard_roles_result'
-    # under --check, squeezer only pretends to create a missing guard
-    when:
-      - 'item["response"]["count"] > 0'
-
-  # Assigning a role that is already assigned fails with "The role is already assigned
-  # to group ...", so the assignment is only sent when the group is missing from it.
-  - name: 'Grant the download role to the groups'
-    pulp.squeezer.api_call:
-      operation_id: 'contentguards_core_rbac_add_role'
-      parameters:
-        r_b_a_c_content_guard_href: '{{ item["item"]["response"]["results"][0]["pulp_href"] }}'
-      body:
-        role: '{{ __pulp__downloader_role }}'
-        groups:
-          - '{{ item["item"]["item"]["name"] }}'
-    loop: '{{ __pulp__guard_roles_result["results"] }}'
-    loop_control:
-      label: '{{ item["item"]["item"]["name"] }}'
-    when:
-      - 'item["skipped"] is not defined'
-      - 'item["item"]["item"]["name"] not in (
-          item["response"]["roles"]
-          | selectattr("role", "eq", __pulp__downloader_role)
-          | map(attribute="groups") | flatten
-        )'
-
-  - name: 'Read the content guards of the access groups that are gone'
-    pulp.squeezer.api_call:
-      operation_id: 'contentguards_core_rbac_list'
-      parameters:
-        name: '{{ item["name"] }}'
+  - name: 'Remove the content guards'
+    linuxfabrik.lfops.pulp_rbac_content_guard:
+      name: '{{ item["name"] }}'
+      state: 'absent'
     loop: '{{ __pulp__access_groups_absent }}'
     loop_control:
       label: '{{ item["name"] }}'
-    register: '__pulp__stale_guards_result'
-
-  - name: 'Remove the content guards'
-    pulp.squeezer.api_call:
-      operation_id: 'contentguards_core_rbac_delete'
-      parameters:
-        r_b_a_c_content_guard_href: '{{ item["response"]["results"][0]["pulp_href"] }}'
-    loop: '{{ __pulp__stale_guards_result["results"] }}'
-    loop_control:
-      label: '{{ item["item"]["name"] }}'
-    when:
-      - 'item["response"]["count"] > 0'
 
   - name: 'Remove the Pulp groups'
     pulp.squeezer.group:
@@ -227,10 +177,11 @@
       label: '{{ item["username"] }}'
 
   module_defaults:
-    group/pulp.squeezer.squeezer:
+    group/pulp.squeezer.squeezer: &pulp__connection
       pulp_url: '{{ __pulp__api_url }}'
       username: '{{ pulp__admin_login["username"] }}'
       password: '{{ pulp__admin_login["password"] }}'
+    linuxfabrik.lfops.pulp_rbac_content_guard: *pulp__connection
 
   vars:
     __pulp__new_groups: '{{
