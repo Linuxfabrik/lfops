@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# 2026122201
+
+# Downloads the CRL of every issuing CA, checks its signature against the CA
+# bundle and installs it with a hash link, so that FreeRADIUS finds it in
+# ca_path. A failed download keeps the old CRL. The CRLs of URLs that are no
+# longer configured are removed: once expired, OpenSSL may still pick them.
+
+set -o nounset
+
+CA_FILE='{{ __freeradius__confdir }}/linuxfabrik/certs/ca.pem'
+CRL_DIR='{{ __freeradius__confdir }}/linuxfabrik/certs/crl'
+CRL_URLS=(
+{% for url in freeradius__crl_urls %}
+    '{{ url }}'
+{% endfor %}
+)
+
+rc=0
+changed=0
+expected=()
+tmp=$(mktemp --directory) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+
+for url in "${CRL_URLS[@]}"; do
+    name="$(printf '%s' "$url" | sha256sum | cut --characters 1-16).crl.pem"
+    crl_file="$CRL_DIR/$name"
+    expected+=("$name")
+
+    if ! curl --fail --location --silent --show-error --max-time 30 \
+            --output "$tmp/crl.der" "$url" 2> "$tmp/err"; then
+        echo "$url: download failed, old CRL kept: $(head --lines 1 "$tmp/err")" >&2
+        rc=1
+        continue
+    fi
+
+    # accepts DER and PEM
+    form='PEM'
+    if openssl crl -inform DER -in "$tmp/crl.der" -noout 2> /dev/null; then
+        form='DER'
+    fi
+    # OpenSSL 1.1.1 and 3.0 exit with 0 on "verify failure" as well. Verified with OpenSSL 1.1.1k on
+    # Rocky 8 and 3.0.22 on Debian 12.
+    if ! openssl crl -inform "$form" -in "$tmp/crl.der" -out "$tmp/crl.pem" \
+            -CAfile "$CA_FILE" 2> "$tmp/err" \
+            || ! grep --quiet '^verify OK' "$tmp/err"; then
+        echo "$url: CRL invalid or not signed by a CA in $CA_FILE, old CRL kept: $(head --lines 1 "$tmp/err")" >&2
+        rc=1
+        continue
+    fi
+
+    if cmp --silent "$tmp/crl.pem" "$crl_file"; then
+        continue
+    fi
+
+    install --owner root --group {{ __freeradius__group }} --mode 0640 "$tmp/crl.pem" "$CRL_DIR/.new" || exit 1
+    mv --force "$CRL_DIR/.new" "$crl_file" || exit 1
+    changed=1
+    echo "$url: new CRL: $(openssl crl -in "$crl_file" -noout -crlnumber -nextupdate | paste --serial --delimiters ' ')"
+done
+
+for crl_file in "$CRL_DIR"/*.crl.pem; do
+    [ -e "$crl_file" ] || continue
+    if [[ " ${expected[*]} " != *" $(basename "$crl_file") "* ]]; then
+        rm --force "$crl_file" || exit 1
+        changed=1
+        echo "$crl_file: CRL removed, its URL is not configured"
+    fi
+done
+
+if [ "$changed" -eq 1 ] || [ -z "$(find "$CRL_DIR" -maxdepth 1 -type l -name '*.r[0-9]*')" ]; then
+    # openssl rehash keeps the link to a removed CRL if another CRL has the same issuer, and some
+    # OpenSSL versions stop looking there. Verified with OpenSSL 1.1.1k on Rocky 8 and 3.5.5 on
+    # Ubuntu 26.04.
+    find "$CRL_DIR" -maxdepth 1 -xtype l -delete
+    if ! openssl rehash "$CRL_DIR"; then
+        echo "hash links could not be made: FreeRADIUS may not find the CRLs" >&2
+        exit 1
+    fi
+{% if not __freeradius__supports_ca_path_reload_interval | bool %}
+    # this FreeRADIUS version reads ca_path only at startup
+    systemctl try-restart {{ __freeradius__service }}
+{% endif %}
+fi
+
+exit "$rc"

@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+# 2026122201
+
+# FreeRADIUS reopens auth.log when the file has been rotated away.
+{{ __freeradius__logdir }}/auth.log {
+    compress
+    daily
+    dateext
+    delaycompress
+    missingok
+    notifempty
+    rotate {{ freeradius__logrotate }}
+    su {{ __freeradius__user }} {{ __freeradius__group }}
+}

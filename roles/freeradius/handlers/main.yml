@@ -1,0 +1,15 @@
+- name: 'freeradius: validate config; restart freeradius'
+  ansible.builtin.command: '{{ __freeradius__binary }} -C'
+  changed_when: true # must report changed so the chained restart handler is triggered
+  notify: 'freeradius: restart freeradius'
+
+# see roles/example/handlers/main.yml for the guards
+- name: 'freeradius: restart freeradius'
+  ansible.builtin.service:
+    name: '{{ __freeradius__service }}'
+    state: 'restarted'
+  when:
+    - 'not (lfops__skip_restart_handlers | d(false) | bool)'
+    - '__freeradius__service_state_result is not defined or __freeradius__service_state_result is not changed'
+    - 'freeradius__service_state != "stopped"'
+    - 'not (ansible_check_mode and __freeradius__package_result is defined and __freeradius__package_result is changed)'

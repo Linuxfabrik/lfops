@@ -375,6 +375,13 @@ Calls the following roles (in order):
 * [freeipa_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/freeipa_server)
 
 
+## freeradius.yml
+
+Calls the following roles (in order):
+
+* [freeradius](https://github.com/Linuxfabrik/lfops/tree/main/roles/freeradius)
+
+
 ## github_project_createrepo.yml
 
 Calls the following roles (in order):

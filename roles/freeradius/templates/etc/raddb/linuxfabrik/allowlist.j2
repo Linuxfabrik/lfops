@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+# 2026122202
+
+# "<key>" <check items>, Device-Class := "<class>"
+#    <reply items>
+{% for entry in __freeradius__allowlist if entry["state"] | d("present") != "absent" %}
+{% if entry["comment"] is defined and entry["comment"] | length > 0 %}
+# {{ entry["comment"] }}
+{% endif %}
+{% set __check = entry["check"] | d([]) + (['Device-Class := "' ~ entry["device_class"] ~ '"'] if entry["device_class"] is defined else []) %}
+"{{ entry["name"] | lower | replace('"', '\\"') }}"{% if __check | length > 0 %} {{ __check | join(", ") }}{% endif %}
+
+{% for reply in entry["reply"] | d([]) %}
+    {{ reply }}{{ "," if not loop.last else "" }}
+{% endfor %}
+{% endfor %}

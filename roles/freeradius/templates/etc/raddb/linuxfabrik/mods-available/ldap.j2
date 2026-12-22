@@ -1,0 +1,53 @@
+# {{ ansible_managed }}
+# 2026122202
+
+ldap {
+{% for server in freeradius__ldap_servers %}
+    server = '{{ server }}'
+{% endfor %}
+
+    identity = '{{ freeradius__ldap_bind["username"] | d("") | replace("'", "\\'") }}'
+    password = '{{ freeradius__ldap_bind["password"] | d("") | replace("'", "\\'") }}'
+    base_dn = '{{ freeradius__ldap_base_dn }}'
+
+    user {
+        base_dn = "${..base_dn}"
+        filter = "{{ freeradius__ldap_user_filter }}"
+    }
+
+    group {
+        base_dn = "${..base_dn}"
+        filter = '{{ freeradius__ldap_group_filter }}'
+        membership_filter = "{{ freeradius__ldap_group_membership_filter }}"
+    }
+
+    options {
+        chase_referrals = no
+        res_timeout = {{ freeradius__ldap_res_timeout }}
+        # ignored for TLS on RHEL 9 and 10, see NETWORK_TIMEOUT in ldap.conf
+        net_timeout = {{ freeradius__ldap_network_timeout }}
+    }
+
+    tls {
+{% if __freeradius__ldap_start_tls | bool %}
+        start_tls = yes
+{% endif %}
+{% if freeradius__ldap_tls_ca | length > 0 %}
+        ca_file = ${confdir}/linuxfabrik/certs/ldap-ca.pem
+{% endif %}
+        require_cert = 'demand'
+    }
+
+    pool {
+        # with start > 0 FreeRADIUS does not start while no LDAP server is reachable
+        start = 0
+        min = {{ freeradius__ldap_pool_min }}
+        max = {{ freeradius__ldap_pool_max }}
+        spare = {{ freeradius__ldap_pool_spare }}
+    }
+{% if item["raw"] is defined %}
+
+    # `raw` of freeradius__modules__*_var
+{{ item["raw"] }}
+{% endif %}
+}

@@ -1,0 +1,227 @@
+- name: 'Verify freeradius'
+  hosts: 'systems_under_test'
+  become: true
+  gather_facts: false
+  vars:
+    __molecule__auth_log: '{{ (ansible_facts["os_family"] == "RedHat") | ternary("/var/log/radius", "/var/log/freeradius") }}/auth.log'
+    __molecule__binary: '{{ (ansible_facts["os_family"] == "RedHat") | ternary("radiusd", "freeradius") }}'
+    __molecule__confdir: '{{ (ansible_facts["os_family"] == "RedHat") | ternary("/etc/raddb", "/etc/freeradius/3.0") }}'
+    __molecule__service: '{{ (ansible_facts["os_family"] == "RedHat") | ternary("radiusd.service", "freeradius.service") }}'
+    # the device class shows which name of the client certificate matched, see group_vars
+    __molecule__class: '{{ (freeradius__eap_tls_match | d("cn") == "san_dns") | ternary("by-san", "by-cn") }}'
+  tasks:
+
+    - name: 'Gather the service facts'
+      ansible.builtin.service_facts:  # yamllint disable-line rule:empty-values
+
+    - name: 'Assert that {{ __molecule__service }} is running and enabled'
+      ansible.builtin.assert:
+        that:
+          - 'ansible_facts["services"][__molecule__service]["state"] == "running"'
+          - 'ansible_facts["services"][__molecule__service]["status"] == "enabled"'
+
+    - name: 'systemctl show freeradius-fetch-crl.timer'
+      ansible.builtin.systemd:
+        name: 'freeradius-fetch-crl.timer'
+      register: '__molecule__crl_timer_result'
+
+    - name: 'Assert that freeradius-fetch-crl.timer is active'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__crl_timer_result["status"]["ActiveState"] == "active"'
+
+    # the site and the module of freeradius__sites__*_var / freeradius__modules__*_var in the inventory
+    - name: 'radclient: Status-Server request to the site of the inventory'
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          printf '%s\n' 'Message-Authenticator=0x00'
+          | radclient -x 127.0.0.1:18121 status linuxfabrik
+        executable: '/bin/bash'
+      register: '__molecule__status_result'
+      changed_when: false
+      failed_when: '"Received Access-Accept" not in __molecule__status_result["stdout"]'
+
+    - name: '{{ __molecule__binary }} -XC'
+      ansible.builtin.command: '{{ __molecule__binary }} -XC'
+      register: '__molecule__config_result'
+      changed_when: false
+
+    # FreeRADIUS loads what is linked into *-enabled, and `raw` extends a module of the role
+    - name: 'Assert that FreeRADIUS loads the enabled modules and sites of the inventory only'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__config_result["stdout"] is search("Loading module \"molecule_ok\"")'
+          - '__molecule__config_result["stdout"] is not search("Loading module \"molecule_disabled\"")'
+          - '__molecule__config_result["stdout"] is search("server status \\{")'
+          - '__molecule__config_result["stdout"] is not search("server molecule_disabled \\{")'
+          - '__molecule__config_result["stdout"] is search("auth_usersfile = ")'
+
+    - name: 'radclient: accounting request to the site default, extended by raw'
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          printf '%s\n' 'User-Name=molecule,Acct-Status-Type=Start,Acct-Session-Id=1'
+          | radclient -x 127.0.0.1 acct linuxfabrik
+        executable: '/bin/bash'
+      register: '__molecule__acct_result'
+      changed_when: false
+      failed_when: '"Received Accounting-Response" not in __molecule__acct_result["stdout"]'
+
+    # a CRL whose URL is no longer configured, as if the URL of the first CA had changed: its hash
+    # link comes before the one of the current CRL
+    - name: 'Place a CRL of an unknown URL into the CRL directory'
+      ansible.builtin.shell:
+        cmd: |
+          set -o errexit
+          hash=$(openssl crl -hash -noout -in {{ __molecule__crl }})
+          cp {{ __molecule__crl }} 0000000000000000.crl.pem
+          rm --force "$hash".r*
+          ln --symbolic 0000000000000000.crl.pem "$hash.r0"
+          ln --symbolic {{ __molecule__crl }} "$hash.r1"
+        chdir: '{{ __molecule__confdir }}/linuxfabrik/certs/crl'
+        executable: '/bin/bash'
+      vars:
+        __molecule__crl: '{{ ("file:///srv/freeradius-test/ca1.crl.der" | hash("sha256"))[:16] }}.crl.pem'
+      changed_when: false
+
+    - name: '/usr/local/sbin/freeradius-fetch-crl'
+      ansible.builtin.command: '/usr/local/sbin/freeradius-fetch-crl'
+      register: '__molecule__fetch_crl_result'
+      changed_when: false
+      failed_when: '__molecule__fetch_crl_result["stdout"] is not search("0000000000000000.crl.pem: CRL removed")'
+
+    - name: 'openssl verify: OpenSSL finds the current CRL'
+      ansible.builtin.command: >-
+        openssl verify -crl_check
+        -CAfile /srv/freeradius-test/ca1.pem
+        -CApath {{ __molecule__confdir }}/linuxfabrik/certs/crl
+        /srv/freeradius-test/allowed.pem
+      changed_when: false
+
+    - name: 'Publish a CRL that is not signed by the CA'
+      ansible.builtin.copy:
+        src: '/srv/freeradius-test/forged.crl.der'
+        dest: '/srv/freeradius-test/ca1.crl.der'
+        remote_src: true
+        mode: 0o644
+
+    - name: '/usr/local/sbin/freeradius-fetch-crl refuses it and keeps the old CRL'
+      ansible.builtin.command: '/usr/local/sbin/freeradius-fetch-crl'
+      register: '__molecule__forged_crl_result'
+      changed_when: false
+      failed_when: '__molecule__forged_crl_result["rc"] != 1
+        or __molecule__forged_crl_result["stderr"] is not search("ca1.crl.der: CRL invalid or not signed")
+        or "new CRL" in __molecule__forged_crl_result["stdout"]'
+
+    - name: 'Publish the CRL of the CA again'
+      ansible.builtin.copy:
+        src: '{{ __molecule__pki }}/ca1.crl.der'
+        dest: '/srv/freeradius-test/ca1.crl.der'
+        mode: 0o644
+
+    - name: 'radclient: client with special characters in its secret'
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          printf '%s\n' 'Packet-Src-IP-Address=127.0.0.2,User-Name=00005E005301,User-Password=00005E005301,Service-Type=Call-Check,Calling-Station-Id="aa result=x \"y",Message-Authenticator=0x00'
+          | radclient -x -S <(printf '%s' {{ __molecule__secret | quote }}) 127.0.0.1 auth
+        executable: '/bin/bash'
+      vars:
+        __molecule__secret: '{{ freeradius__clients__group_var | selectattr("name", "eq", "localhost2") | map(attribute="secret") | first }}'
+      register: '__molecule__secret_result'
+      changed_when: false
+      failed_when: '"Received Access-Accept" not in __molecule__secret_result["stdout"]'
+
+    # MAC authentication: Service-Type Call-Check is the condition of the NAS type cisco
+    - name: 'radclient: MAC on the allowlist'
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          printf '%s\n' 'User-Name=00005E005301,User-Password=00005E005301,Service-Type=Call-Check,Message-Authenticator=0x00'
+          | radclient -x 127.0.0.1 auth linuxfabrik
+        executable: '/bin/bash'
+      register: '__molecule__mac_allowed_result'
+      changed_when: false
+      failed_when: '"Received Access-Accept" not in __molecule__mac_allowed_result["stdout"]'
+
+    - name: 'radclient: MAC not on the allowlist'
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          printf '%s\n' 'User-Name=00005E0053FF,User-Password=00005E0053FF,Service-Type=Call-Check,Message-Authenticator=0x00'
+          | radclient -x 127.0.0.1 auth linuxfabrik
+        executable: '/bin/bash'
+      register: '__molecule__mac_denied_result'
+      changed_when: false
+      failed_when: '"Received Access-Reject" not in __molecule__mac_denied_result["stdout"]'
+
+    # EAP-TLS: the client certificate of ca1 on the allowlist gets the VLAN of its entry
+    - name: 'eapol_test: allowed client certificate'
+      ansible.builtin.command: 'eapol_test -c /srv/freeradius-test/allowed.conf -a 127.0.0.1 -s linuxfabrik -t 10'
+      register: '__molecule__eap_allowed_result'
+      changed_when: false
+
+    - name: 'Assert that the reply carries the VLAN of the allowlist entry'
+      ansible.builtin.assert:
+        that:
+          # "42" in hex
+          - '__molecule__eap_allowed_result["stdout"] is search("Attribute 81 \\(Tunnel-Private-Group-Id\\) length=4\\s+Value: 3432")'
+
+    - name: 'eapol_test: client certificate of the second CA'
+      ansible.builtin.command: 'eapol_test -c /srv/freeradius-test/fromca2.conf -a 127.0.0.1 -s linuxfabrik -t 10'
+      changed_when: false
+
+    - name: 'eapol_test: client certificate with spaces in its name'
+      ansible.builtin.command: 'eapol_test -c /srv/freeradius-test/spaces.conf -a 127.0.0.1 -s linuxfabrik -t 10'
+      changed_when: false
+
+    - name: 'eapol_test: client certificate not on the allowlist'
+      ansible.builtin.command: 'eapol_test -c /srv/freeradius-test/notlisted.conf -a 127.0.0.1 -s linuxfabrik -t 10'
+      register: '__molecule__eap_notlisted_result'
+      changed_when: false
+      failed_when: '__molecule__eap_notlisted_result["rc"] == 0'
+
+    - name: 'eapol_test: revoked client certificate on the allowlist'
+      ansible.builtin.command: 'eapol_test -c /srv/freeradius-test/revoked.conf -a 127.0.0.1 -s linuxfabrik -t 10'
+      register: '__molecule__eap_revoked_result'
+      changed_when: false
+      failed_when: '__molecule__eap_revoked_result["rc"] == 0'
+
+    # The LDAP server of the inventory does not exist: the login must go unanswered, so that the
+    # NAS asks the next RADIUS server. A timeout of 10 s is above NETWORK_TIMEOUT (3 s).
+    - name: 'radclient: login while LDAP is not reachable'
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          printf '%s\n' 'User-Name=molecule,User-Password=linuxfabrik,Message-Authenticator=0x00'
+          | radclient -x -r 1 -t 10 127.0.0.1 auth linuxfabrik
+        executable: '/bin/bash'
+      register: '__molecule__ldap_result'
+      changed_when: false
+      failed_when: '"Received Access-" in __molecule__ldap_result["stdout"]'
+
+    - name: 'cat {{ __molecule__auth_log }}'
+      ansible.builtin.command: 'cat {{ __molecule__auth_log }}'
+      register: '__molecule__auth_log_result'
+      changed_when: false
+
+    # auth.log tells why a request was answered as it was
+    - name: 'Assert the decisions and reasons in {{ __molecule__auth_log }}'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__auth_log_result["stdout"] is search("result=Accept .*identity=\"00005E005301\".*policy=\"MAC allowlist\" class=\"mac-device\"")'
+          - '__molecule__auth_log_result["stdout"] is search("result=Reject .*identity=\"00005E0053FF\".*reason=\"not on the MAC allowlist\"")'
+          - '__molecule__auth_log_result["stdout"] is search("result=Accept .*cert=\"allowed-cn\".*policy=\"EAP-TLS allowlist\" class=\"" ~ __molecule__class ~ "\"")'
+          - '__molecule__auth_log_result["stdout"] is search("result=Accept .*cert=\"fromca2-cn\".*class=\"" ~ __molecule__class ~ "\"")'
+          - '__molecule__auth_log_result["stdout"] is search("result=Reject .*cert=\"notlisted-cn\".*reason=\"not on the EAP-TLS allowlist\"")'
+          - '__molecule__auth_log_result["stdout"] is search("result=Accept client=\"localhost2\" .*mac=\"aa result=3Dx =22y\" ")'
+          # FreeRADIUS 3.0.20 (RHEL 8) leaves cert= empty for a certificate rejected in the handshake
+          - '__molecule__auth_log_result["stdout"] is search("result=Reject .*identity=\"revoked\".*reason=\"certificate rejected: certificate revoked \\(OpenSSL error 23\\)\"")'
+          - '__molecule__auth_log_result["stdout"] is search("result=NoAnswer .*identity=\"molecule\".*reason=\"LDAP not reachable\"")'
+
+    - name: 'Check that a site of the inventory can replace the site default'
+      ansible.builtin.include_tasks: 'tasks/check-own-site.yml'
+
+    - name: 'Check the handling of files the role does not manage'
+      ansible.builtin.include_tasks: 'tasks/check-unmanaged.yml'

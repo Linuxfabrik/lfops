@@ -1,0 +1,24 @@
+# {{ ansible_managed }}
+# 2026122202
+
+# One line per answered request, for auditing. The site default already rejects quotes in the user
+# name; `escape` does it for the other values that the client chooses.
+{% raw %}
+linelog auth_line {
+    filename = ${logdir}/auth.log
+    permissions = 0600
+    format = ""
+    reference = "messages.%{%{control:Response-Packet-Type}:-%{reply:Packet-Type}}"
+
+    messages {
+        Access-Accept = "%S result=Accept client=\"%{client:shortname}\" nas_ip=\"%{NAS-IP-Address}\" identity=\"%{User-Name}\" cert=\"%{escape:%{TLS-Client-Cert-Common-Name}}\" method=\"%{%{EAP-Type}:-PAP}\" mac=\"%{escape:%{Calling-Station-Id}}\" port_type=\"%{NAS-Port-Type}\" policy=\"%{control:Policy-Name}\" class=\"%{control:Device-Class}\""
+        Access-Reject = "%S result=Reject client=\"%{client:shortname}\" nas_ip=\"%{NAS-IP-Address}\" identity=\"%{User-Name}\" cert=\"%{escape:%{TLS-Client-Cert-Common-Name}}\" method=\"%{%{EAP-Type}:-PAP}\" mac=\"%{escape:%{Calling-Station-Id}}\" port_type=\"%{NAS-Port-Type}\" reason=\"%{control:Reject-Reason}\""
+        Do-Not-Respond = "%S result=NoAnswer client=\"%{client:shortname}\" nas_ip=\"%{NAS-IP-Address}\" identity=\"%{User-Name}\" mac=\"%{escape:%{Calling-Station-Id}}\" port_type=\"%{NAS-Port-Type}\" reason=\"%{control:Reject-Reason}\""
+    }
+{% endraw %}
+{% if item["raw"] is defined %}
+
+    # `raw` of freeradius__modules__*_var
+{{ item["raw"] }}
+{% endif %}
+}

@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+# 2026122202
+
+# Server-side attributes (3000-3999 never go into a RADIUS packet).
+{% for attr in __freeradius__dictionary_attributes_builtin + __freeradius__dictionary_attributes %}
+ATTRIBUTE    {{ attr["name"] }}    {{ attr["number"] }}    {{ attr["type"] }}
+{% endfor %}

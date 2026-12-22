@@ -1,0 +1,87 @@
+# Wait for the systems under test and gather their facts, exactly as every other scenario does.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../playbooks/vm-prepare.yml'
+
+
+- name: 'Generate the test PKI on the controller'
+  hosts: 'localhost'
+  gather_facts: false
+  tasks:
+
+    - name: 'make-test-pki.sh {{ __molecule__pki }}'
+      ansible.builtin.command: '{{ playbook_dir }}/make-test-pki.sh {{ __molecule__pki }}'
+      args:
+        creates: '{{ __molecule__pki }}/forged.crl.der'
+      vars:
+        __molecule__pki: '{{ lookup("ansible.builtin.env", "MOLECULE_EPHEMERAL_DIRECTORY") }}/pki'
+
+
+# The CRLs are fetched over file:// by the role, the client certificates and eapol_test are used
+# by verify.yml.
+- name: 'Prepare the EAP-TLS test client on the systems under test'
+  hosts: 'systems_under_test'
+  become: true
+  gather_facts: false
+  tasks:
+
+    - name: 'mkdir -p /srv/freeradius-test'
+      ansible.builtin.file:
+        path: '/srv/freeradius-test'
+        state: 'directory'
+        owner: 'root'
+        group: 'root'
+        mode: 0o755
+
+    - name: 'Copy the test PKI to /srv/freeradius-test'
+      ansible.builtin.copy:
+        src: '{{ __molecule__pki }}/{{ item }}'
+        dest: '/srv/freeradius-test/{{ item }}'
+        owner: 'root'
+        group: 'root'
+        mode: 0o644
+      loop:
+        - 'allowed.key'
+        - 'allowed.pem'
+        - 'ca1.crl.der'
+        - 'ca1.pem'
+        - 'ca2.crl.der'
+        - 'forged.crl.der'
+        - 'fromca2.key'
+        - 'fromca2.pem'
+        - 'notlisted.key'
+        - 'notlisted.pem'
+        - 'revoked.key'
+        - 'revoked.pem'
+        - 'spaces.key'
+        - 'spaces.pem'
+
+    # eapol_test is part of wpa_supplicant on the Red Hat family
+    - name: 'Install eapol_test'
+      ansible.builtin.package:
+        name: '{{ (ansible_facts["os_family"] == "RedHat") | ternary("wpa_supplicant", "eapoltest") }}'
+        state: 'present'
+      retries: 3 # ride out a brief outage of the package repository
+      delay: 10
+
+    - name: 'Deploy /srv/freeradius-test/<client>.conf'
+      ansible.builtin.copy:
+        content: |
+          network={
+              key_mgmt=IEEE8021X
+              eap=TLS
+              identity="{{ item }}"
+              ca_cert="/srv/freeradius-test/ca1.pem"
+              client_cert="/srv/freeradius-test/{{ item }}.pem"
+              private_key="/srv/freeradius-test/{{ item }}.key"
+              eapol_flags=0
+          }
+        dest: '/srv/freeradius-test/{{ item }}.conf'
+        owner: 'root'
+        group: 'root'
+        mode: 0o644
+      loop:
+        - 'allowed'
+        - 'fromca2'
+        - 'notlisted'
+        - 'revoked'
+        - 'spaces'

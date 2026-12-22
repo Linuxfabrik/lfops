@@ -1,0 +1,72 @@
+# Disables the site default and answers the requests on 1812 with a site of the inventory. The login
+# goes unanswered with the site default, since its LDAP server does not exist (see verify.yml).
+
+- block:
+
+  - name: 'Run the freeradius role with a site of its own on 1812'
+    ansible.builtin.include_role:
+      name: 'linuxfabrik.lfops.freeradius'
+    vars:
+      freeradius__sites__host_var:
+        - name: 'default'
+          enabled: false
+        - name: 'molecule_own'
+          template: 'raw'
+          raw: |
+            server molecule_own {
+                listen {
+                    type = auth
+                    ipaddr = *
+                    port = 1812
+                }
+                authorize {
+                    update control {
+                        &Auth-Type := Accept
+                    }
+                    update reply {
+                        &Reply-Message := "molecule_own"
+                    }
+                }
+                # FreeRADIUS does not load the module eap without it
+                authenticate {
+                    eap
+                }
+            }
+
+  - name: 'Restart FreeRADIUS now'
+    ansible.builtin.meta: 'flush_handlers'
+
+  - name: 'radclient: login answered by the site of the inventory'
+    ansible.builtin.shell:
+      cmd: >-
+        set -o pipefail;
+        printf '%s\n' 'User-Name=molecule,User-Password=linuxfabrik,Message-Authenticator=0x00'
+        | radclient -x 127.0.0.1 auth linuxfabrik
+      executable: '/bin/bash'
+    register: '__molecule__own_site_result'
+    changed_when: false
+    failed_when: '"molecule_own" not in __molecule__own_site_result["stdout"]'
+
+  always:
+
+  - name: 'Run the freeradius role with the site default again'
+    ansible.builtin.include_role:
+      name: 'linuxfabrik.lfops.freeradius'
+    vars:
+      freeradius__sites__host_var:
+        - name: 'molecule_own'
+          state: 'absent'
+
+  - name: 'Restart FreeRADIUS with the site default'
+    ansible.builtin.meta: 'flush_handlers'
+
+- name: 'radclient: MAC on the allowlist, answered by the site default again'
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      printf '%s\n' 'User-Name=00005E005301,User-Password=00005E005301,Service-Type=Call-Check,Message-Authenticator=0x00'
+      | radclient -x 127.0.0.1 auth linuxfabrik
+    executable: '/bin/bash'
+  register: '__molecule__default_site_result'
+  changed_when: false
+  failed_when: '"Received Access-Accept" not in __molecule__default_site_result["stdout"] or "molecule_own" in __molecule__default_site_result["stdout"]'

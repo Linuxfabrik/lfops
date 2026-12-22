@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+# 2026122202
+
+files eap_tls_allowlist {
+    filename = ${confdir}/linuxfabrik/eap-tls-allowlist
+{% if freeradius__eap_tls_match == "san_dns" %}
+    key = "%{tolower:%{TLS-Client-Cert-Subject-Alt-Name-Dns}}"
+{% else %}
+    key = "%{tolower:%{TLS-Client-Cert-Common-Name}}"
+{% endif %}
+{% if item["raw"] is defined %}
+
+    # `raw` of freeradius__modules__*_var
+{{ item["raw"] }}
+{% endif %}
+}

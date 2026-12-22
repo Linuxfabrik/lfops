@@ -1,0 +1,353 @@
+# freeradius__eap_cipher_list is not listed: its default comes from vars/<os>.yml, which is not
+# loaded yet when the arguments are validated.
+argument_specs:
+  main:
+    options:
+
+      freeradius__clients__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'RADIUS clients (NAS) allowed to send requests. Dependent-role injection.'
+
+      freeradius__clients__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'RADIUS clients (NAS) allowed to send requests. Group-level override.'
+
+      freeradius__clients__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'RADIUS clients (NAS) allowed to send requests. Host-level override.'
+
+      freeradius__crl_urls:
+        type: 'list'
+        elements: 'str'
+        required: false
+        default: []
+        description: 'URLs of the CRLs, one per issuing CA.'
+
+      freeradius__dictionary_attributes__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Additional server-side dictionary attributes. Dependent-role injection.'
+
+      freeradius__dictionary_attributes__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Additional server-side dictionary attributes. Group-level override.'
+
+      freeradius__dictionary_attributes__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Additional server-side dictionary attributes. Host-level override.'
+
+      freeradius__eap_allow_expired_crl:
+        type: 'bool'
+        required: false
+        default: false
+        description: 'Accept client certificates while the CRL of their issuer is expired.'
+
+      freeradius__eap_check_crl:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Check client certificates against the CRL of their issuer.'
+
+      freeradius__eap_tls_allowlist__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Client certificates that are accepted by EAP-TLS. Dependent-role injection.'
+
+      freeradius__eap_tls_allowlist__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Client certificates that are accepted by EAP-TLS. Group-level override.'
+
+      freeradius__eap_tls_allowlist__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Client certificates that are accepted by EAP-TLS. Host-level override.'
+
+      freeradius__eap_tls_match:
+        type: 'str'
+        choices:
+          - 'cn'
+          - 'san_dns'
+        required: false
+        default: 'cn'
+        description: 'Which name of the client certificate is looked up in the EAP-TLS allowlist.'
+
+      freeradius__eap_tls_max_version:
+        type: 'str'
+        choices:
+          - '1.0'
+          - '1.1'
+          - '1.2'
+          - '1.3'
+        required: false
+        default: '1.2'
+        description: 'Highest TLS version for EAP-TLS.'
+
+      freeradius__eap_tls_min_version:
+        type: 'str'
+        choices:
+          - '1.0'
+          - '1.1'
+          - '1.2'
+          - '1.3'
+        required: false
+        default: '1.2'
+        description: 'Lowest TLS version for EAP-TLS.'
+
+      freeradius__ldap_base_dn:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'Base DN for the user and group searches.'
+
+      freeradius__ldap_bind:
+        type: 'dict'
+        required: false
+        default: {}
+        description: 'Bind DN (username) and password for LDAP.'
+
+      freeradius__ldap_group_filter:
+        type: 'str'
+        required: false
+        default: '(objectClass=group)'
+        description: 'LDAP filter for group objects.'
+
+      freeradius__ldap_group_membership_filter:
+        type: 'str'
+        required: false
+        default: '(member=%{control:LDAP-UserDN})'
+        description: 'LDAP filter that finds the groups of a user.'
+
+      freeradius__ldap_group_policies__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Mapping of LDAP groups and NAS types to the reply of a login. Dependent-role injection.'
+
+      freeradius__ldap_group_policies__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Mapping of LDAP groups and NAS types to the reply of a login. Group-level override.'
+
+      freeradius__ldap_group_policies__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Mapping of LDAP groups and NAS types to the reply of a login. Host-level override.'
+
+      freeradius__ldap_network_timeout:
+        type: 'int'
+        required: false
+        default: 3
+        description: 'Seconds to wait for the TCP connect and TLS handshake to an LDAP server.'
+
+      freeradius__ldap_pool_max:
+        type: 'raw'
+        required: false
+        default: '${thread[pool].max_servers}'
+        description: 'Maximum number of LDAP connections.'
+
+      freeradius__ldap_pool_min:
+        type: 'int'
+        required: false
+        default: 1
+        description: 'Minimum number of LDAP connections.'
+
+      freeradius__ldap_pool_spare:
+        type: 'int'
+        required: false
+        default: 0
+        description: 'Number of spare LDAP connections.'
+
+      freeradius__ldap_res_timeout:
+        type: 'int'
+        required: false
+        default: 5
+        description: 'Seconds to wait for the result of an LDAP operation.'
+
+      freeradius__ldap_servers:
+        type: 'list'
+        elements: 'str'
+        required: false
+        default: []
+        description: 'LDAP servers, in the order they are tried.'
+
+      freeradius__ldap_start_tls:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Encrypt the connection to ldap:// servers with StartTLS.'
+
+      freeradius__ldap_tls_ca:
+        type: 'str'
+        required: false
+        description: 'PEM bundle of the CAs that issue the certificates of the LDAP servers.'
+
+      freeradius__ldap_user_filter:
+        type: 'str'
+        required: false
+        default: '(&(sAMAccountName=%{User-Name})(!(userAccountControl:1.2.840.113556.1.4.803:=2)))'
+        description: 'LDAP filter for the user object.'
+
+      freeradius__logrotate:
+        type: 'int'
+        required: false
+        description: 'Number of days to keep the rotated auth.log.'
+
+      freeradius__mac_allowlist__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'MAC addresses that are accepted by MAC authentication. Dependent-role injection.'
+
+      freeradius__mac_allowlist__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'MAC addresses that are accepted by MAC authentication. Group-level override.'
+
+      freeradius__mac_allowlist__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'MAC addresses that are accepted by MAC authentication. Host-level override.'
+
+      freeradius__modules__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'FreeRADIUS modules, from a template of the role or your own in raw. Dependent-role injection.'
+
+      freeradius__modules__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'FreeRADIUS modules, from a template of the role or your own in raw. Group-level override.'
+
+      freeradius__modules__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'FreeRADIUS modules, from a template of the role or your own in raw. Host-level override.'
+
+      freeradius__nas_types__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'NAS types and how their MAC authentication requests are recognised. Dependent-role injection.'
+
+      freeradius__nas_types__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'NAS types and how their MAC authentication requests are recognised. Group-level override.'
+
+      freeradius__nas_types__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'NAS types and how their MAC authentication requests are recognised. Host-level override.'
+
+      freeradius__report_unmanaged:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Report the files in mods-available, mods-enabled, policy.d and sites-available below linuxfabrik/ that the role does not manage.'
+
+      freeradius__service_enabled:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Enable the FreeRADIUS service.'
+
+      freeradius__service_state:
+        type: 'str'
+        choices:
+          - 'reloaded'
+          - 'restarted'
+          - 'started'
+          - 'stopped'
+        required: false
+        default: 'started'
+        description: 'State of the FreeRADIUS service.'
+
+      freeradius__sites__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'FreeRADIUS sites (virtual servers), from a template of the role or your own in raw. Dependent-role injection.'
+
+      freeradius__sites__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'FreeRADIUS sites (virtual servers), from a template of the role or your own in raw. Group-level override.'
+
+      freeradius__sites__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'FreeRADIUS sites (virtual servers), from a template of the role or your own in raw. Host-level override.'
+
+      freeradius__tls_ca:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'PEM bundle of the CAs that issue client certificates.'
+
+      freeradius__tls_cert:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'PEM certificate of the RADIUS server.'
+
+      freeradius__tls_key:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'PEM private key of the RADIUS server.'
+
+      freeradius__tls_key_password:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'Password of the private key, empty if it is not encrypted.'

@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+# 2026121801
+
+[Unit]
+Description=Fetch the CRLs of the issuing CAs for FreeRADIUS
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/freeradius-fetch-crl

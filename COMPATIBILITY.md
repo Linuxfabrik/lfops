@@ -52,6 +52,7 @@ Which Ansible role is proven to run on which OS?
 | firewall                              |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | freeipa_client                        |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | freeipa_server                        |        |        |   x    |   x    |    x    |           |           |           |                                              |
+| freeradius                            |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | github_project_createrepo             |        |        |   x    |  (x)   |   (x)   |           |           |           |                                              |
 | gitlab_ce                             |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | glances                               |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |

@@ -1,0 +1,23 @@
+__freeradius__binary: 'radiusd'
+__freeradius__confdir: '/etc/raddb'
+# the system-wide crypto policy
+__freeradius__eap_cipher_list: 'PROFILE=SYSTEM'
+__freeradius__group: 'radiusd'
+__freeradius__ldap_conf: '/etc/openldap/ldap.conf'
+__freeradius__ldap_package: 'freeradius-ldap'
+__freeradius__libdir: '/usr/lib64/freeradius'
+__freeradius__logdir: '/var/log/radius'
+__freeradius__name: 'radiusd'
+__freeradius__packages:
+  # by path, since curl conflicts with curl-minimal
+  - '/usr/bin/curl'
+  - 'diffutils'
+  - 'freeradius'
+  - 'freeradius-utils'
+__freeradius__service: 'radiusd.service'
+# The BlastRADIUS options `security.require_message_authenticator` and
+# `security.limit_proxy_state` (3.0.27, 3.2.5, or backported) and
+# `ca_path_reload_interval` (3.0.22), see vars/RedHat8.yml and vars/Debian12.yml.
+__freeradius__supports_blastradius_options: true
+__freeradius__supports_ca_path_reload_interval: true
+__freeradius__user: 'radiusd'

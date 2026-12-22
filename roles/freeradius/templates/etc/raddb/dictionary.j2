@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+# 2026121801
+
+# FreeRADIUS loads the main dictionaries from ${prefix}/share/freeradius/ on its
+# own. Local attributes are managed by LFOps in linuxfabrik/dictionary.
+$INCLUDE linuxfabrik/dictionary
