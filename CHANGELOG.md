@@ -98,6 +98,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:aide**: The AIDE check no longer reports the cache Keycloak fills when its admin console is opened, which stopped every playbook run on a Keycloak host.
 * **plugin:bitwarden_item**: Playbooks that run in parallel on one controller no longer sync the Bitwarden vault on every lookup, which made tasks with credentials from Bitwarden take minutes.
 * **role:grav**: A system update, a security update or the scheduled reboot no longer interrupts a running update or self-upgrade of Grav, but waits for it.
 * **role:grav**: After an update or self-upgrade of Grav, the site no longer runs old and new PHP files side by side for up to a minute, which could end in errors.
