@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026112401
+# 2026122301
 
 # Closes the established TCP connections of a banned address on the ports of
 # the jail. A ban rule only sees the client's packets: a rule for new
@@ -17,6 +17,15 @@
 # with 0. The check afterwards fails the action instead, so the ban logs an
 # ERROR.
 #
+# One pass does not always get every connection: a client that sent its SYN
+# before the ban rule was in place completes the handshake afterwards, which a
+# rule for new connections lets through, and the socket shows up right after
+# ss walked the list. Under 50 clients that reconnect in a loop, 2 of 60 bans
+# left a connection open after the first pass and none after the second
+# (iproute 6.2.0 of Rocky 8 on kernel 7.3, nftables rule `ct state new
+# reject`). So kill and check up to three times, half a second apart, before
+# failing.
+#
 # <port> is a comma-separated list of port names or numbers, as in jail.conf.
 [Definition]
 # restored bans have no connections left to close
@@ -27,10 +36,15 @@ actionstop =
 actioncheck =
 
 actionban = sports="$(echo '<port>' | sed --expression='s/,/ or sport = :/g' --expression='s/^/sport = :/')"
-            ss --kill --tcp state established dst "[<ip>]" "( ${sports} )" >/dev/null
-            if ss --tcp --no-header state established dst "[<ip>]" "( ${sports} )" | grep --quiet .; then
-                echo 'ss --kill left the established connections of <ip> open, see the README of the LFOps fail2ban role' >&2
-                exit 1
-            fi
+            for attempt in 1 2 3; do
+                ss --kill --tcp state established dst "[<ip>]" "( ${sports} )" >/dev/null
+                left="$(ss --tcp --no-header state established dst "[<ip>]" "( ${sports} )")"
+                if [ -z "${left}" ]; then
+                    exit 0
+                fi
+                sleep 0.5
+            done
+            echo "ss --kill left the established connections of <ip> open, see the README of the LFOps fail2ban role: ${left}" >&2
+            exit 1
 
 actionunban =
