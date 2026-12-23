@@ -53,6 +53,34 @@
 
 - block:
 
+  # duba needs Python 3.7 (argparse.parse_intermixed_args). A venv that an older version of the
+  # role built with Python 3.6 on RHEL 8 stays as it is when only this role runs, and the duba
+  # deployed below then fails every night. python_venv rebuilds the venv, so stop here before
+  # anything is deployed. Not under `--check`, where nothing is deployed and python_venv has
+  # neither created nor rebuilt the venv. Verified with ansible-core 2.16 on Rocky 8.
+  - name: '/opt/python-venv/duplicity/bin/python -c "import sys; print(sys.version_info)"'
+    ansible.builtin.command: >-
+      /opt/python-venv/duplicity/bin/python -c
+      'import sys; print("{}.{}".format(sys.version_info[0], sys.version_info[1]))'
+    register: '__duplicity__venv_python_result'
+    changed_when: false
+    failed_when: false
+    check_mode: false # run task even if `--check` is specified
+
+  - name: 'Assert that the duplicity venv runs Python 3.7 or newer'
+    ansible.builtin.assert:
+      that:
+        - '__duplicity__venv_python_result["rc"] == 0'
+        - '__duplicity__venv_python_result["stdout"] is version("3.7", ">=")'
+      fail_msg: >-
+        duplicity: /opt/python-venv/duplicity does not exist or runs Python
+        {{ __duplicity__venv_python_result["stdout"] | d("") }}, but duba needs Python 3.7 or
+        newer. Run the whole duplicity or setup_basic playbook, or at least
+        `--tags python_venv,duplicity`, so that the python_venv role (re)builds the venv.
+      quiet: true
+    when:
+      - 'not ansible_check_mode'
+
   - name: 'Combined Paths'
     ansible.builtin.debug:
       var: 'duplicity__backup_sources__combined_var'
