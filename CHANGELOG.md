@@ -98,6 +98,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:openvpn_server**: A client keeps its tunnel address across a restart of the server. With another address, NetworkManager connections stayed "activated" but dead until they were reconnected by hand.
 * **role:maxmind_geoip**: The role installs `tar` and `wget`, without which `update-maxmind` failed on minimal installations.
 * **role:maxmind_geoip**: The GeoIP databases are also updated on RHEL 10, where `update-maxmind` failed because `/usr/share/GeoIP/` did not exist.
 * **role:mariadb_server**: A run without `mariadb_server:upgrade` no longer updates a MariaDB server from the MariaDB repository on its own, which moved it to the next release series without `mariadb-upgrade` once `repo_mariadb__version` was raised.
