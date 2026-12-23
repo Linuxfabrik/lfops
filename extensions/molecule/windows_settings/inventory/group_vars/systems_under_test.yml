@@ -5,3 +5,4 @@ windows_settings__disabled_services__host_var:
   - name: 'SysMain'
     state: 'absent'
 windows_settings__pagefile_size: 3072
+windows_settings__rdp_max_disconnection_time: 120

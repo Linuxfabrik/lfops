@@ -1,6 +1,6 @@
 # Ansible Role linuxfabrik.lfops.windows_settings
 
-This role applies basic settings to Windows Server: services, paging file, NetBIOS, drive letter of the CD-ROM drive, appearance of the desktop, and activation against a KMS server.
+This role applies basic settings to Windows Server: services, paging file, NetBIOS, time limit for disconnected Remote Desktop sessions, drive letter of the CD-ROM drive, appearance of the desktop, and activation against a KMS server.
 
 
 *Available in the next LFOps release.*
@@ -11,6 +11,7 @@ This role applies basic settings to Windows Server: services, paging file, NetBI
 * Stops and disables the services DiagTrack (Connected User Experiences and Telemetry) and SysMain (formerly Superfetch). A service that does not exist on the host is skipped.
 * Sets one paging file of a fixed size and removes the paging files on all other disks. The role aborts if the disk does not have enough space. The change takes effect with the next reboot. The role does not reboot the host, but reports at the end of the run that a reboot is needed.
 * Disables NetBIOS over TCP/IP on all network adapters that have an IP address.
+* Logs off Remote Desktop sessions that have been disconnected for 8 hours, including whatever still runs in them. The role sets the limit on the RDP listener, on standalone servers and domain controllers alike. It applies to sessions that log on afterwards, without a reboot. A Group Policy that sets "Set time limit for disconnected sessions" takes precedence.
 * Moves the CD-ROM drive to `Z:`, so that `D:` is free for a data disk. Further CD-ROM drives get `Y:`, `X:` and so on. The role aborts if another drive uses the letter.
 * Adjusts the visual effects for best performance and sets the desktop background. Both only apply to the account Ansible logs in with, from its next logon on.
 * Activates Windows against a KMS server if `windows_settings__kms_server` is set. Windows needs a KMS client key for that, which the images of cloud providers usually contain. The run fails if the KMS server, port TCP 1688, does not answer.
@@ -46,6 +47,11 @@ This role applies basic settings to Windows Server: services, paging file, NetBI
 `windows_settings:pagefile`
 
 * Sets the paging file.
+* Triggers: none.
+
+`windows_settings:rdp`
+
+* Sets the time limit for disconnected Remote Desktop sessions.
 * Triggers: none.
 
 `windows_settings:state`
@@ -127,6 +133,13 @@ This role applies basic settings to Windows Server: services, paging file, NetBI
 * Default: `8192`
 * Deviates from the upstream default, a size managed by Windows: a paging file that grows under memory pressure fills up the disk at the worst moment.
 
+`windows_settings__rdp_max_disconnection_time`
+
+* The number of minutes after which Windows logs off a disconnected Remote Desktop session. `0` leaves the limit as it is.
+* Type: Number.
+* Default: `480`
+* Deviates from the upstream default, no limit: a session that is disconnected instead of logged off keeps its programs, memory and one of the two administrative sessions for good.
+
 Example:
 ```yaml
 # optional
@@ -141,6 +154,7 @@ windows_settings__disabled_services__host_var:
 windows_settings__kms_server: 'kms.example.com'
 windows_settings__pagefile_drive_letter: 'D'
 windows_settings__pagefile_size: 8192
+windows_settings__rdp_max_disconnection_time: 480
 ```
 
 
