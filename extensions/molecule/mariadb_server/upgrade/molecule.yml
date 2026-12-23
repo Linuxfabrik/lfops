@@ -1,0 +1,12 @@
+# Molecule scenario marker for the 'upgrade' sub-scenario, run with
+# `molecule test --scenario-name mariadb_server/upgrade`.
+#
+# Covers the upgrade from 11.4 to 11.8 with the `mariadb_server:upgrade` tag. It overrides the
+# prepare step (see prepare.yml), which installs 11.4, checks that an ordinary run leaves that
+# server alone once the repository offers 11.8, and then upgrades. The upgrade stops the server
+# and replaces its package each time it is called, so it cannot be the converge step, which runs
+# a second time for the idempotence check. The scenario in the parent directory covers an
+# ordinary installation.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'

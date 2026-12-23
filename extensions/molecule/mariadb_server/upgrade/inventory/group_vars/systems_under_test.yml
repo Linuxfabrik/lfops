@@ -1,0 +1,6 @@
+mariadb_server__admin_user:
+  username: 'mariadb-admin'
+  password: 'linuxfabrik'
+
+# The state after the upgrade; prepare.yml installs 11.4 first.
+repo_mariadb__version: '11.8'
