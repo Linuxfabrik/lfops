@@ -1,0 +1,180 @@
+- name: 'Verify that update-maxmind updates the GeoIP databases'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+  vars:
+    __molecule__editions:
+      - 'GeoLite2-ASN'
+      - 'GeoLite2-City'
+      - 'GeoLite2-Country'
+    __molecule__fixture_path: '/var/lib/lfops-molecule-maxmind'
+  tasks:
+
+    # service_facts lists services only, so the timer is asked for directly. Without state and
+    # enabled, the module only reports.
+    - name: 'systemctl show update-maxmind.timer'
+      ansible.builtin.systemd:
+        name: 'update-maxmind.timer'
+      register: '__molecule__timer_result'
+
+    - name: 'Assert that update-maxmind.timer is active and enabled'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__timer_result["status"]["ActiveState"] == "active"'
+          - '__molecule__timer_result["status"]["UnitFileState"] == "enabled"'
+        fail_msg: '{{ __molecule__timer_result["status"] | to_json }}'
+
+    # The download itself needs a license key and download.maxmind.com, so a stand-in for wget
+    # hands the script an archive laid out like the ones of MaxMind (<edition>_<date>/<edition>.mmdb).
+    # Everything after the download is the real script in the real unit: it has to find tar and
+    # /usr/share/GeoIP. The wget the role installs is therefore only checked for being there.
+    - name: '/usr/bin/wget --version'
+      ansible.builtin.command:
+        argv:
+          - '/usr/bin/wget'
+          - '--version'
+      changed_when: false
+
+    - name: 'Run update-maxmind.service with a stand-in for the download'
+      block:
+
+        - name: 'mkdir -p {{ __molecule__fixture_path }}/<edition>_20260101'
+          ansible.builtin.file:
+            path: '{{ __molecule__fixture_path }}/{{ item }}_20260101'
+            state: 'directory'
+            owner: 'root'
+            group: 'root'
+            mode: 0o755
+          loop: '{{ __molecule__editions }}'
+
+        - name: 'Create {{ __molecule__fixture_path }}/<edition>_20260101/<edition>.mmdb'
+          ansible.builtin.copy:
+            content: 'molecule {{ item }}'
+            dest: '{{ __molecule__fixture_path }}/{{ item }}_20260101/{{ item }}.mmdb'
+            owner: 'root'
+            group: 'root'
+            mode: 0o644
+          loop: '{{ __molecule__editions }}'
+
+        # Packed with the module, so that the fixture does not depend on the tar under test.
+        - name: 'Create {{ __molecule__fixture_path }}/<edition>.tar.gz'
+          community.general.archive:
+            path: '{{ __molecule__fixture_path }}/{{ item }}_20260101'
+            dest: '{{ __molecule__fixture_path }}/{{ item }}.tar.gz'
+            format: 'gz'
+            owner: 'root'
+            group: 'root'
+            mode: 0o644
+          loop: '{{ __molecule__editions }}'
+
+        # systemd runs the unit with /usr/local/sbin ahead of /usr/bin.
+        - name: 'Deploy the stand-in /usr/local/sbin/wget'
+          ansible.builtin.copy:
+            content: |
+              #!/usr/bin/env bash
+              # Molecule stand-in for wget: copies the fixture of the requested edition to the
+              # file given with -O.
+              set -e
+              while [ $# -gt 0 ]; do
+                  case "$1" in
+                      -O) output="$2"; shift ;;
+                      *edition_id=*) edition="${1#*edition_id=}"; edition="${edition%%&*}" ;;
+                  esac
+                  shift
+              done
+              cp '{{ __molecule__fixture_path }}'/"${edition}.tar.gz" "${output}"
+            dest: '/usr/local/sbin/wget'
+            owner: 'root'
+            group: 'root'
+            mode: 0o755
+
+        - name: 'systemctl start update-maxmind.service'
+          ansible.builtin.systemd:
+            name: 'update-maxmind.service'
+            state: 'started'
+
+        - name: 'cat /usr/share/GeoIP/<edition>.mmdb'
+          ansible.builtin.command:
+            argv:
+              - 'cat'
+              - '/usr/share/GeoIP/{{ item }}.mmdb'
+          loop: '{{ __molecule__editions }}'
+          register: '__molecule__mmdb_result'
+          changed_when: false
+
+        - name: 'Assert that the service put the downloaded databases into /usr/share/GeoIP'
+          ansible.builtin.assert:
+            that: 'item["stdout"] == "molecule " ~ item["item"]'
+            fail_msg: '{{ item["stdout"] }}'
+          loop: '{{ __molecule__mmdb_result["results"] }}'
+          loop_control:
+            label: '{{ item["item"] }}'
+
+        # What a host sees when MaxMind refuses the download, for example with 429 once the
+        # daily limit of the license key is used up: wget exits with 8.
+        - name: 'Deploy a stand-in /usr/local/sbin/wget that fails'
+          ansible.builtin.copy:
+            content: |
+              #!/usr/bin/env bash
+              # Molecule stand-in for wget: fails like wget on an HTTP error.
+              exit 8
+            dest: '/usr/local/sbin/wget'
+            owner: 'root'
+            group: 'root'
+            mode: 0o755
+
+        - name: 'systemctl start update-maxmind.service'
+          ansible.builtin.systemd:
+            name: 'update-maxmind.service'
+            state: 'started'
+          failed_when: false # the start is expected to fail, the next task asks systemd how
+
+        - name: 'systemctl show --property=Result --value update-maxmind.service'
+          ansible.builtin.command:
+            argv:
+              - 'systemctl'
+              - 'show'
+              - '--property=Result'
+              - '--value'
+              - 'update-maxmind.service'
+          register: '__molecule__failed_download_result'
+          changed_when: false
+
+        - name: 'cat /usr/share/GeoIP/<edition>.mmdb'
+          ansible.builtin.command:
+            argv:
+              - 'cat'
+              - '/usr/share/GeoIP/{{ item }}.mmdb'
+          loop: '{{ __molecule__editions }}'
+          register: '__molecule__mmdb_kept_result'
+          changed_when: false
+
+        - name: 'Assert that a failed download fails the service and leaves the databases in place'
+          ansible.builtin.assert:
+            that:
+              - '__molecule__failed_download_result["stdout"] == "exit-code"'
+              - 'item["stdout"] == "molecule " ~ item["item"]'
+            fail_msg: 'Result={{ __molecule__failed_download_result["stdout"] }}, content: {{ item["stdout"] }}'
+          loop: '{{ __molecule__mmdb_kept_result["results"] }}'
+          loop_control:
+            label: '{{ item["item"] }}'
+
+      always:
+
+        # the failed run above must not leave a failed unit behind for the next step
+        - name: 'systemctl reset-failed update-maxmind.service'
+          ansible.builtin.command:
+            argv:
+              - 'systemctl'
+              - 'reset-failed'
+              - 'update-maxmind.service'
+          changed_when: false
+          failed_when: false
+
+        - name: 'rm -rf /usr/local/sbin/wget {{ __molecule__fixture_path }}'
+          ansible.builtin.file:
+            path: '{{ item }}'
+            state: 'absent'
+          loop:
+            - '/usr/local/sbin/wget'
+            - '{{ __molecule__fixture_path }}'
