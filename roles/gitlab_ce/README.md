@@ -45,7 +45,12 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 
 `gitlab_ce:configure`
 
-* Same as above, but without install.
+* Deploys `/etc/gitlab/gitlab.rb`, runs `gitlab-ctl reconfigure` if it changed, then waits until `/-/readiness` answers.
+* Triggers: none.
+
+`gitlab_ce:dump`
+
+* Creates `/backup/gitlab`, deploys `gitlab-dump.service` and `gitlab-dump.timer`, and enables the timer.
 * Triggers: none.
 
 
