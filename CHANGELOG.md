@@ -100,6 +100,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:duplicity**: `duplicity:configure` stops on a venv that still runs Python 3.6, instead of deploying a `duba` that fails at the next backup.
 * **role:openvpn_server**: A client keeps its tunnel address across a server restart, so NetworkManager connections no longer end up dead.
 * **role:maxmind_geoip**: `update-maxmind` works on minimal installations and on RHEL 10: the role installs `tar` and `wget` and creates `/usr/share/GeoIP/`.
 * **role:mariadb_server**: A run without `mariadb_server:upgrade` no longer updates an installed server from the MariaDB repository.

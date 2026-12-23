@@ -308,7 +308,7 @@ duplicity__timer_enabled: true
 
 **`AttributeError: 'ArgumentParser' object has no attribute 'parse_intermixed_args'` when calling `duba`**
 
-* The duplicity venv was built with Python 3.6, which RHEL 8 hosts set up by older versions of the role still have. Run the whole `duplicity` playbook, not only the role's templates: the `python_venv` role rebuilds the venv with Python 3.11.
+* The duplicity venv was built with Python 3.6, which RHEL 8 hosts set up by older versions of the role still have. Run the whole `duplicity` playbook, not only the role's templates: the `python_venv` role rebuilds the venv with Python 3.11. The role refuses to deploy `duba` onto such a venv, so the error only shows on a host whose `duba` is already deployed.
 
 **duplicity fails every night with `AssertionError` in `get_sorted_chains`**
 
