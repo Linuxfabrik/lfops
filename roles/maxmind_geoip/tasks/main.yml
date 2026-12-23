@@ -1,5 +1,15 @@
 - block:
 
+  # Seen on a minimal Rocky 10: without tar, the script fails with `tar: command not found`.
+  - name: 'Install tar wget'
+    ansible.builtin.package:
+      name:
+        - 'tar'
+        - 'wget'
+      state: 'present'
+    retries: 3 # ride out a brief outage of the package repository
+    delay: 10
+
   # The directory comes with the geolite2-* packages, which are not installed everywhere.
   # Seen on Rocky 10: without the directory, the script fails with
   # `cp: cannot create regular file '/usr/share/GeoIP/': Not a directory`.
