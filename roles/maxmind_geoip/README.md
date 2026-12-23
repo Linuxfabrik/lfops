@@ -14,7 +14,7 @@ For Maxmind, depending on your needs, you normally run three playbooks in this p
 
 ## How the Role Behaves
 
-* The role itself only creates `/usr/share/GeoIP/` and deploys the update script. The companion `linuxfabrik.lfops.systemd_unit` role (called by the playbook) creates the `update-maxmind.service` (oneshot) and `update-maxmind.timer` (`OnCalendar=weekly`). The service is *not* enabled directly; the timer is what fires it.
+* The role itself only installs `tar` and `wget`, creates `/usr/share/GeoIP/` and deploys the update script. The companion `linuxfabrik.lfops.systemd_unit` role (called by the playbook) creates the `update-maxmind.service` (oneshot) and `update-maxmind.timer` (`OnCalendar=weekly`). The service is *not* enabled directly; the timer is what fires it.
 * The first GeoIP database refresh therefore happens at the next weekly timer trigger. To populate the databases immediately after the first run, trigger the service manually: `systemctl start update-maxmind.service`.
 * The Maxmind license key is rendered into `/usr/local/sbin/update-maxmind` in cleartext (mode `0755`, owned by `root:root`).
 * Outbound HTTPS access from the target host to `download.maxmind.com` is required for the script to work.
@@ -30,6 +30,7 @@ For Maxmind, depending on your needs, you normally run three playbooks in this p
 
 `maxmind_geoip`
 
+* Installs `tar` and `wget`.
 * Creates `/usr/share/GeoIP/`.
 * Deploys `/usr/local/sbin/update-maxmind`.
 * Triggers: none.
