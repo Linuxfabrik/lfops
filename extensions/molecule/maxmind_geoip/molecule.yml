@@ -1,0 +1,2 @@
+# Molecule scenario marker for the 'maxmind_geoip' scenario, run with
+# `molecule test --scenario-name maxmind_geoip`.

@@ -1,0 +1,2 @@
+- name: 'Converge maxmind_geoip playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.maxmind_geoip'
