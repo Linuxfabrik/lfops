@@ -84,6 +84,13 @@
       state: 'started'
       enabled: true
 
+  tags:
+    - 'gitlab_ce'
+    - 'gitlab_ce:dump'
+
+
+- block:
+
   - name: 'Deploy /etc/gitlab/gitlab.rb'
     ansible.builtin.template:
       backup: true
