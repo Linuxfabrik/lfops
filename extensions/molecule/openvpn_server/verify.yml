@@ -50,6 +50,25 @@
       changed_when: false
       failed_when: false
 
+    # the server reads the address pool file at startup and hands a known common name its
+    # former address (`ifconfig-pool-persist`). An address the pool would not pick on its own
+    # proves that the file is read, and not merely written.
+    - name: 'systemctl stop openvpn-server@server.service'
+      ansible.builtin.systemd:
+        name: 'openvpn-server@server.service'
+        state: 'stopped'
+
+    - name: 'echo client,192.0.2.50, > /var/lib/openvpn/ipp.txt'
+      ansible.builtin.shell:
+        cmd: 'echo "client,192.0.2.50," > /var/lib/openvpn/ipp.txt'
+        executable: '/bin/bash'
+      changed_when: false
+
+    - name: 'systemctl start openvpn-server@server.service'
+      ansible.builtin.systemd:
+        name: 'openvpn-server@server.service'
+        state: 'started'
+
     - name: 'Remember the time before the clients connect'
       ansible.builtin.command: 'date +%s'
       register: '__molecule__start_result'
@@ -124,13 +143,32 @@
       register: '__molecule__clients_result'
       changed_when: false
 
-    - name: 'Assert only the valid client is connected'
+    - name: 'Assert only the valid client is connected, with its address from the pool file'
       ansible.builtin.assert:
         that:
           - '__molecule__clients_result["stdout_lines"] | length == 1'
+          - '__molecule__clients_result["stdout_lines"][0].split(",")[3] == "192.0.2.50"'
         fail_msg: '{{ __molecule__clients_result["stdout"] }}'
 
     - name: 'systemctl stop molecule-openvpn-*' # noqa command-instead-of-module (transient units that may not exist)
       ansible.builtin.command: 'systemctl stop molecule-openvpn-client molecule-openvpn-client-noeku'
       changed_when: false
       failed_when: false
+
+    # the server writes the pool file when it shuts down, without having waited for the
+    # refresh interval of 10 minutes
+    - name: 'systemctl restart openvpn-server@server.service'
+      ansible.builtin.systemd:
+        name: 'openvpn-server@server.service'
+        state: 'restarted'
+
+    - name: 'cat /var/lib/openvpn/ipp.txt'
+      ansible.builtin.command: 'cat /var/lib/openvpn/ipp.txt'
+      register: '__molecule__pool_result'
+      changed_when: false
+
+    - name: 'Assert the server wrote the address of the client to the pool file'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__pool_result["stdout"] is search("^client,192\\.0\\.2\\.50")'
+        fail_msg: '{{ __molecule__pool_result["stdout"] }}'
