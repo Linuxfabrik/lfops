@@ -76,9 +76,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-* **role:system_update**: On Rocky, an update no longer fails as a whole when a dependency has not reached the mirrors yet: the role tries again for up to 30 minutes, which delays the reboot, then installs the rest and mails which packages it skipped.
-* The dump services record their last successful run in `/var/lib/<name>-dump/last-success`, so that monitoring can alert on an outdated dump (**all roles with a dump service**: bitwarden_server, gitlab_ce, influxdb, ...).
-* **role:icinga2_agent, role:monitoring_plugins**: On Windows, a run only installs, runs `icinga2 node setup` and restarts the Icinga2 service if the host differs from the inventory, instead of on every run. The first run after the update still deploys the monitoring plugins and runs the node setup once. `icinga2_agent__parent_zone` now also applies on Windows.
+* **role:system_update**: On RHEL, updates that dnf cannot resolve are retried for up to 30 minutes, then installed without the affected packages.
+* The dump services record their last successful run in `/var/lib/<name>-dump/last-success` for monitoring (**all roles with a dump service**: bitwarden_server, gitlab_ce, influxdb, ...).
+* **role:icinga2_agent, role:monitoring_plugins**: On Windows, a run only installs and restarts the Icinga2 service if the host differs from the inventory; the first run after the update still does.
+* **role:icinga2_agent**: `icinga2_agent__parent_zone` also applies on Windows.
 * **role:duplicity**: `duba` records the last successful backup of each source in `/var/lib/duba/last-success/`, so that monitoring can alert on backups that are too old, even after a reboot cleared the failed state of `duba.service`.
 * **role:apache_httpd**: At the end of a run the role reports config, module and vHost files that the inventory does not define, for example ones created by hand. It only reports; switch it off with `apache_httpd__report_unmanaged: false`.
 * **role:postgresql_server**: The `contrib` package is installed alongside the server, so applications can create the extensions they expect (hstore, pgcrypto, pg_trgm and the rest). Existing hosts pick up one additional package on their next run. Nothing is enabled by installing it: an extension only becomes live once it is created inside a database, and those that reach outside the server stay superuser-only.
@@ -98,16 +99,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-* **role:openvpn_server**: A client keeps its tunnel address across a restart of the server. With another address, NetworkManager connections stayed "activated" but dead until they were reconnected by hand.
-* **role:maxmind_geoip**: The role installs `tar` and `wget`, without which `update-maxmind` failed on minimal installations.
-* **role:maxmind_geoip**: The GeoIP databases are also updated on RHEL 10, where `update-maxmind` failed because `/usr/share/GeoIP/` did not exist.
-* **role:mariadb_server**: A run without `mariadb_server:upgrade` no longer updates a MariaDB server from the MariaDB repository on its own, which moved it to the next release series without `mariadb-upgrade` once `repo_mariadb__version` was raised.
-* **role:mariadb_server**: `mariadb_server:upgrade` on Rocky now updates every installed MariaDB package, where `MariaDB-client-compat`, `MariaDB-backup` and the plugins stayed on the old release.
-* **role:aide**: The AIDE check no longer reports the cache Keycloak fills when its admin console is opened, which stopped every playbook run on a Keycloak host.
-* **plugin:bitwarden_item**: Playbooks that run in parallel on one controller no longer sync the Bitwarden vault on every lookup, which made tasks with credentials from Bitwarden take minutes.
-* **role:grav**: A system update, a security update or the scheduled reboot no longer interrupts a running update or self-upgrade of Grav, but waits for it.
-* **role:grav**: After an update or self-upgrade of Grav, the site no longer runs old and new PHP files side by side for up to a minute, which could end in errors.
-* **role:grav**: The nightly update and self-upgrade clear the cache of the web server again, and no longer end as failed with Grav 1.8.
+* **role:openvpn_server**: A client keeps its tunnel address across a server restart, so NetworkManager connections no longer end up dead.
+* **role:maxmind_geoip**: `update-maxmind` works on minimal installations and on RHEL 10: the role installs `tar` and `wget` and creates `/usr/share/GeoIP/`.
+* **role:mariadb_server**: A run without `mariadb_server:upgrade` no longer updates an installed server from the MariaDB repository.
+* **role:mariadb_server**: `mariadb_server:upgrade` on RHEL updates every installed MariaDB package, not only server, client, common and shared.
+* **role:aide**: The AIDE check no longer reports the runtime data of Keycloak, which stopped every playbook run on a Keycloak host.
+* **plugin:bitwarden_item**: Playbooks running in parallel on one controller no longer sync the Bitwarden vault on every lookup.
+* **role:grav**: A system update, a security update or the scheduled reboot waits for a running update or self-upgrade of Grav.
+* **role:grav**: After an update or self-upgrade of Grav, the site no longer runs old and new PHP files side by side.
+* **role:grav**: The nightly update and self-upgrade clear the cache of the web server again and no longer fail with Grav 1.8.
 * **role:monitoring_plugins, playbook:icinga2_agent**: A run with `--check` against a Windows host no longer aborts.
 * **role:aide**: The AIDE check no longer reports the configs of the hapi_fhir and open_integration_engine containers after a restart, nor the font cache of Collabora.
 * **role:fail2ban**: Jails that read the journal, such as `sshd`, no longer go blind on RHEL 8 after the system journal rotates; until then fail2ban kept running without banning anyone.
