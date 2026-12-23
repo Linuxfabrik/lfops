@@ -1,0 +1,100 @@
+- name: 'Verify the upgraded MariaDB'
+  hosts: 'systems_under_test'
+  gather_facts: true
+  become: true
+  tasks:
+
+    - name: 'Gather the service facts'
+      ansible.builtin.service_facts:  # yamllint disable-line rule:empty-values
+
+    - name: 'Assert that mariadb.service is running'
+      ansible.builtin.assert:
+        that: 'ansible_facts["services"]["mariadb.service"]["state"] == "running"'
+
+    - name: 'mariadb --execute="SELECT @@version; SELECT source FROM molecule.upgrade"'
+      ansible.builtin.command:
+        argv:
+          - 'mariadb'
+          - '--user=mariadb-admin'
+          - '--password=linuxfabrik'
+          - '--host=127.0.0.1'
+          - '--batch'
+          - '--skip-column-names'
+          - '--execute=SELECT @@version; SELECT source FROM molecule.upgrade'
+      register: '__molecule__mariadb_state_result'
+      changed_when: false
+
+    - name: 'Assert that the server runs 11.8 and kept its data'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__mariadb_state_result["stdout_lines"][0].startswith("11.8.")'
+          - '__molecule__mariadb_state_result["stdout_lines"][1:] == ["before-upgrade"]'
+        fail_msg: '{{ __molecule__mariadb_state_result["stdout_lines"] }}'
+
+    # Exits with 1 and changes nothing if the system tables belong to the running server.
+    - name: 'mariadb-upgrade --check-if-upgrade-is-needed'
+      ansible.builtin.command:
+        argv:
+          - 'mariadb-upgrade'
+          - '--user=mariadb-admin'
+          - '--password=linuxfabrik'
+          - '--host=127.0.0.1'
+          - '--check-if-upgrade-is-needed'
+      register: '__molecule__mariadb_upgrade_needed_result'
+      changed_when: false
+      failed_when: false
+
+    - name: 'Assert that the system tables are upgraded'
+      ansible.builtin.assert:
+        that: '__molecule__mariadb_upgrade_needed_result["rc"] == 1'
+        fail_msg: '{{ __molecule__mariadb_upgrade_needed_result["stdout"] }} {{ __molecule__mariadb_upgrade_needed_result["stderr"] }}'
+
+    # The packages of the MariaDB repository require each other without a version, so dnf updates
+    # none of them along with the server.
+    - name: 'rpm --query --all --queryformat "%{NAME} %{VERSION}\n" "MariaDB-*"'
+      ansible.builtin.command:
+        argv:
+          - 'rpm'
+          - '--query'
+          - '--all'
+          - '--queryformat'
+          - '%{NAME} %{VERSION}\n'
+          - 'MariaDB-*'
+      register: '__molecule__mariadb_packages_result'
+      changed_when: false
+      when: 'ansible_facts["os_family"] == "RedHat"'
+
+    - name: 'Assert that every MariaDB package has the version of the server'
+      ansible.builtin.assert:
+        that:
+          - '"MariaDB-backup" in __molecule__mariadb_packages | map("first")'
+          - '"MariaDB-server" in __molecule__mariadb_packages | map("first")'
+          - '__molecule__mariadb_packages | map("last") | reject("ansible.builtin.match", "11\\.8\\.") | length == 0'
+          - '__molecule__mariadb_packages | map("last") | unique | length == 1'
+        fail_msg: '{{ __molecule__mariadb_packages_result["stdout_lines"] }}'
+      vars:
+        __molecule__mariadb_packages: '{{ __molecule__mariadb_packages_result["stdout_lines"] | map("split") }}'
+      when: 'ansible_facts["os_family"] == "RedHat"'
+
+    - name: 'dpkg-query --show --showformat "${db:Status-Abbrev} ${Package} ${Version}\n" "mariadb-*"'
+      ansible.builtin.command:
+        argv:
+          - 'dpkg-query'
+          - '--show'
+          - '--showformat'
+          - '${db:Status-Abbrev} ${Package} ${Version}\n'
+          - 'mariadb-*'
+      register: '__molecule__mariadb_debs_result'
+      changed_when: false
+      when: 'ansible_facts["os_family"] == "Debian"'
+
+    # Lines of removed packages start with another status than "ii".
+    - name: 'Assert that every installed MariaDB package is an 11.8 release'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__mariadb_debs | select("search", " mariadb-backup ") | length == 1'
+          - '__molecule__mariadb_debs | reject("search", " (1:)?11\\.8\\.") | length == 0'
+        fail_msg: '{{ __molecule__mariadb_debs }}'
+      vars:
+        __molecule__mariadb_debs: '{{ __molecule__mariadb_debs_result["stdout_lines"] | select("ansible.builtin.match", "ii ") }}'
+      when: 'ansible_facts["os_family"] == "Debian"'

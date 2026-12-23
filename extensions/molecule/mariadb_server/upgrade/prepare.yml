@@ -1,0 +1,106 @@
+# Wait for the systems under test and gather their facts, exactly as every other scenario does.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../../playbooks/vm-prepare.yml'
+
+
+# The state the upgrade starts from. Play vars take precedence over the group_vars that the later
+# runs use.
+- name: 'Set the host up with MariaDB 11.4'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.mariadb_server'
+  vars:
+    repo_mariadb__version: '11.4'
+
+
+# mariadb-backup is a package the server does not pull in on an update, and the row is what
+# verify.yml expects to find after the upgrade.
+- name: 'Install mariadb-backup and write a row'
+  hosts: 'systems_under_test'
+  become: true
+  tasks:
+
+    - name: 'Install mariadb-backup'
+      ansible.builtin.package:
+        name: 'mariadb-backup'
+        state: 'present'
+      retries: 3 # ride out a brief outage of the package repository
+      delay: 10
+
+    - name: 'mariadb --execute="CREATE TABLE molecule.upgrade ...; INSERT ..."'
+      ansible.builtin.command:
+        argv:
+          - 'mariadb'
+          - '--user=mariadb-admin'
+          - '--password=linuxfabrik'
+          - '--host=127.0.0.1'
+          - '--execute=CREATE DATABASE molecule;
+            CREATE TABLE molecule.upgrade (source VARCHAR(32));
+            INSERT INTO molecule.upgrade VALUES ("before-upgrade")'
+      changed_when: true # creates the table and inserts a row
+
+
+# A playbook cannot select tags for itself, so these plays run the playbook under test as
+# separate ansible-playbook runs against the same inventory and limit.
+- name: 'Run the playbook with the repository raised to 11.8, without the upgrade tag'
+  hosts: 'localhost'
+  gather_facts: false
+  become: false
+  tasks:
+
+    - name: 'ansible-playbook linuxfabrik.lfops.mariadb_server'
+      ansible.builtin.command:
+        argv: '{{
+            ["ansible-playbook"]
+            + (ansible_inventory_sources | map("regex_replace", "^", "--inventory=") | list)
+            + ["--limit=" ~ ansible_limit | d("all"), "linuxfabrik.lfops.mariadb_server"]
+          }}'
+      # a failing run would otherwise write its retry file next to the playbook, which is the
+      # repository checkout the collection is symlinked to
+      environment:
+        ANSIBLE_RETRY_FILES_ENABLED: 'false'
+      changed_when: true # switches the repository
+
+
+- name: 'Check that the ordinary run left MariaDB 11.4 alone'
+  hosts: 'systems_under_test'
+  become: true
+  tasks:
+
+    - name: 'mariadb --execute="SELECT @@version"'
+      ansible.builtin.command:
+        argv:
+          - 'mariadb'
+          - '--user=mariadb-admin'
+          - '--password=linuxfabrik'
+          - '--host=127.0.0.1'
+          - '--batch'
+          - '--skip-column-names'
+          - '--execute=SELECT @@version'
+      register: '__molecule__mariadb_version_result'
+      changed_when: false
+
+    - name: 'Assert that the server still runs 11.4'
+      ansible.builtin.assert:
+        that: '__molecule__mariadb_version_result["stdout"].startswith("11.4.")'
+        fail_msg: '{{ __molecule__mariadb_version_result["stdout"] }}'
+
+
+- name: 'Upgrade to MariaDB 11.8'
+  hosts: 'localhost'
+  gather_facts: false
+  become: false
+  tasks:
+
+    - name: 'ansible-playbook linuxfabrik.lfops.mariadb_server --tags repo_mariadb,mariadb_server:upgrade'
+      ansible.builtin.command:
+        argv: '{{
+            ["ansible-playbook"]
+            + (ansible_inventory_sources | map("regex_replace", "^", "--inventory=") | list)
+            + [
+                "--limit=" ~ ansible_limit | d("all"),
+                "--tags=repo_mariadb,mariadb_server:upgrade",
+                "linuxfabrik.lfops.mariadb_server",
+              ]
+          }}'
+      environment:
+        ANSIBLE_RETRY_FILES_ENABLED: 'false'
+      changed_when: true # upgrades the server
