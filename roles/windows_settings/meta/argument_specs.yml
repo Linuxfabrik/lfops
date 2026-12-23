@@ -64,3 +64,9 @@ argument_specs:
         required: false
         default: 8192
         description: 'Size of the paging file in MB. `0` leaves the paging files alone.'
+
+      windows_settings__rdp_max_disconnection_time:
+        type: 'int'
+        required: false
+        default: 480
+        description: 'Minutes after which a disconnected Remote Desktop session is logged off. `0` leaves the limit alone.'

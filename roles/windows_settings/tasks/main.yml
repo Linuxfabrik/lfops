@@ -8,8 +8,9 @@
         - 'windows_settings__cdrom_drive_letter is match("^$|^[D-Zd-z]$")'
         - 'windows_settings__pagefile_drive_letter is match("^[C-Zc-z]$")'
         - 'windows_settings__pagefile_size | int >= 0'
+        - 'windows_settings__rdp_max_disconnection_time | int >= 0'
       quiet: true
-      fail_msg: 'windows_settings: Runs on Windows only. `windows_settings__background_color` has to be empty or three numbers such as `232 17 35`, the drive letters a single letter, and `windows_settings__pagefile_size` a number of MB.'
+      fail_msg: 'windows_settings: Runs on Windows only. `windows_settings__background_color` has to be empty or three numbers such as `232 17 35`, the drive letters a single letter, `windows_settings__pagefile_size` a number of MB, and `windows_settings__rdp_max_disconnection_time` a number of minutes.'
 
   tags:
     - 'always'
@@ -114,6 +115,39 @@
   tags:
     - 'windows_settings'
     - 'windows_settings:netbios'
+
+
+- block:
+
+  # What "End a disconnected session" in the properties of the RDP listener sets, in milliseconds.
+  # fInheritMaxDisconnectionTime decides whether the listener takes the limit from the user account
+  # (1, the default) or from its own value (0). The limit applies to sessions that log on
+  # afterwards, without a reboot, also to the two administrative sessions of a server without the
+  # Remote Desktop Session Host role and on a domain controller. The value of the policy "Set time
+  # limit for disconnected sessions" (HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal
+  # Services) is not used: written to the registry directly, it only takes effect after a reboot,
+  # `gpupdate /force` does not help. Once in effect, the policy wins over the listener: with three
+  # minutes in the policy and one minute here, the session ended after three. Verified on Windows
+  # Server 2019, 2022 and 2025 with a dropped FreeRDP session, the domain controller on 2022.
+  - name: 'Set the time limit for disconnected Remote Desktop sessions to {{ windows_settings__rdp_max_disconnection_time }} minutes'
+    ansible.windows.win_regedit:
+      path: 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp'
+      name: '{{ item["name"] }}'
+      data: '{{ item["data"] }}'
+      type: 'dword'
+    loop:
+      - name: 'fInheritMaxDisconnectionTime'
+        data: 0
+      - name: 'MaxDisconnectionTime'
+        data: '{{ windows_settings__rdp_max_disconnection_time | int * 60000 }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+    when:
+      - 'windows_settings__rdp_max_disconnection_time | int > 0'
+
+  tags:
+    - 'windows_settings'
+    - 'windows_settings:rdp'
 
 
 - block:

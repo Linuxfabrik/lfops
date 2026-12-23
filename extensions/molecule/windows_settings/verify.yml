@@ -17,6 +17,7 @@
               background = (Get-ItemProperty -Path 'HKCU:\Control Panel\Colors').Background
               netbios = @(Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=true' | ForEach-Object { [int]$_.TcpipNetbiosOptions })
               paging_files = @(Get-CimInstance -ClassName Win32_PageFileUsage | ForEach-Object { "$($_.Name) $($_.AllocatedBaseSize)" })
+              rdp_listener = Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' | Select-Object -Property fInheritMaxDisconnectionTime, MaxDisconnectionTime
               services = $services
           }
       register: '__molecule__settings_result'
@@ -27,6 +28,10 @@
           - '__molecule__settings["background"] == "232 17 35"'
           - '__molecule__settings["netbios"] | unique == [2]'
           - '__molecule__settings["paging_files"] == ["C:\\pagefile.sys 3072"]'
+          # Only the values of the listener: that Windows logs off a session after this time needs a
+          # Remote Desktop client, see the comment in the role for how it was verified.
+          - '__molecule__settings["rdp_listener"]["fInheritMaxDisconnectionTime"] == 0'
+          - '__molecule__settings["rdp_listener"]["MaxDisconnectionTime"] == 120 * 60000'
           - '__molecule__settings["services"]["DiagTrack"] == "Disabled/Stopped"'
           - '__molecule__settings["services"]["Spooler"] == "Disabled/Stopped"'
           - '__molecule__settings["services"]["SysMain"] is match("Automatic/")'

@@ -22,3 +22,4 @@ windows_settings__disabled_services__role_var:  # upstream default: both start a
 windows_settings__kms_server: ''
 windows_settings__pagefile_drive_letter: 'C'
 windows_settings__pagefile_size: 8192  # upstream default: managed by Windows
+windows_settings__rdp_max_disconnection_time: 480  # upstream default: never
