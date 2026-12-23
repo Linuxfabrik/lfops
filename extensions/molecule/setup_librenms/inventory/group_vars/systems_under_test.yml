@@ -8,6 +8,9 @@ librenms__database_login:
 # derived default of librenms__config_session_secure_cookie.
 librenms__url: 'https://librenms.example.com'
 
+# the poller has to reach the database without name resolution, see verify.yml
+mariadb_server__cnf_skip_name_resolve__host_var: 'ON'
+
 mariadb_server__admin_user:
   username: 'mariadb-admin'
   password: 'linuxfabrik'

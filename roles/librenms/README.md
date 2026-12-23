@@ -161,6 +161,12 @@ librenms__url: 'https://librenms.example.com'
 * Type: String.
 * Default: `'librenms'`
 
+`librenms__database_socket`
+
+* The Unix socket through which LibreNMS reaches the database, for the web interface and the poller alike. Without it the Python poller connects to `localhost` over TCP, where the database sees it coming from `::1` or `127.0.0.1`: with `skip_name_resolve = ON` that no longer matches the account the role creates for `localhost`, and the poller stops. Set it to an empty string to connect over TCP.
+* Type: String.
+* Default: the socket of the [mariadb_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/mariadb_server) role (`/var/lib/mysql/mysql.sock`) if `librenms__database_host` is `'localhost'`, otherwise `''`
+
 `librenms__rrdcached_enabled`
 
 * Whether LibreNMS reads and writes its RRD files through RRDCached. Set this to `false` to stop and disable RRDCached and have LibreNMS access the files directly. Have a look at "How the Role Behaves" above.
@@ -204,6 +210,7 @@ librenms__config_session_secure_cookie: true
 librenms__config_update_channel: 'release'
 librenms__database_host: 'localhost'
 librenms__database_name: 'librenms'
+librenms__database_socket: '/var/lib/mysql/mysql.sock'
 librenms__rrdcached_enabled: true
 librenms__rrdcached_service_enabled: true
 librenms__rrdcached_service_state: 'started'
