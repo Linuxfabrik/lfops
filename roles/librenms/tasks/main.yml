@@ -51,6 +51,16 @@
       group: 'librenms'
       mode: 0o771
 
+  # Otherwise the first module that runs as librenms creates its remote_tmp (see the clone below
+  # for why it is not the default one) and warns that it did so with a mode of 0700.
+  - name: 'mkdir /tmp/.ansible-librenms'
+    ansible.builtin.file:
+      path: '/tmp/.ansible-librenms'
+      state: 'directory'
+      owner: 'librenms'
+      group: 'librenms'
+      mode: 0o700
+
   # Cloned as librenms, the way LibreNMS updates itself. Cloning as root and handing the tree
   # over afterwards leaves git refusing to touch it on every later run ("detected dubious
   # ownership"), which is git's safe.directory protection and cannot be worked around by a chown.
