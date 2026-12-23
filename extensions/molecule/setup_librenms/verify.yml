@@ -275,6 +275,39 @@
           - '__molecule__python_modules_result["rc"] == 0'
         fail_msg: 'The LibreNMS user cannot import the poller modules: {{ __molecule__python_modules_result["stderr"] | d("") }}'
 
+    # The poller wrapper connects with PyMySQL, which takes TCP for "localhost" unless DB_SOCKET
+    # is set. The inventory runs MariaDB with skip_name_resolve, where a TCP connection from ::1
+    # or 127.0.0.1 no longer matches the account for "localhost". The same calls as in
+    # LibreNMS/wrapper.py.
+    - name: 'python3 -c "... LibreNMS.DB(DBConfig).query(SELECT 1)"'
+      ansible.builtin.command:
+        argv:
+          - 'python3'
+          - '-c'
+          - |-
+            import LibreNMS
+            from LibreNMS.config import DBConfig
+            config = DBConfig()
+            config.populate(LibreNMS.get_config_data('/opt/librenms'))
+            print(LibreNMS.DB(config).query('SELECT 1').fetchall())
+        chdir: '/opt/librenms'
+      become: true
+      become_user: 'librenms'
+      vars:
+        # same reason as in the role: the home of librenms is /opt/librenms, and the default
+        # remote_tmp would leave a stray ~/.ansible in the checkout under test
+        ansible_remote_tmp: '/tmp/.ansible-librenms'
+      register: '__molecule__poller_db_result'
+      changed_when: false
+      failed_when: false
+
+    - name: 'Assert the poller reaches the database'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__poller_db_result["rc"] == 0'
+          - '__molecule__poller_db_result["stdout"] is search("1")'
+        fail_msg: 'The poller cannot connect to the database: {{ __molecule__poller_db_result["stdout"] | d("") }} {{ __molecule__poller_db_result["stderr"] | d("") }}'
+
     # What validate.php reports in the web interface, asked directly. The script resolves every
     # entry of requirements.txt through pkg_resources, so it needs the installed distribution
     # metadata and the required versions, which the import above does not cover: RHEL 8 and 9

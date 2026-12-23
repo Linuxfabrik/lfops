@@ -5,6 +5,7 @@ librenms__config_session_secure_cookie: '{{ (librenms__url is match("https://"))
 librenms__config_update_channel: 'release'
 librenms__database_host: 'localhost'
 librenms__database_name: 'librenms'
+librenms__database_socket: '{{ (librenms__database_host == "localhost") | ternary(mariadb_server__cnf_socket__combined_var | d("/var/lib/mysql/mysql.sock"), "") }}'
 librenms__rrdcached_enabled: true  # upstream default: false
 librenms__rrdcached_service_enabled: true
 librenms__rrdcached_service_state: '{{ librenms__rrdcached_service_enabled | bool | ternary("started", "stopped") }}'

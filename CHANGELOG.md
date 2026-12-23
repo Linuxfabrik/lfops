@@ -100,6 +100,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:librenms**: The poller keeps working when MariaDB runs with `skip_name_resolve = ON`: LibreNMS reaches a local database through its socket.
 * **role:apache_httpd**: A new DocumentRoot gets mode 0755 instead of the umask of root, with which httpd could not enter it on hardened hosts.
 * **role:duplicity**: `duplicity:configure` stops on a venv that still runs Python 3.6, instead of deploying a `duba` that fails at the next backup.
 * **role:openvpn_server**: A client keeps its tunnel address across a server restart, so NetworkManager connections no longer end up dead.
