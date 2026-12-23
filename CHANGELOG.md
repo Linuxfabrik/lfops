@@ -100,6 +100,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:fail2ban**: A ban on a busy web server no longer fails now and then with `ss --kill left the established connections ... open`.
 * **role:librenms**: The poller keeps working when MariaDB runs with `skip_name_resolve = ON`: LibreNMS reaches a local database through its socket.
 * **role:apache_httpd**: A new DocumentRoot gets mode 0755 instead of the umask of root, with which httpd could not enter it on hardened hosts.
 * **role:duplicity**: `duplicity:configure` stops on a venv that still runs Python 3.6, instead of deploying a `duba` that fails at the next backup.
