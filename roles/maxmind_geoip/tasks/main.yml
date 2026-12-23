@@ -1,5 +1,16 @@
 - block:
 
+  # The directory comes with the geolite2-* packages, which are not installed everywhere.
+  # Seen on Rocky 10: without the directory, the script fails with
+  # `cp: cannot create regular file '/usr/share/GeoIP/': Not a directory`.
+  - name: 'mkdir -p /usr/share/GeoIP'
+    ansible.builtin.file:
+      path: '/usr/share/GeoIP'
+      state: 'directory'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
   - name: 'Deploy /usr/local/sbin/update-maxmind'
     ansible.builtin.template:
       backup: true
