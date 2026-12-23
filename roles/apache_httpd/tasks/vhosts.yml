@@ -33,10 +33,10 @@
   loop_control:
     label: '{{ item["filename"] | d(item["conf_server_name"] ~ "." ~ item["virtualhost_port"]) }}'
 
-- name: 'Create DocumentRoot for all vHosts' # noqa risky-file-permissions (owned by the app, we might need special ones such as sticky bits)
-  ansible.builtin.file:
+- name: 'stat DocumentRoot of all vHosts'
+  ansible.builtin.stat:
     path: '{{ item["conf_document_root"] | d(apache_httpd__conf_document_root ~ "/" ~ item["conf_server_name"]) }}'
-    state: 'directory'
+  register: '__apache_httpd__document_root_stat_result'
   when:
     - 'item["state"] | d("present") != "absent"'
     # an absent vHost only needs its identity (conf_server_name, virtualhost_port), not a template
@@ -44,6 +44,23 @@
   loop: '{{ apache_httpd__vhosts__combined_var }}'
   loop_control:
     label: '{{ item["filename"] | d(item["conf_server_name"] ~ "." ~ item["virtualhost_port"]) }}'
+
+# The mode is only set on a DocumentRoot the role creates: afterwards the directory belongs to
+# the application, which may need another owner or special bits. Without a mode a new directory
+# takes the umask of root, and with a umask of 0027 httpd cannot enter it ("AH00035: ... search
+# permissions are missing on a component of the path"). Verified with ansible-core 2.16 on
+# Rocky 10.
+- name: 'Create DocumentRoot for all vHosts'
+  ansible.builtin.file:
+    path: '{{ item["item"]["conf_document_root"] | d(apache_httpd__conf_document_root ~ "/" ~ item["item"]["conf_server_name"]) }}'
+    state: 'directory'
+    mode: 0o755
+  when:
+    - 'item is not skipped'
+    - 'not item["stat"]["exists"]'
+  loop: '{{ __apache_httpd__document_root_stat_result["results"] }}'
+  loop_control:
+    label: '{{ item["item"]["filename"] | d(item["item"]["conf_server_name"] ~ "." ~ item["item"]["virtualhost_port"]) }}'
 
 - name: 'Create sites-available vHosts'
   ansible.builtin.template:

@@ -100,6 +100,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:apache_httpd**: A new DocumentRoot gets mode 0755 instead of the umask of root, with which httpd could not enter it on hardened hosts.
 * **role:duplicity**: `duplicity:configure` stops on a venv that still runs Python 3.6, instead of deploying a `duba` that fails at the next backup.
 * **role:openvpn_server**: A client keeps its tunnel address across a server restart, so NetworkManager connections no longer end up dead.
 * **role:maxmind_geoip**: `update-maxmind` works on minimal installations and on RHEL 10: the role installs `tar` and `wget` and creates `/usr/share/GeoIP/`.
