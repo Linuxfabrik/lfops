@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # {{ ansible_managed }}
-# 2024061204
+# 2026122401
 
 set -e
 
 MM_LIC="{{ maxmind_geoip__lic }}"
 
 cd /tmp
+
+# an aborted run leaves its directories behind, but the globs below must match only one
+rm -rf /tmp/GeoLite2-*
 
 echo "Starting download"
 for file in GeoLite2-ASN GeoLite2-City GeoLite2-Country; do
@@ -15,11 +18,14 @@ for file in GeoLite2-ASN GeoLite2-City GeoLite2-Country; do
 done
 echo "Files downloaded and untared"
 
-# to minimize errors like "The MaxMind DB file's search tree is corrupt", move all files
-# at the end of this script
-\cp "GeoLite2-ASN"_*/GeoLite2-ASN.mmdb /usr/share/GeoIP/
-\cp "GeoLite2-City"_*/GeoLite2-City.mmdb /usr/share/GeoIP/
-\cp "GeoLite2-Country"_*/GeoLite2-Country.mmdb /usr/share/GeoIP/
-echo "Files copied, database updated"
+# Do not overwrite the databases in place: programs such as mod_maxminddb map them into memory,
+# and would fail with "The MaxMind DB file's search tree is corrupt" until they are reloaded.
+# After a rename, they keep using the old file until they open the new one.
+# Verified with libmaxminddb 1.7.1.
+for file in GeoLite2-ASN GeoLite2-City GeoLite2-Country; do
+    install --mode=0644 "$file"_*/"$file.mmdb" "/usr/share/GeoIP/$file.mmdb.new"
+    mv --force "/usr/share/GeoIP/$file.mmdb.new" "/usr/share/GeoIP/$file.mmdb"
+done
+echo "Files replaced, database updated"
 
 rm -rf /tmp/GeoLite2-*

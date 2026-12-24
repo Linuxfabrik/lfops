@@ -88,6 +88,45 @@
             group: 'root'
             mode: 0o755
 
+        # What a host has from the previous week. The hard link shares the inode of the database, so
+        # it shows what a process that keeps the database open (mod_maxminddb maps it into memory)
+        # reads after the update.
+        - name: 'Deploy an earlier /usr/share/GeoIP/<edition>.mmdb'
+          ansible.builtin.copy:
+            content: 'molecule earlier {{ item }}'
+            dest: '/usr/share/GeoIP/{{ item }}.mmdb'
+            owner: 'root'
+            group: 'root'
+            mode: 0o644
+          loop: '{{ __molecule__editions }}'
+
+        - name: 'ln /usr/share/GeoIP/<edition>.mmdb /usr/share/GeoIP/lfops-molecule-<edition>.mmdb'
+          ansible.builtin.file:
+            src: '/usr/share/GeoIP/{{ item }}.mmdb'
+            dest: '/usr/share/GeoIP/lfops-molecule-{{ item }}.mmdb'
+            state: 'hard'
+            owner: 'root'
+            group: 'root'
+            mode: 0o644
+          loop: '{{ __molecule__editions }}'
+
+        # What a run leaves behind that was aborted after the first download.
+        - name: 'mkdir -p /tmp/GeoLite2-ASN_20250101'
+          ansible.builtin.file:
+            path: '/tmp/GeoLite2-ASN_20250101'
+            state: 'directory'
+            owner: 'root'
+            group: 'root'
+            mode: 0o755
+
+        - name: 'Create /tmp/GeoLite2-ASN_20250101/GeoLite2-ASN.mmdb'
+          ansible.builtin.copy:
+            content: 'molecule aborted GeoLite2-ASN'
+            dest: '/tmp/GeoLite2-ASN_20250101/GeoLite2-ASN.mmdb'
+            owner: 'root'
+            group: 'root'
+            mode: 0o644
+
         - name: 'systemctl start update-maxmind.service'
           ansible.builtin.systemd:
             name: 'update-maxmind.service'
@@ -107,6 +146,23 @@
             that: 'item["stdout"] == "molecule " ~ item["item"]'
             fail_msg: '{{ item["stdout"] }}'
           loop: '{{ __molecule__mmdb_result["results"] }}'
+          loop_control:
+            label: '{{ item["item"] }}'
+
+        - name: 'cat /usr/share/GeoIP/lfops-molecule-<edition>.mmdb'
+          ansible.builtin.command:
+            argv:
+              - 'cat'
+              - '/usr/share/GeoIP/lfops-molecule-{{ item }}.mmdb'
+          loop: '{{ __molecule__editions }}'
+          register: '__molecule__mmdb_open_result'
+          changed_when: false
+
+        - name: 'Assert that the service left the databases other processes have open untouched'
+          ansible.builtin.assert:
+            that: 'item["stdout"] == "molecule earlier " ~ item["item"]'
+            fail_msg: '{{ item["stdout"] }}'
+          loop: '{{ __molecule__mmdb_open_result["results"] }}'
           loop_control:
             label: '{{ item["item"] }}'
 
@@ -171,10 +227,17 @@
           changed_when: false
           failed_when: false
 
-        - name: 'rm -rf /usr/local/sbin/wget {{ __molecule__fixture_path }}'
+        - name: 'rm -rf /tmp/GeoLite2-ASN_20250101 /usr/local/sbin/wget {{ __molecule__fixture_path }}'
           ansible.builtin.file:
             path: '{{ item }}'
             state: 'absent'
           loop:
+            - '/tmp/GeoLite2-ASN_20250101'
             - '/usr/local/sbin/wget'
             - '{{ __molecule__fixture_path }}'
+
+        - name: 'rm -f /usr/share/GeoIP/lfops-molecule-<edition>.mmdb'
+          ansible.builtin.file:
+            path: '/usr/share/GeoIP/lfops-molecule-{{ item }}.mmdb'
+            state: 'absent'
+          loop: '{{ __molecule__editions }}'

@@ -453,11 +453,12 @@
         - 'not __molecule__aide_trust_bundle_result["stat"]["islnk"]'
 
     # the way update-maxmind of the maxmind_geoip role does it
-    - name: 'cp GeoLite2-City.mmdb /usr/share/GeoIP/ (replace the probe GeoLite2 database)'
+    - name: 'mv GeoLite2-City.mmdb.new GeoLite2-City.mmdb (replace the probe GeoLite2 database)'
       ansible.builtin.shell:
         cmd: >
           echo lfops-molecule-updated > /tmp/GeoLite2-City.mmdb
-          && \cp /tmp/GeoLite2-City.mmdb /usr/share/GeoIP/
+          && install --mode=0644 /tmp/GeoLite2-City.mmdb /usr/share/GeoIP/GeoLite2-City.mmdb.new
+          && mv --force /usr/share/GeoIP/GeoLite2-City.mmdb.new /usr/share/GeoIP/GeoLite2-City.mmdb
           && rm -f /tmp/GeoLite2-City.mmdb
         executable: '/bin/bash'
       changed_when: true # the content changes on every run
