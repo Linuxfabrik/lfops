@@ -98,6 +98,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 * **role:mariadb_server**: The InnoDB redo log grows with the buffer pool (a quarter of it, between 96M and 2G), so MariaDB restarts once on hosts with a buffer pool above 384M that do not set `innodb_log_file_size` themselves.
 * **role:freeipa_server**: The KDC runs one worker per CPU, also after adding CPUs to the server, which ipa-healthcheck warned about.
 
+### Removed
+
+* **role:repo_postgresql**: The PostgreSQL 14 repositories are no longer deployed, as upstream removed them at the end of life of PostgreSQL 14. Hosts that still run it keep their packages, but get no updates.
+
 ### Fixed
 
 * **role:maxmind_geoip**: The GeoLite2 update no longer breaks country lookups in a running Apache, which denied allowed visitors until the next reload, and it recovers from an aborted run.

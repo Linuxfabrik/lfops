@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026091101
+# 2026122801
 {# taken from the RPM package at https://yum.postgresql.org/repopackages/ #}
 
 #########################################################################
@@ -119,23 +119,6 @@ username={{ repo_postgresql__basic_auth_login["username"] }}
 password={{ repo_postgresql__basic_auth_login["password"] }}
 {% endif %}
 
-[pgdg14]
-name=PostgreSQL 14 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch
-{% if repo_postgresql__mirror_url is defined and repo_postgresql__mirror_url | length %}
-baseurl={{ repo_postgresql__mirror_url }}/pgdg/repos/yum/14/redhat/rhel-$releasever-$basearch
-{% else %}
-baseurl=https://download.postgresql.org/pub/repos/yum/14/redhat/rhel-$releasever-$basearch
-{% endif %}
-enabled=1
-gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL
-repo_gpgcheck = 1
-priority=90
-{% if repo_postgresql__mirror_url is defined and repo_postgresql__mirror_url | length and repo_postgresql__basic_auth_login is defined and repo_postgresql__basic_auth_login | length %}
-username={{ repo_postgresql__basic_auth_login["username"] }}
-password={{ repo_postgresql__basic_auth_login["password"] }}
-{% endif %}
-
 # PGDG RHEL / Rocky Linux / AlmaLinux Updates Testing common repositories.
 
 [pgdg-common-testing]
@@ -147,7 +130,7 @@ gpgkey=file:///etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL
 repo_gpgcheck = 1
 
 # PGDG RHEL / Rocky Linux / AlmaLinux Updates Testing repositories. (These packages should not be used in production)
-# Available for PostgreSQL 14 and above.
+# Available for PostgreSQL 15 and above.
 
 [pgdg19-updates-testing]
 name=PostgreSQL 19 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch - Updates testing
@@ -184,14 +167,6 @@ repo_gpgcheck = 1
 [pgdg15-updates-testing]
 name=PostgreSQL 15 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch - Updates testing
 baseurl=https://download.postgresql.org/pub/repos/yum/testing/15/redhat/rhel-$releasever-$basearch
-enabled=0
-gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL
-repo_gpgcheck = 1
-
-[pgdg14-updates-testing]
-name=PostgreSQL 14 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch - Updates testing
-baseurl=https://download.postgresql.org/pub/repos/yum/testing/14/redhat/rhel-$releasever-$basearch
 enabled=0
 gpgcheck=1
 gpgkey=file:///etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL
@@ -311,22 +286,6 @@ gpgcheck=1
 gpgkey=file:///etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL
 repo_gpgcheck = 1
 
-[pgdg14-source]
-name=PostgreSQL 14 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch - Source
-baseurl=https://dnf-srpms.postgresql.org/srpms/14/redhat/rhel-$releasever-$basearch
-enabled=0
-gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL
-repo_gpgcheck = 1
-
-[pgdg14-updates-testing-source]
-name=PostgreSQL 14 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch - Source updates testing
-baseurl=https://dnf-srpms.postgresql.org/srpms/testing/14/redhat/rhel-$releasever-$basearch
-enabled=0
-gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL
-repo_gpgcheck = 1
-
 # Debuginfo / debugsource repositories for the common repo
 
 [pgdg-common-debuginfo]
@@ -371,16 +330,8 @@ gpgcheck=1
 gpgkey=file:///etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL
 repo_gpgcheck = 1
 
-[pgdg14-debuginfo]
-name=PostgreSQL 14 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch - Debuginfo
-baseurl=https://dnf-debuginfo.postgresql.org/debug/14/redhat/rhel-$releasever-$basearch
-enabled=0
-gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL
-repo_gpgcheck = 1
-
 # Debuginfo / debugsource packages for testing repos
-# Available for PostgreSQL 14 and above.
+# Available for PostgreSQL 15 and above.
 
 [pgdg19-updates-testing-debuginfo]
 name=PostgreSQL 19 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch - Debuginfo
@@ -417,14 +368,6 @@ repo_gpgcheck = 1
 [pgdg15-updates-testing-debuginfo]
 name=PostgreSQL 15 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch - Debuginfo
 baseurl=https://dnf-debuginfo.postgresql.org/testing/debug/15/redhat/rhel-$releasever-$basearch
-enabled=0
-gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL
-repo_gpgcheck = 1
-
-[pgdg14-updates-testing-debuginfo]
-name=PostgreSQL 14 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch - Debuginfo
-baseurl=https://dnf-debuginfo.postgresql.org/testing/debug/14/redhat/rhel-$releasever-$basearch
 enabled=0
 gpgcheck=1
 gpgkey=file:///etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL
