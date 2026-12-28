@@ -104,6 +104,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:audit**: `audit__admin_space_left_action` takes effect. auditd used `SUSPEND` whatever the variable said, so with the default `EMAIL` it now mails `root` instead of suspending audit logging when disk space runs out.
 * **role:maxmind_geoip**: The GeoLite2 update no longer breaks country lookups in a running Apache, which denied allowed visitors until the next reload, and it recovers from an aborted run.
 * **role:fail2ban**: A ban on a busy web server no longer fails now and then with `ss --kill left the established connections ... open`.
 * **role:librenms**: The poller keeps working when MariaDB runs with `skip_name_resolve = ON`: LibreNMS reaches a local database through its socket.

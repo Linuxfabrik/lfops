@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2024070501
+# 2026122801
 
 #
 # This file controls the configuration of the audit daemon
@@ -23,7 +23,7 @@ space_left_action = {{ audit__space_left_action | d('SYSLOG') }}
 verify_email = yes
 action_mail_acct = {{ audit__action_mail_account | d('root') }}
 admin_space_left = {{ audit__admin_space_left | d(50) }}
-admin_space_left_action = {{ admin_space_left_action | d('SUSPEND') }}
+admin_space_left_action = {{ audit__admin_space_left_action | d('SUSPEND') }}
 disk_full_action = SUSPEND
 disk_error_action = SUSPEND
 use_libwrap = yes
