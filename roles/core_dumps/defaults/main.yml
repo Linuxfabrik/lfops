@@ -2,6 +2,15 @@
 # is managed through the single sysctl path provided by kernel_settings. Override via
 # kernel_settings__sysctl__host_var / __group_var if a non-zero value is ever needed.
 core_dumps__kernel_settings__sysctl__dependent_var:
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.5.4 Ensure fs.suid_dumpable is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.5.3 Ensure fs.suid_dumpable is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.5.4 Ensure fs.suid_dumpable is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.5.4 Ensure fs.suid_dumpable is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.5.4 Ensure fs.suid_dumpable is configured (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.5.3 Ensure suid_dumpable is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.5.4 Ensure fs.suid_dumpable is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.5.4 Ensure fs.suid_dumpable is configured (Automated)
   - name: 'fs.suid_dumpable'
     value: 0
 

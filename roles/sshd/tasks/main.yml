@@ -37,6 +37,27 @@
 
 - block:
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 5.1.2 Ensure access to /etc/ssh/sshd_config is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 5.1.7 Ensure sshd Banner is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 5.1.1 Ensure access to /etc/ssh/sshd_config is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 5.1.9 Ensure sshd Banner is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 5.1.1 Ensure access to /etc/ssh/sshd_config is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 5.1.5 Ensure sshd Banner is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.6.5 Ensure sshd warning Banner is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 5.1.1 Ensure access to /etc/ssh/sshd_config is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 5.1.5 Ensure sshd Banner is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.6.5 Ensure sshd warning Banner is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 5.1.1 Ensure access to /etc/ssh/sshd_config is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 5.1.6 Ensure sshd Banner is configured (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 5.1.1 Ensure access to /etc/ssh/sshd_config is configured (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 5.1.5 Ensure sshd Banner is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.6.5 Ensure sshd warning Banner is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 5.1.1 Ensure access to /etc/ssh/sshd_config is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 5.1.5 Ensure sshd Banner is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.6.5 Ensure sshd warning Banner is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 5.1.1 Ensure access to /etc/ssh/sshd_config is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 5.1.6 Ensure sshd Banner is configured (Automated)
   - name: 'Deploy /etc/ssh/sshd_config'
     ansible.builtin.template:
       backup: true

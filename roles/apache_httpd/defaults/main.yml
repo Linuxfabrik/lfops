@@ -203,25 +203,49 @@ apache_httpd__htpasswd__role_var: []
 apache_httpd__conf_add_default_charset: 'UTF-8'
 apache_httpd__conf_document_root: '/var/www/html'
 apache_httpd__conf_enable_send_file: 'On'
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 6.2 Ensure a Syslog Facility Is Configured for Error Logging (Manual)
 apache_httpd__conf_error_log: 'syslog:local1'  # upstream default: logs/error_log on RHEL, ${APACHE_LOG_DIR}/error.log on Debian / Ubuntu
 apache_httpd__conf_graceful_shutdown_timeout: 3
 apache_httpd__conf_hostname_lookups: 'Off'
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 9.2 Ensure KeepAlive Is Enabled (Automated)
 apache_httpd__conf_keep_alive: 'On'
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 9.4 Ensure KeepAliveTimeout is Set to a Value of 15 or Less (Automated)
 apache_httpd__conf_keep_alive_timeout: 5
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 10.4 Ensure the LimitRequestBody Directive is Set to 102400 or Less but not 0 (Automated)
 apache_httpd__conf_limit_request_body: 102400
-apache_httpd__conf_limit_request_field_size: 8190 # deviating from CIS value (1024), as this is a problem with any modern application which sets cookies in its Header
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 10.3 Ensure the LimitRequestFieldsize Directive is Set to 8190 or Less (Automated)
+apache_httpd__conf_limit_request_field_size: 8190
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 10.2 Ensure the LimitRequestFields Directive is Set to 100 or Less but not 0 (Automated)
 apache_httpd__conf_limit_request_fields: 100
-apache_httpd__conf_limit_request_line: 8190 # deviating from CIS value (512)
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 10.1 Ensure the LimitRequestLine directive is Set to 8190 or less but not 0 (Automated)
+apache_httpd__conf_limit_request_line: 8190
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 6.1 Ensure the Error Log Filename and Severity Level Are Configured Correctly (Automated)
 apache_httpd__conf_log_level: 'notice core:info'  # upstream default: warn
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 9.3 Ensure MaxKeepAliveRequests is Set to a Value of 100 or Greater (Automated)
 apache_httpd__conf_max_keep_alive_requests: 500
 apache_httpd__conf_server_name: 'localhost'
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 9.1 Ensure the TimeOut Is Set to 10 or Less (Automated)
 apache_httpd__conf_timeout: 10
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 5.8 Ensure the HTTP TRACE Method Is Disabled (Automated)
 apache_httpd__conf_trace_enable: 'Off'
 
 # mod_dir
 apache_httpd__mod_dir_directory_index: 'index.html index.htm index.txt'
 
 # mod_headers
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 7.11 Ensure HTTP Strict Transport Security Is Enabled (Manual)
 apache_httpd__mod_headers_strict_transport_security: 'max-age=63072000'
 
 # mod_http2

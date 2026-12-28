@@ -29,4 +29,8 @@ Header always unset Feature-Policy
 # Security Header: Permissions Policy is a new header that allows a site to control which features and APIs can be used in the browser.
 # Do not use "always" here, because otherwise you migth get "There was a duplicate Permissions-Policy header."
 # with some applications.
+{#
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 5.18 Ensure HTTP Header Permissions-Policy is set appropriately (Manual)
+#}
 Header set Permissions-Policy: "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"

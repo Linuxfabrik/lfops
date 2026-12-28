@@ -18,10 +18,8 @@ motd__logo_pty: |+
   |_______ \__|___|  /____//__/\_ \ |__|  (____  /___  /__|  |__|__|_ \
           \/       \/            \/            \/    \/              \/
 
-# CIS:
-# Warning messages inform users who are attempting to login to the system of their legal
-# status regarding the system and must include the name of the organization that owns the
-# system and any monitoring policies that are in place.
+# Names the owner of the system and says that its use is monitored, which is what the CIS
+# Benchmarks ask of a login warning.
 motd__legal_notice: |+
   ************************************************************************
   *                                                                      *

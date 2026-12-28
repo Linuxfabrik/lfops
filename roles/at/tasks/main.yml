@@ -19,8 +19,17 @@
 
 - block:
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 2.4.2.1 Ensure access to at is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 2.4.2.1 Ensure access to at is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 2.4.2.1 Ensure access to at is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 2.4.2.1 Ensure access to at is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 2.4.2.1 Ensure access to at is configured (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 2.4.2.1 Ensure access to at is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 2.4.2.1 Ensure access to at is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 2.4.2.1 Ensure access to at is configured (Automated)
   # With /etc/at.allow in place, at(1) ignores /etc/at.deny and only lets root and the listed
-  # users submit jobs (CIS 2.4.2.1). atd does not check the file, so jobs queued before still run.
+  # users submit jobs. atd does not check the file, so jobs queued before still run.
   - name: 'Deploy /etc/at.allow'
     ansible.builtin.template:
       backup: true

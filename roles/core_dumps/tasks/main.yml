@@ -1,5 +1,13 @@
 - block:
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.5.1 Ensure core file size is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.5.8 Ensure core file size is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.5.1 Ensure core file size is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.5.10 Ensure core file size is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.5.10 Ensure core file size is configured (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.5.4 Ensure core file size is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.5.10 Ensure core file size is configured (Automated)
   - name: 'Deploy /etc/security/limits.d/linuxfabrik-core-dumps.conf'
     ansible.builtin.template:
       backup: true
@@ -20,6 +28,21 @@
       group: 'root'
       mode: 0o755
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.5.9 Ensure systemd-coredump ProcessSizeMax is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.5.10 Ensure systemd-coredump Storage is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.5.9 Ensure systemd-coredump ProcessSizeMax is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.5.10 Ensure systemd-coredump Storage is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.5.9 Ensure systemd-coredump ProcessSizeMax is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.5.10 Ensure systemd-coredump Storage is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.5.11 Ensure systemd-coredump ProcessSizeMax is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.5.12 Ensure systemd-coredump Storage is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.5.11 Ensure systemd-coredump ProcessSizeMax is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.5.12 Ensure systemd-coredump Storage is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.5.11 Ensure systemd-coredump ProcessSizeMax is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.5.12 Ensure systemd-coredump Storage is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.5.11 Ensure systemd-coredump ProcessSizeMax is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.5.12 Ensure systemd-coredump Storage is configured (Automated)
   - name: 'Deploy /etc/systemd/coredump.conf.d/linuxfabrik.conf'
     ansible.builtin.template:
       backup: true

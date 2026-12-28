@@ -42,6 +42,10 @@ selinux__modules__dependent_var: []
 selinux__modules__group_var: []
 selinux__modules__host_var: []
 selinux__modules__role_var: []
+# CIS:
+# * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.3.1.3 Ensure SELinux policy is configured (Automated)
+# * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.3.1.3 Ensure SELinux policy is configured (Automated)
+# * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.3.1.3 Ensure SELinux policy is configured (Automated)
 selinux__policy: 'targeted'
 selinux__ports__combined_var: '{{ (
       selinux__ports__role_var +
@@ -65,4 +69,11 @@ selinux__restorecons__dependent_var: []
 selinux__restorecons__group_var: []
 selinux__restorecons__host_var: []
 selinux__restorecons__role_var: []
+# CIS:
+# * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.3.1.4 Ensure the SELinux mode is not disabled (Automated)
+# * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.3.1.5 Ensure the SELinux mode is enforcing (Automated)
+# * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.3.1.4 Ensure the SELinux mode is not disabled (Automated)
+# * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.3.1.5 Ensure the SELinux mode is enforcing (Automated)
+# * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.3.1.4 Ensure the SELinux mode is not disabled (Automated)
+# * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.3.1.5 Ensure the SELinux mode is enforcing (Automated)
 selinux__state: 'enforcing'

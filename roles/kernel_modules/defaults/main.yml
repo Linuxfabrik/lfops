@@ -9,8 +9,8 @@ kernel_modules__modules__combined_var: '{{ (
 kernel_modules__modules__dependent_var: []
 kernel_modules__modules__group_var: []
 kernel_modules__modules__host_var: []
-# Each entry names why the module is blocked and what stops working. "CIS" marks the
-# modules the CIS Benchmarks recommend disabling. The others are rarely used code that
+# Each entry names why the module is blocked and what stops working. A "CIS:" block lists
+# the recommendations of the CIS Benchmarks an entry follows. The others are rarely used code that
 # an unprivileged user can get loaded, directly or through a user namespace, and that
 # has a history of local privilege escalations. "Not built on RHEL 9/10" means the entry
 # only matters on other distributions such as Debian and Ubuntu. Dependent modules are
@@ -29,7 +29,15 @@ kernel_modules__modules__role_var:
     enabled: false
   - name: 'ah6'
     enabled: false
-  # CIS. Asynchronous Transfer Mode networking. Breaks: ATM network cards and old DSL
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 3.2.1 Ensure atm kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 3.2.5 Ensure atm kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 3.2.1 Ensure atm kernel module is not available (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 3.2.1 Ensure atm kernel module is not available (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 3.2.1 Ensure atm kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 3.2.1 Ensure atm kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 3.2.1 Ensure atm kernel module is not available (Automated)
+  # Asynchronous Transfer Mode networking. Breaks: ATM network cards and old DSL
   # modems that use ATM. Not built on RHEL 10.
   - name: 'atm'
     enabled: false
@@ -37,7 +45,15 @@ kernel_modules__modules__role_var:
   # laptops and workstations.
   - name: 'bluetooth'
     enabled: false
-  # CIS. Controller Area Network bus. Breaks: CAN bus hardware (automotive, industrial).
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 3.2.2 Ensure can kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 3.2.6 Ensure can kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 3.2.2 Ensure can kernel module is not available (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 3.2.2 Ensure can kernel module is not available (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 3.2.2 Ensure can kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 3.2.2 Ensure can kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 3.2.2 Ensure can kernel module is not available (Automated)
+  # Controller Area Network bus. Breaks: CAN bus hardware (automotive, industrial).
   - name: 'can'
     enabled: false
   # Protocols on top of CAN (CVE-2021-3609 for can-bcm). Breaks: CAN bus hardware.
@@ -51,15 +67,42 @@ kernel_modules__modules__role_var:
     enabled: false
   - name: 'can-raw'
     enabled: false
-  # CIS. Compressed read-only filesystem for embedded systems. Breaks: mounting cramfs
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.1.1.1 Ensure cramfs kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.1.1.1 Ensure cramfs kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.1.1.1 Ensure cramfs kernel module is not available (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.1.1.1 Ensure cramfs kernel module is not available (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.1.1.1 Ensure cramfs kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.1.1.1 Ensure cramfs kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.1.1.1 Ensure cramfs kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.1.1.1 Ensure cramfs kernel module is not available (Automated)
+  # Compressed read-only filesystem for embedded systems. Breaks: mounting cramfs
   # images. Not built on RHEL 9/10.
   - name: 'cramfs'
     enabled: false
-  # CIS. Datagram Congestion Control Protocol (CVE-2017-6074). Breaks: applications
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 3.2.3 Ensure dccp kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 3.2.1 Ensure dccp kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 3.2.3 Ensure dccp kernel module is not available (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 3.2.3 Ensure dccp kernel module is not available (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 3.2.3 Ensure dccp kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 3.2.1 Ensure dccp kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 3.2.3 Ensure dccp kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 3.2.3 Ensure dccp kernel module is not available (Automated)
+  # Datagram Congestion Control Protocol (CVE-2017-6074). Breaks: applications
   # using DCCP, practically none. Not built on RHEL 9/10.
   - name: 'dccp'
     enabled: false
-  # CIS. FireWire bus, whose devices get direct memory access. Breaks: FireWire devices
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.1.1.9 Ensure firewire-core kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.1.1.9 Ensure firewire-core kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.1.1.9 Ensure firewire-core kernel module is not available (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.1.1.9 Ensure firewire-core kernel module is not available (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.1.1.9 Ensure firewire-core kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.1.1.11 Ensure firewire-core kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.1.1.9 Ensure firewire-core kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.1.1.9 Ensure firewire-core kernel module is not available (Automated)
+  # FireWire bus, whose devices get direct memory access. Breaks: FireWire devices
   # and storage. Not built on RHEL 9/10.
   - name: 'firewire-core'
     enabled: false
@@ -67,13 +110,40 @@ kernel_modules__modules__role_var:
     enabled: false
   - name: 'firewire-sbp2'
     enabled: false
-  # CIS. Veritas VxFS filesystem. Breaks: mounting VxFS volumes. Not built on RHEL 9/10.
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.1.1.2 Ensure freevxfs kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.1.1.2 Ensure freevxfs kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.1.1.2 Ensure freevxfs kernel module is not available (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.1.1.2 Ensure freevxfs kernel module is not available (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.1.1.2 Ensure freevxfs kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.1.1.2 Ensure freevxfs kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.1.1.2 Ensure freevxfs kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.1.1.2 Ensure freevxfs kernel module is not available (Automated)
+  # Veritas VxFS filesystem. Breaks: mounting VxFS volumes. Not built on RHEL 9/10.
   - name: 'freevxfs'
     enabled: false
-  # CIS. Apple HFS and HFS+ filesystems. Breaks: mounting Mac-formatted disks. Not built
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.1.1.3 Ensure hfs kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.1.1.3 Ensure hfs kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.1.1.3 Ensure hfs kernel module is not available (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.1.1.3 Ensure hfs kernel module is not available (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.1.1.3 Ensure hfs kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.1.1.3 Ensure hfs kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.1.1.3 Ensure hfs kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.1.1.3 Ensure hfs kernel module is not available (Automated)
+  # Apple HFS and HFS+ filesystems. Breaks: mounting Mac-formatted disks. Not built
   # on RHEL 9/10.
   - name: 'hfs'
     enabled: false
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.1.1.4 Ensure hfsplus kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.1.1.4 Ensure hfsplus kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.1.1.4 Ensure hfsplus kernel module is not available (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.1.1.4 Ensure hfsplus kernel module is not available (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.1.1.4 Ensure hfsplus kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.1.1.4 Ensure hfsplus kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.1.1.4 Ensure hfsplus kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.1.1.4 Ensure hfsplus kernel module is not available (Automated)
   - name: 'hfsplus'
     enabled: false
   # IEEE 802.15.4 low-power radio. Breaks: Zigbee / Thread style IoT radio hardware.
@@ -81,7 +151,16 @@ kernel_modules__modules__role_var:
     enabled: false
   - name: 'ieee802154_socket'
     enabled: false
-  # CIS. Flash filesystem for embedded systems. Breaks: mounting JFFS2 images. Not built
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.1.1.5 Ensure jffs2 kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.1.1.5 Ensure jffs2 kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.1.1.5 Ensure jffs2 kernel module is not available (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.1.1.5 Ensure jffs2 kernel module is not available (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.1.1.5 Ensure jffs2 kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.1.1.5 Ensure jffs2 kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.1.1.5 Ensure jffs2 kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.1.1.5 Ensure jffs2 kernel module is not available (Automated)
+  # Flash filesystem for embedded systems. Breaks: mounting JFFS2 images. Not built
   # on RHEL 9/10.
   - name: 'jffs2'
     enabled: false
@@ -120,11 +199,29 @@ kernel_modules__modules__role_var:
   # working.
   - name: 'pptp'
     enabled: false
-  # CIS. Reliable Datagram Sockets (CVE-2010-3904). Breaks: Oracle RAC and other RDS
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 3.2.4 Ensure rds kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 3.2.3 Ensure rds kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 3.2.5 Ensure rds kernel module is not available (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 3.2.4 Ensure rds kernel module is not available (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 3.2.4 Ensure rds kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 3.2.3 Ensure rds kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 3.2.4 Ensure rds kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 3.2.4 Ensure rds kernel module is not available (Automated)
+  # Reliable Datagram Sockets (CVE-2010-3904). Breaks: Oracle RAC and other RDS
   # cluster interconnects. Not built on RHEL 9/10.
   - name: 'rds'
     enabled: false
-  # CIS. Stream Control Transmission Protocol. Breaks: SCTP applications such as telco
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 3.2.5 Ensure sctp kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 3.2.4 Ensure sctp kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 3.2.6 Ensure sctp kernel module is not available (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 3.2.5 Ensure sctp kernel module is not available (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 3.2.5 Ensure sctp kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 3.2.4 Ensure sctp kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 3.2.5 Ensure sctp kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 3.2.5 Ensure sctp kernel module is not available (Automated)
+  # Stream Control Transmission Protocol. Breaks: SCTP applications such as telco
   # signalling (Diameter, SIGTRAN).
   - name: 'sctp'
     enabled: false
@@ -132,7 +229,16 @@ kernel_modules__modules__role_var:
   # `ss`.
   - name: 'sctp_diag'
     enabled: false
-  # CIS. Transparent Inter-Process Communication (CVE-2022-0435). Breaks: TIPC cluster
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 3.2.6 Ensure tipc kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 3.2.2 Ensure tipc kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 3.2.4 Ensure tipc kernel module is not available (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 3.2.6 Ensure tipc kernel module is not available (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 3.2.6 Ensure tipc kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 3.2.2 Ensure tipc kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 3.2.6 Ensure tipc kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 3.2.6 Ensure tipc kernel module is not available (Automated)
+  # Transparent Inter-Process Communication (CVE-2022-0435). Breaks: TIPC cluster
   # messaging.
   - name: 'tipc'
     enabled: false
@@ -142,7 +248,16 @@ kernel_modules__modules__role_var:
   # keep working. Re-enable it in the inventory of hosts that need it.
   - name: 'tun'
     enabled: false
-  # CIS. USB mass storage. Breaks: USB flash drives and USB disks, and booting from a USB
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.1.1.10 Ensure usb-storage kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.1.1.10 Ensure usb-storage kernel module is not available (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.1.1.10 Ensure usb-storage kernel module is not available (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.1.1.10 Ensure usb-storage kernel module is not available (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.1.1.10 Ensure usb-storage kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.1.1.9 Ensure usb-storage kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.1.1.10 Ensure usb-storage kernel module is not available (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.1.1.10 Ensure usb-storage kernel module is not available (Automated)
+  # USB mass storage. Breaks: USB flash drives and USB disks, and booting from a USB
   # or SD card reader (the role refuses to block it while such a disk is attached).
   - name: 'usb-storage'
     enabled: false

@@ -39,6 +39,11 @@
     ProxyRequests Off
     ProxyTimeout {{ item['conf_proxy_timeout'] | d(30) }}
 
+{#
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 9.5 Ensure the Timeout Limits for Request Headers is Set to 40 or Less (Manual)
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 9.6 Ensure Timeout Limits for the Request Body is Set to 20 or Less (Manual)
+#}
     # reqtimeout_module
     # set timeout values for receiving the request headers and/or body from client
     RequestReadTimeout {{ item['conf_request_read_timeout'] | d('header=20-40,MinRate=500 body=20,MinRate=500') }}
@@ -48,10 +53,18 @@
 
 {% if not item['skip_allowed_http_methods'] | d(false) %}
     # limit allowed http request methods
+{#
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 5.7 Ensure HTTP Request Methods Are Restricted (Manual)
+#}
     RewriteCond %{REQUEST_METHOD} !^({{ item['allowed_http_methods'] | d(['GET', 'HEAD', 'OPTIONS']) | join('|') }})
     RewriteRule .* - [redirect=405,last]
 {% endif %}
 
+{#
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 5.9 Ensure Old HTTP Protocol Versions Are Disallowed (Automated)
+#}
     # disable old HTTP protocol versions
     # just allow those ones listed below
     RewriteCond %{THE_REQUEST} !HTTP/1\.1$
@@ -60,6 +73,10 @@
     RewriteRule .* - [forbidden]
 
 {% if not item['allow_requests_without_hostname'] | d(false) %}
+{#
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 5.14 Ensure IP Address Based Requests Are Disallowed (Automated)
+#}
     # requests without a hostname are disallowed
     # the Host header has to be the ServerName or one of the ServerAliases, optionally with a
     # trailing dot and a port. '*' and '?' in a ServerAlias are wildcards, as for Apache.

@@ -1,6 +1,6 @@
 # Ansible Role linuxfabrik.lfops.apache_httpd
 
-This role installs and configures a CIS-compliant [Apache httpd](https://httpd.apache.org/).
+This role installs and configures [Apache httpd](https://httpd.apache.org/), following the CIS Benchmark recommendations.
 
 
 *Available since LFOps `2.0.0`.*
@@ -194,7 +194,7 @@ apache_httpd__conf_server_admin: 'webmaster@example.com'
 * See [ErrorLog](https://httpd.apache.org/docs/2.4/mod/core.html#errorlog).
 * Type: String.
 * Default: `'syslog:local1'`
-* Deviates from the upstream default `logs/error_log` on RHEL and `${APACHE_LOG_DIR}/error.log` on Debian / Ubuntu: the CIS Benchmark wants the server's own log in syslog, where it is processed and monitored along with the system logs, while each vHost keeps its own log file.
+* Deviates from the upstream default `logs/error_log` on RHEL and `${APACHE_LOG_DIR}/error.log` on Debian / Ubuntu: the CIS Benchmark wants the server's own log in syslog, so that it is collected together with the system logs, while each vHost keeps its own log file.
 
 `apache_httpd__conf_graceful_shutdown_timeout`
 
@@ -235,7 +235,7 @@ apache_httpd__conf_server_admin: 'webmaster@example.com'
 
 * See [LimitRequestFieldSize](https://httpd.apache.org/docs/2.4/mod/core.html#limitrequestfieldsize).
 * Type: Number.
-* CIS: Do not set it above `1024` - but this might be too small for any modern application which sets cookies in its Header.
+* CIS: Do not set it above `8190`.
 * Default: `8190`
 
 `apache_httpd__conf_limit_request_fields`
@@ -249,7 +249,7 @@ apache_httpd__conf_server_admin: 'webmaster@example.com'
 
 * See [LimitRequestLine](https://httpd.apache.org/docs/2.4/mod/core.html#limitrequestline).
 * Type: Number.
-* CIS: Do not set it above `512` - but this might be too small for any modern application which sets cookies in its Header.
+* CIS: Do not set it above `8190`.
 * Default: `8190`
 
 `apache_httpd__conf_log_level`

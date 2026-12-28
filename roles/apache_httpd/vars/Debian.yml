@@ -63,6 +63,8 @@ apache_httpd__mods__role_var:
     state: 'present'
     template: 'authz_user'
 
+  # CIS:
+  # * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 2.5 Ensure the Autoindex Module Is Disabled (Automated)
   - filename: 'autoindex'
     enabled: false
     state: 'present'
@@ -123,6 +125,8 @@ apache_httpd__mods__role_var:
     state: 'present'
     template: 'include'
 
+  # CIS:
+  # * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 2.8 Ensure the Info Module Is Disabled (Automated)
   - filename: 'info'
     # mod_info exposes the full config incl. other modules' credentials
     enabled: false
@@ -149,6 +153,8 @@ apache_httpd__mods__role_var:
     state: 'present'
     template: 'lbmethod_heartbeat'
 
+  # CIS:
+  # * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 2.2 Ensure the Log Config Module Is Enabled (Automated)
   - filename: 'log_config'
     enabled: false # module ... is built-in and can''t be loaded'
     state: 'absent'
@@ -269,6 +275,8 @@ apache_httpd__mods__role_var:
     state: 'present'
     template: 'socache_shmcb'
 
+  # CIS:
+  # * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 7.1 Ensure mod_ssl and/or mod_nss Is Installed (Automated)
   - filename: 'ssl'
     enabled: true
     state: 'present'

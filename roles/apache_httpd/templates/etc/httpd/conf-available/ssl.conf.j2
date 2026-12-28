@@ -47,6 +47,10 @@ SSLStaplingReturnResponderErrors off
 # Supports Firefox 63, Android 10.0, Chrome 70, Edge 75, Java 11, OpenSSL 1.1.1, Opera 57, and Safari 12.1
 # Attention: If you disable TLSv1.2 as recommended, check_http or curl will not be able to
 # establish a connection by default
+{#
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 7.4 Ensure the TLSv1.0 and TLSv1.1 Protocols are Disabled (Manual)
+#}
 SSLProtocol -all +TLSv1.2 +TLSv1.3
 
 # Due to the required compatibility with TLS v1.2, we have to define the SSLCipherSuite as an exception

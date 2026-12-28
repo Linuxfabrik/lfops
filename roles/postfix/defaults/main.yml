@@ -13,6 +13,15 @@ postfix__biff: false
 postfix__bounce_queue_lifetime: '5d'
 postfix__compatibility_level: '{{ __postfix__compatibility_level }}'
 postfix__disable_vrfy_command: true  # upstream default: false
+# CIS:
+# * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 2.1.23 Ensure mail transfer agents are configured for local-only mode (Automated)
+# * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 2.1.19 Ensure mail transfer agents are configured for local-only mode (Automated)
+# * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 2.1.21 Ensure mail transfer agents are configured for local-only mode (Automated)
+# * CIS Debian Linux 12 Benchmark v2.0.0: 2.1.2 Ensure mail transfer agents are configured for local-only mode (Automated)
+# * CIS Debian Linux 13 Benchmark v1.1.0: 2.1.22 Ensure mail transfer agents are configured for local-only mode (Automated)
+# * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 2.1.21 Ensure mail transfer agents are configured for local-only mode (Automated)
+# * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 2.1.2 Ensure mail transfer agents are configured for local-only mode (Automated)
+# * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 2.1.22 Ensure mail transfer agents are configured for local-only mode (Automated)
 postfix__inet_interfaces: '127.0.0.1' # fails on machines without IPv6 if set to 'localhost', so set explicitely to the IPv4 localhost address
 postfix__inet_protocols: '{{
     (ansible_facts["default_ipv6"] | d({}) | length > 0) | ternary("all", "ipv4")

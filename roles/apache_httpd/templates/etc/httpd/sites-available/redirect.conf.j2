@@ -31,6 +31,10 @@
 {{ item['raw'] }}
 {% else %}
     RewriteCond %{REQUEST_URI} !^/\.well\-known/acme\-challenge/
+{#
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 7.9 Ensure All Web Content is Accessed via HTTPS (Manual)
+#}
     RewriteRule ^(.*)$ https://%{HTTP_HOST}$1 [redirect=301,last,noescape]
 {% endif %}
 </VirtualHost>

@@ -9,7 +9,7 @@
 - block:
 
   # The role neither installs nor starts cron: LFOps schedules its jobs with systemd timers, and
-  # CIS 2.4.1 only applies where cron is installed. A path that does not exist (no cron on the
+  # the CIS recommendations on cron only apply where cron is installed. A path that does not exist (no cron on the
   # host, or not shipped by the platform) is left alone.
   - name: 'stat {{ item["path"] }}'
     ansible.builtin.stat:
@@ -41,8 +41,17 @@
       path: '/usr/bin/crontab'
     register: '__cron_permissions__crontab_stat_result'
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 2.4.1.9 Ensure access to crontab is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 2.4.1.9 Ensure access to crontab is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 2.4.1.9 Ensure access to crontab is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 2.4.1.9 Ensure access to crontab is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 2.4.1.9 Ensure access to crontab is configured (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 2.4.1.9 Ensure access to crontab is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 2.4.1.9 Ensure access to crontab is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 2.4.1.9 Ensure access to crontab is configured (Automated)
   # With /etc/cron.allow in place, crontab(1) ignores /etc/cron.deny and only lets root and the
-  # listed users manage a personal crontab (CIS 2.4.1.9). crond does not check the file, so
+  # listed users manage a personal crontab. crond does not check the file, so
   # crontabs installed before still run.
   - name: 'Deploy /etc/cron.allow'
     ansible.builtin.template:

@@ -273,7 +273,7 @@ RewriteRule \.(?:jpe?g|gif|png|svg|webp|zip|rar|pdf)$ - [nocase,forbidden,last]
 
 ### HTTP Basic Authentication
 
-CIS: You do not want to use this - it does not meet current security standards for protecting the login credentials and protecting the authenticated session.
+Avoid it, as the CIS Benchmark advises: the credentials travel with every request, merely base64-encoded, and there is no session that could be ended.
 
 ```
 <Location />
@@ -421,7 +421,7 @@ Header set Vary "Origin"
 Header set Expect-CT: "max-age=86400, enforce"
 # Security Header: allows a site to control which features and APIs can be used in the browser
 Header set Permissions-Policy: "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
-# Security Header: controls how much referrer information (sent via the Referer header) should be included with requests
+# Security Header: limits what the Referer header tells other sites
 Header set Referrer-Policy: "strict-origin-when-cross-origin"
 # Security Header: stops a browser from trying to MIME-sniff the content type and forces it to stick with the declared content-type
 Header set X-Content-Type-Options: "nosniff"

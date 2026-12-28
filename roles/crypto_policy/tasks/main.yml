@@ -37,6 +37,11 @@
     register: 'crypto_policy__current_policy_result'
     changed_when: false
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.6.1 Ensure system wide crypto policy is not set to legacy (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.6.1 Ensure system wide crypto policy is not legacy (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.6.7 Ensure system wide crypto policy enables post-quantum algorithms (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.6.1 Ensure system wide crypto policy is not set to legacy (Automated)
   - name: 'update-crypto-policies --set "{{ crypto_policy__policy }}"'
     ansible.builtin.command: 'update-crypto-policies --set "{{ crypto_policy__policy }}"'
     register: '__crypto_policy__set_result'

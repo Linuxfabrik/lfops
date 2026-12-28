@@ -125,7 +125,7 @@ These variables are intended to be used in a host / group variable file in the A
       value: 'kernel.sched_min_granularity_ns,kernel.sched_wakeup_granularity_ns'
     ```
 
-* Deviates from the upstream default `[]`: a host deployed with LFOps should pass the sysctl checks of the CIS Benchmarks without further inventory. On Ubuntu 22.04 the TuneD profile also sets two scheduler sysctls that the 5.15 kernel does not have, and TuneD's own verification would fail on every run (see "How the Role Behaves").
+* Deviates from the upstream default `[]`: a host deployed with LFOps should follow the sysctl recommendations of the CIS Benchmarks without further inventory. On Ubuntu 22.04 the TuneD profile also sets two scheduler sysctls that the 5.15 kernel does not have, and TuneD's own verification would fail on every run (see "How the Role Behaves").
 * Subkeys:
 
     * `name`:

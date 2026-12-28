@@ -137,6 +137,10 @@ innodb_encryption_threads                      = {{ mariadb_server__cnf_innodb_e
 # MariaDB Audit Plugin Options and System Variables
 # https://mariadb.com/kb/en/mariadb-audit-plugin-options-and-system-variables/#server_audit_file_path
 plugin_load_add                                = server_audit
+{#
+# CIS:
+# * CIS MariaDB 10.11 Benchmark v1.0.1: 6.5 Ensure the Audit Plugin Can't be Unloaded (Automated)
+#}
 server_audit                                   = FORCE_PLUS_PERMANENT  # Prohibiting Uninstallation
 server_audit_events                            = "{{ mariadb_server__cnf_server_audit_events }}"
 server_audit_excl_users                        = "{{ mariadb_server__cnf_server_audit_excl_users }}"

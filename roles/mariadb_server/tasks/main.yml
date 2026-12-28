@@ -464,6 +464,8 @@
     when:
       - 'mariadb_server__cnf_ssl_cert__combined_var | length > 0'
 
+  # CIS:
+  # * CIS MariaDB 10.11 Benchmark v1.0.1: 3.7 Ensure SSL Key Files Have Appropriate Permissions (Automated)
   - name: 'chown root:mysql {{ mariadb_server__cnf_ssl_key__combined_var }}; chmod 0640 {{ mariadb_server__cnf_ssl_key__combined_var }}'
     ansible.builtin.file:
       path: '{{ mariadb_server__cnf_ssl_key__combined_var }}'
@@ -690,6 +692,8 @@
     when:
       - 'mariadb_server__admin_user["username"] != "root"'
 
+  # CIS:
+  # * CIS MariaDB 10.11 Benchmark v1.0.1: 7.6 Ensure No Anonymous Accounts Exist (Automated)
   - name: 'Secure installation: Remove anonymous users'
     ansible.mariadb.mariadb_user:
       login_user: '{{ mariadb_server__admin_user["username"] }}'
@@ -699,6 +703,8 @@
       host_all: true
       state: 'absent'
 
+  # CIS:
+  # * CIS MariaDB 10.11 Benchmark v1.0.1: 4.2 Ensure Example or Test Databases are Not Installed on Production Servers (Automated)
   - name: 'Secure installation: Remove test database'
     ansible.mariadb.mariadb_db:
       login_user: '{{ mariadb_server__admin_user["username"] }}'
@@ -747,11 +753,15 @@
       login_unix_socket: '{{ mariadb_server__cnf_socket__combined_var }}'
       query: 'flush privileges;'
 
+  # CIS:
+  # * CIS MariaDB 10.11 Benchmark v1.0.1: 1.5 Ensure Interactive Login is Disabled (Automated)
   - name: 'Secure installation (Linuxfabrik): Ensure interactive login is disabled'
     ansible.builtin.user:
       name: 'mysql'
       shell: '/sbin/nologin'
 
+  # CIS:
+  # * CIS MariaDB 10.11 Benchmark v1.0.1: 3.3 Ensure 'log_error' Has Appropriate Permissions (Automated)
   - name: 'Secure installation (Linuxfabrik): Ensure "log_error" has appropriate permissions'
     ansible.builtin.file:
       path: '{{ mariadb_server__cnf_log_error__combined_var }}'
@@ -760,6 +770,8 @@
       owner: 'mysql'
       group: 'mysql'
 
+  # CIS:
+  # * CIS MariaDB 10.11 Benchmark v1.0.1: 3.4 Ensure 'slow_query_log' Has Appropriate Permissions (Automated)
   - name: 'Secure installation (Linuxfabrik): Ensure "slow_query_log_file" has appropriate permissions'
     ansible.builtin.file:
       path: '{{ mariadb_server__cnf_slow_query_log_file__combined_var }}'
@@ -770,6 +782,8 @@
     when:
       - 'mariadb_server__cnf_slow_query_log__combined_var == "ON"'
 
+  # CIS:
+  # * CIS MariaDB 10.11 Benchmark v1.0.1: 3.6 Ensure 'general_log_file' Has Appropriate Permissions (Automated)
   - name: 'Secure installation (Linuxfabrik): Ensure "general_log_file" has appropriate permissions'
     ansible.builtin.file:
       path: '{{ mariadb_server__cnf_general_log_file__combined_var }}'
@@ -785,6 +799,8 @@
       path: '{{ mariadb_server__cnf_server_audit_file_path }}'
     register: '__mariadb_server__server_audit_file_path_stat'
 
+  # CIS:
+  # * CIS MariaDB 10.11 Benchmark v1.0.1: 3.9 Ensure 'server_audit_file_path' Has Appropriate Permissions (Automated)
   - name: 'Secure installation (Linuxfabrik): Ensure "server_audit_file_path" has appropriate permissions'
     ansible.builtin.file:
       path: '{{ mariadb_server__cnf_server_audit_file_path }}'

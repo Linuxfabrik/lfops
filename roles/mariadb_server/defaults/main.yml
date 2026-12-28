@@ -769,6 +769,8 @@ mariadb_server__cnf_server_audit_file_rotate_now: 'OFF'
 mariadb_server__cnf_server_audit_file_rotate_size: '10M'
 mariadb_server__cnf_server_audit_file_rotations: '9'
 mariadb_server__cnf_server_audit_incl_users: ''
+# CIS:
+# * CIS MariaDB 10.11 Benchmark v1.0.1: 6.4 Ensure Audit Logging Is Enabled (Automated)
 mariadb_server__cnf_server_audit_logging: 'ON'
 mariadb_server__cnf_server_audit_output_type: 'file'
 mariadb_server__cnf_server_audit_query_log_limit: '1024'

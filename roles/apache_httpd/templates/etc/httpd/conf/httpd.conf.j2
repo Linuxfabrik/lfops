@@ -79,7 +79,15 @@ ServerAdmin {{ apache_httpd__conf_server_admin }}
 {% if apache_httpd__conf_server_name %}
 ServerName {{ apache_httpd__conf_server_name }}
 {% endif %}
+{#
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 8.2 Ensure ServerSignature Is Not Enabled (Automated)
+#}
 ServerSignature Off
+{#
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 8.1 Ensure ServerTokens is Set to 'Prod' or 'ProductOnly' (Automated)
+#}
 ServerTokens Prod
 SetEnvIfNoCase Request_URI \.(?:gif|jpe?g|png)$ no-gzip dont-vary
 SetEnvIfNoCase Request_URI \.(?:exe|t?gz|zip|bz2|sit|rar)$ no-gzip dont-vary
@@ -99,6 +107,11 @@ CustomLog {{ apache_httpd__mod_log_config_custom_log }}
 {% endif %}
 
 
+{#
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 4.1 Ensure Access to OS Root Directory Is Denied By Default (Automated)
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 4.3 Ensure OverRide Is Disabled for the OS Root Directory (Automated)
+#}
 <Directory />
     AllowOverride None
     Require all denied
@@ -115,6 +128,10 @@ CustomLog {{ apache_httpd__mod_log_config_custom_log }}
    Require all granted
 </Directory>
 
+{#
+# CIS:
+# * CIS Apache HTTP Server 2.4 Benchmark v2.4.1: 5.10 Ensure Access to .ht* Files Is Restricted (Automated)
+#}
 <Files ".ht*">
    Require all denied
 </Files>

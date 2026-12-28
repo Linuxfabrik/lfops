@@ -280,6 +280,15 @@
       enabled: '{{ aide__service_enabled | bool }}'
     notify: 'aide: update database'
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 6.1.2 Ensure filesystem integrity is regularly checked (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 6.3.2 Ensure filesystem integrity is regularly checked (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 6.1.2 Ensure filesystem integrity is regularly checked (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 6.3.2 Ensure filesystem integrity is regularly checked (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 6.3.2 Ensure filesystem integrity is regularly checked (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 6.3.2 Ensure filesystem integrity is regularly checked (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 6.3.2 Ensure filesystem integrity is regularly checked (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 6.3.2 Ensure filesystem integrity is regularly checked (Automated)
   - name: 'systemctl {{ aide__timer_enabled | bool | ternary("enable", "disable") }} aidecheck.timer'
     ansible.builtin.service:
       name: 'aidecheck.timer'

@@ -24,6 +24,15 @@
 
 - block:
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 2.3.1 Ensure time synchronization is in use (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 2.3.1 Ensure time synchronization is in use (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 2.3.1 Ensure time synchronization is in use (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 2.3.1.1 Ensure a single time synchronization daemon is in use (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 2.3.1.1 Ensure a single time synchronization daemon is in use (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 2.3.1.1 Ensure a single time synchronization daemon is in use (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 2.3.1.1 Ensure a single time synchronization daemon is in use (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 2.3.1.1 Ensure a single time synchronization daemon is in use (Automated)
   - name: 'Install chrony'
     ansible.builtin.package:
       name: 'chrony'
@@ -32,6 +41,15 @@
     retries: 3 # ride out a brief outage of the package repository
     delay: 10
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 2.3.2 Ensure chrony is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 2.3.2 Ensure chrony is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 2.3.2 Ensure chrony is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 2.3.3.1 Ensure chrony is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 2.3.3.1 Ensure chrony is configured (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 2.3.3.1 Ensure chrony is configured with authorized timeserver (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 2.3.3.1 Ensure chrony is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 2.3.3.1 Ensure chrony is configured (Automated)
   # the template mirrors the target path, which differs between the RedHat and Debian families
   - name: 'Deploy {{ __chrony__conf_path }}'
     ansible.builtin.template:
@@ -65,6 +83,12 @@
 
 - block:
 
+  # CIS:
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 2.3.3.3 Ensure chrony is enabled and running (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 2.3.3.3 Ensure chrony is enabled and running (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 2.3.3.3 Ensure chrony is enabled and running (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 2.3.3.3 Ensure chrony is enabled and running (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 2.3.3.3 Ensure chrony is enabled and running (Automated)
   - name: 'systemctl {{ chrony__service_enabled | bool | ternary("enable", "disable") }} {{ __chrony__service_name }}'
     ansible.builtin.systemd:
       name: '{{ __chrony__service_name }}'

@@ -367,6 +367,15 @@ aide__rules__role_var:
     attributes: 'NORMAL'
   - path: '/etc/aide.conf$'
     attributes: 'NORMAL'
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 6.1.3 Ensure cryptographic mechanisms are used to protect the integrity of audit tools (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 6.3.3 Ensure cryptographic mechanisms are used to protect the integrity of audit tools (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 6.1.3 Ensure cryptographic mechanisms are used to protect the integrity of audit tools (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 6.3.3 Ensure cryptographic mechanisms are used to protect the integrity of audit tools (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 6.3.3 Ensure cryptographic mechanisms are used to protect the integrity of audit tools (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 6.3.3 Ensure cryptographic mechanisms are used to protect the integrity of audit tools (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 6.3.3 Ensure cryptographic mechanisms are used to protect the integrity of audit tools (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 6.3.3 Ensure cryptographic mechanisms are used to protect the integrity of audit tools (Automated)
   # Not in the shipped list. The CIS benchmarks want the audit tools checked with these
   # attributes, spelled out, since their audit scripts look for each attribute name on the
   # rule line. aide never walks below the /sbin symlink of a usrmerged system, so only the

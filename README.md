@@ -769,3 +769,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 ## License
 
 [The Unlicense](https://unlicense.org/)
+
+CIS Benchmarks is a trademark of the Center for Internet Security. This project is not affiliated with or endorsed by CIS.

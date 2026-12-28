@@ -1,5 +1,14 @@
 - block:
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 6.2.2.1 Ensure rsyslog is installed (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 6.1.2.1 Ensure rsyslog is installed (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 6.2.3.1 Ensure rsyslog is installed (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 6.1.2.1 Ensure rsyslog is installed (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 6.1.2.1 Ensure rsyslog is installed (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 6.1.2.1 Ensure rsyslog is installed (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 6.1.2.1 Ensure rsyslog is installed (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 6.1.2.1 Ensure rsyslog is installed (Automated)
   - name: 'Install rsyslog'
     ansible.builtin.package:
       name: 'rsyslog'
@@ -50,6 +59,15 @@
 # deployed configuration and the restart handler can skip the redundant bounce.
 - block:
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 6.2.2.2 Ensure rsyslog service is enabled and active (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 6.1.2.2 Ensure rsyslog service is enabled and active (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 6.2.3.2 Ensure rsyslog service is enabled and active (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 6.1.2.2 Ensure rsyslog service is enabled and active (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 6.1.2.2 Ensure rsyslog service is enabled and active (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 6.1.2.2 Ensure rsyslog service is enabled and active (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 6.1.2.2 Ensure rsyslog service is enabled and active (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 6.1.2.2 Ensure rsyslog service is enabled and active (Automated)
   - name: 'systemctl {{ rsyslog__service_enabled | bool | ternary("enable", "disable") }} rsyslog.service'
     ansible.builtin.systemd:
       name: 'rsyslog.service'

@@ -1,5 +1,22 @@
 - block:
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.7.2 Ensure /etc/issue is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.7.5 Ensure access to /etc/issue is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.7.2 Ensure /etc/issue is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.7.5 Ensure access to /etc/issue is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.7.2 Ensure /etc/issue is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.7.5 Ensure access to /etc/issue is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.6.2 Ensure /etc/issue is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.6.7 Ensure access to /etc/issue is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.6.2 Ensure /etc/issue is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.6.7 Ensure access to /etc/issue is configured (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.6.2 Ensure /etc/issue is configured (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.6.5 Ensure access to /etc/issue is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.6.2 Ensure /etc/issue is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.6.7 Ensure access to /etc/issue is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.6.2 Ensure /etc/issue is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.6.7 Ensure access to /etc/issue is configured (Automated)
   - name: 'Ensure login warning banner is configured properly'
     ansible.builtin.copy:
       content: '{{ motd__logo_tty ~ motd__legal_notice }}'
@@ -8,6 +25,23 @@
       group: 'root'
       mode: 0o644
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.7.3 Ensure /etc/issue.net is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.7.6 Ensure access to /etc/issue.net is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.7.3 Ensure /etc/issue.net is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.7.6 Ensure access to /etc/issue.net is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.7.3 Ensure /etc/issue.net is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.7.6 Ensure access to /etc/issue.net is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.6.3 Ensure /etc/issue.net is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.6.8 Ensure access to /etc/issue.net is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.6.3 Ensure /etc/issue.net is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.6.8 Ensure access to /etc/issue.net is configured (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.6.3 Ensure /etc/issue.net is configured (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.6.6 Ensure access to /etc/issue.net is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.6.3 Ensure /etc/issue.net is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.6.8 Ensure access to /etc/issue.net is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.6.3 Ensure /etc/issue.net is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.6.8 Ensure access to /etc/issue.net is configured (Automated)
   - name: 'Ensure remote login warning banner is configured properly'
     ansible.builtin.copy:
       content: '{{ motd__logo_pty ~ motd__legal_notice }}'
@@ -16,6 +50,23 @@
       group: 'root'
       mode: 0o644
 
+  # CIS:
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.7.1 Ensure /etc/motd is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.7.4 Ensure access to /etc/motd is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.7.1 Ensure /etc/motd is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.7.4 Ensure access to /etc/motd is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.7.1 Ensure /etc/motd is configured (Automated)
+  # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.7.4 Ensure access to /etc/motd is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.6.1 Ensure /etc/motd is configured (Automated)
+  # * CIS Debian Linux 12 Benchmark v2.0.0: 1.6.6 Ensure access to /etc/motd is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.6.1 Ensure /etc/motd is configured (Automated)
+  # * CIS Debian Linux 13 Benchmark v1.1.0: 1.6.6 Ensure access to /etc/motd is configured (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.6.1 Ensure /etc/motd is configured (Automated)
+  # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 1.6.4 Ensure access to /etc/motd is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.6.1 Ensure /etc/motd is configured (Automated)
+  # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 1.6.6 Ensure access to /etc/motd is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.6.1 Ensure /etc/motd is configured (Automated)
+  # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 1.6.6 Ensure access to /etc/motd is configured (Automated)
   - name: 'rm -f /etc/motd'
     ansible.builtin.file:
       path: '/etc/motd'
