@@ -76,6 +76,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:crypto_policy**: SSH no longer offers the `umac-128` MACs, as the CIS Benchmarks for RHEL 8 and RHEL 10 recommend. `hmac-sha2-256` and `hmac-sha2-512` remain.
 * **role:gitlab_ce**: The dump unit and timer have their own tag `gitlab_ce:dump` and are no longer deployed by `gitlab_ce:configure`.
 * **role:system_update**: On RHEL, updates that dnf cannot resolve are retried for up to 30 minutes, then installed without the affected packages.
 * The dump services record their last successful run in `/var/lib/<name>-dump/last-success` for monitoring (**all roles with a dump service**: bitwarden_server, gitlab_ce, influxdb, ...).

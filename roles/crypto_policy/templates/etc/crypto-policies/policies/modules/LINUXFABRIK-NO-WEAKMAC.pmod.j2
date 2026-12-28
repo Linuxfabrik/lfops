@@ -1,12 +1,13 @@
 # {{ ansible_managed }}
-# 2026122801
+# 2026122802
 
 # CIS:
 # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.6.3 Ensure system wide crypto policy macs are configured (Automated)
 # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.6.3 Ensure system wide crypto policy macs are configured (Automated)
 # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.6.3 Ensure system wide crypto policy macs are configured (Automated)
 
-# Removes the MACs with a 64-bit tag, which leaves too little margin against a forged
-# message.
+# Removes the MACs the benchmarks consider weak: those with a 64-bit tag (RHEL 9
+# benchmark) and UMAC-128 (RHEL 8 and RHEL 10 benchmarks). One module serves all
+# releases, so it removes both.
 
-mac = -*-64*
+mac = -*-64* -*-128*
