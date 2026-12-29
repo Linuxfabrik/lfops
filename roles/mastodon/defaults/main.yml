@@ -136,6 +136,8 @@ mastodon__podman_containers__containers__dependent_var:
       Volume={{ mastodon__user_home_directory }}/public/system:/mastodon/public/system:z
     raw_service: |
       Restart=always
+      # the first start pulls the image
+      TimeoutStartSec=900
     user: 'mastodon'
     state: '{{ mastodon__container_state }}'
     enabled: '{{ mastodon__container_enabled }}'
@@ -160,6 +162,8 @@ mastodon__podman_containers__containers__dependent_var:
       UserNS=keep-id:uid=991,gid=991
     raw_service: |
       Restart=always
+      # the first start pulls the image
+      TimeoutStartSec=900
     user: 'mastodon'
     state: '{{ mastodon__container_state }}'
     enabled: '{{ mastodon__container_enabled }}'
@@ -185,6 +189,8 @@ mastodon__podman_containers__containers__dependent_var:
       Volume={{ mastodon__user_home_directory }}/public/system:/mastodon/public/system:z
     raw_service: |
       Restart=always
+      # the first start pulls the image
+      TimeoutStartSec=900
     user: 'mastodon'
     state: '{{ mastodon__container_state }}'
     enabled: '{{ mastodon__container_enabled }}'

@@ -121,6 +121,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 * **role:nextcloud**: A fresh installation on Debian and Ubuntu no longer fails at the first `occ` call because the PHP XML extension is missing.
 * **role:blocky**: The role runs on Debian and Ubuntu instead of aborting with `No package matching 'bind-utils' is available`.
 * **role:clamav**: On Debian, clamd is running after the first run; it used to stay down until the second run whenever the signature database was still downloading.
+* **role:mastodon**: The first start of the containers no longer times out on hosts where pulling the images takes longer than 90 seconds.
 * **role:moodle**: Installing an older Moodle branch such as 4.5 no longer aborts with `Could not find the latest Moodle version`.
 * **playbook:setup_moodle**: On RHEL 10, the playbook no longer aborts with `No package python3-passlib available`.
 * **role:clamav**: The ClamAV logs are rotated again; logrotate rejected the deployed configuration.
