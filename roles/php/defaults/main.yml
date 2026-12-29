@@ -502,8 +502,10 @@ php__modules__group_var: []
 php__modules__host_var: []
 php__modules__role_var:
   Debian:
+    # OPcache is compiled into PHP from 8.5 on, and there is no php8.5-opcache package to install.
+    # Verified against the sury repository for Debian 13.
     - name: 'php{{ __php__installed_version }}-opcache'
-      state: 'present'
+      state: '{{ (__php__installed_version is version("8.5", "<")) | ternary("present", "absent") }}'
   RedHat:
     - name: 'php-opcache'
       state: 'present'
