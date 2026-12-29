@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Breaking Changes
 
 * **role:sshd**: On Debian and Ubuntu, sshd no longer offers the cipher `chacha20-poly1305` nor any MAC other than `hmac-sha2-256` and `hmac-sha2-512`, like RHEL hosts with the `crypto_policy` role. Current SSH clients are not affected. For a client that needs another algorithm, set `Ciphers` or `MACs` in a file in `/etc/ssh/sshd_config.d/`.
+* **role:crypto_policy**: SSH no longer uses the MACs `hmac-sha1` and `umac-128`, on the server and for outgoing connections from the host. Current SSH clients and servers are not affected. For old devices that know no `hmac-sha2` MAC, set `crypto_policy__policy` without `LINUXFABRIK-NO-WEAKMAC`.
 * **role:fail2ban**: On hosts that run Grafana behind their own Apache, the role enables the `grafana-login` jail, which bans a client for 8 hours after 5 failed Grafana logins within 10 minutes. To keep it off, add `z10-grafana-login` with `state: 'absent'` to `fail2ban__jails__host_var` or `fail2ban__jails__group_var`. A reverse proxy in front of Grafana gets the jail from the inventory.
 * **role:snmp**: `snmp__rocommunity` is mandatory, and `public` and `private` are refused. Inventories that relied on the default `mypublic` have to set a community, and pollers have to use it. snmpd no longer answers `public`, so monitoring that queries with `public` (e.g. uptime checks) has to switch to the configured community.
 * **role:uptimerobot**: The tags of the resources are in the plural like the `uptimerobot__*` variables: `uptimerobot:alert_contacts`, `:monitors`, `:mwindows` and `:psps`. A run with one of the former singular tags skips the tasks without a warning, so change the tags in scripts and notes.
@@ -77,7 +78,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-* **role:crypto_policy**: SSH no longer offers the `umac-128` MACs, as the CIS Benchmarks for RHEL 8 and RHEL 10 recommend. `hmac-sha2-256` and `hmac-sha2-512` remain.
 * **role:gitlab_ce**: The dump unit and timer have their own tag `gitlab_ce:dump` and are no longer deployed by `gitlab_ce:configure`.
 * **role:system_update**: On RHEL, updates that dnf cannot resolve are retried for up to 30 minutes, then installed without the affected packages.
 * The dump services record their last successful run in `/var/lib/<name>-dump/last-success` for monitoring (**all roles with a dump service**: bitwarden_server, gitlab_ce, influxdb, ...).

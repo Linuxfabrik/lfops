@@ -44,13 +44,13 @@
           changed_when: false
 
         # mlkem768x25519-sha256 comes from the PQ sub-policy on RHEL 9 and from DEFAULT on RHEL 10.
-        # The ciphers and MACs show the LINUXFABRIK-SSH-* sub-policies.
-        - name: 'Assert that sshd prefers the hybrid post-quantum key exchange and drops CBC, ChaCha20 and EtM'
+        # The ciphers show the LINUXFABRIK-SSH-* sub-policies, the MACs these and LINUXFABRIK-NO-WEAKMAC.
+        - name: 'Assert that sshd prefers the hybrid post-quantum key exchange, drops CBC and ChaCha20 and keeps the HMAC-SHA2 MACs only'
           ansible.builtin.assert:
             that:
               - '__molecule__sshd_kex[0] == "mlkem768x25519-sha256"'
               - '__molecule__sshd_ciphers | select("search", "-cbc|chacha20") | list | length == 0'
-              - '__molecule__sshd_macs | select("search", "-etm@") | list | length == 0'
+              - '__molecule__sshd_macs | sort == ["hmac-sha2-256", "hmac-sha2-512"]'
             fail_msg: '{{ __molecule__sshd_effective_config_result["stdout_lines"]
                 | select("search", "^(ciphers|kexalgorithms|macs) ") | list }}'
           vars:

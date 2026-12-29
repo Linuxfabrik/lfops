@@ -1,13 +1,20 @@
 # {{ ansible_managed }}
-# 2026122802
+# 2026122803
 
 # CIS:
 # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 1.6.3 Ensure system wide crypto policy macs are configured (Automated)
+# * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 5.1.17 Ensure sshd MACs are configured (Automated)
 # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 1.6.3 Ensure system wide crypto policy macs are configured (Automated)
+# * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 5.1.7 Ensure sshd MACs are configured (Automated)
 # * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 1.6.3 Ensure system wide crypto policy macs are configured (Automated)
+# * CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1: 5.1.15 Ensure sshd MACs are configured (Automated)
 
 # Removes the MACs the benchmarks consider weak: those with a 64-bit tag (RHEL 9
 # benchmark) and UMAC-128 (RHEL 8 and RHEL 10 benchmarks). One module serves all
-# releases, so it removes both.
+# releases, so it removes both. For SSH, HMAC-SHA1 goes as well, as the RHEL 10
+# benchmark recommends; Kerberos keeps it.
+# Verified with crypto-policies 20230731 on Rocky 8, 20260714 on Rocky 9 and 20260811
+# on Rocky 10.
 
 mac = -*-64* -*-128*
+mac@SSH = -HMAC-SHA1*
