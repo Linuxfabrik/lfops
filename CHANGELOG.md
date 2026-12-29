@@ -117,6 +117,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:blocky**: The role runs on Debian and Ubuntu instead of aborting with `No package matching 'bind-utils' is available`.
+* **role:blocky**: A run without `blocky__config_yml` deploys the sample configuration instead of aborting with an undefined variable.
 * **role:libmaxminddb**: On RHEL 10, the build no longer fails with `Can't locate FindBin.pm`.
 * **playbook:haveged**: The playbook enables EPEL on RHEL, without which haveged could not be installed.
 * **role:fail2ban**: `apache-404`, `apache-dos`, `grafana-login` and `wordpress-login` missed requests of users with a space in their name.
