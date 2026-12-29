@@ -27,6 +27,7 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 ## Requirements
 
 * Attention: Moodle has very specific version requirements regarding PHP and Redis. See https://moodledev.io/general/development/policies/php.
+* Moosh needs PHP 8.3 or later, which rules it out for Moodle 4.1.
 
 
 ## Tags
@@ -255,23 +256,23 @@ This role supports the administration of Moodle using Moosh. This is done by def
 
 `moodle__moosh_commands`
 
-* List of commands that Moosh should execute.
+* List of commands that Moosh should execute. A command that changes something needs `--run`, without it Moosh only shows what it would do.
 * Type: List of strings.
 * Default: `[]`
 
 `moodle__moosh_download_url`
 
-* Moosh download URL on moodle.org.
+* Download URL of the Moosh PHP archive (`moosh.phar`). The default follows the upstream release, which is a rolling one; point it to a copy of your own to pin a version.
 * Type: String.
-* Default: `'https://moodle.org/plugins/download.php/34835/moosh_moodle45_2025020800.zip'`
+* Default: `'https://github.com/tmuras/moosh/releases/download/phar-latest/moosh.phar'`
 
 Example:
 ```yaml
 # optional
 moodle__moosh_commands:
-  - 'user-create --firstname=Linus --lastname=Löffel --city=Zurich --country=Switzerland linus'
-  - 'user-list --sort'
-moodle__moosh_download_url: 'https://moodle.org/plugins/download.php/34835/moosh_moodle45_2025020800.zip'
+  - 'user:create --firstname=Linus --lastname=Löffel --city=Zurich --country=CH --email=linus@example.com --run linus'
+  - 'user:list --limit=10'
+moodle__moosh_download_url: 'https://github.com/tmuras/moosh/releases/download/phar-latest/moosh.phar'
 ```
 
 
