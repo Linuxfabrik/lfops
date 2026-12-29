@@ -186,6 +186,17 @@
       content: '{{ lookup("ansible.builtin.template", "etc/credstore/open-integration-engine-mirth.properties.j2") }}'
     notify: 'open_integration_engine: systemctl restart open-integration-engine-container.service'
 
+  # /usr/local/libexec is missing on Debian before trixie and Ubuntu before 26.04, and the
+  # deployment below fails with "Destination directory /usr/local/libexec does not exist".
+  # Verified on Ubuntu 24.04.
+  - name: 'mkdir -p /usr/local/libexec'
+    ansible.builtin.file:
+      path: '/usr/local/libexec'
+      state: 'directory'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
   - name: 'Deploy /usr/local/libexec/open-integration-engine-properties'
     ansible.builtin.template:
       backup: true

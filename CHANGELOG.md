@@ -118,6 +118,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:hapi_fhir**, **role:open_integration_engine**: Both roles install on Ubuntu 24.04, where `/usr/local/libexec` does not exist by default.
 * **role:repo_proxysql**: The repository verifies on Ubuntu 26.04; apt ignored the signing key there.
 * **role:graylog_datanode**: The Graylog playbooks no longer abort on Ubuntu 24.04 and later while verifying the kernel settings; `vm.max_map_count` is set to 1048576 instead of 262144 on all systems.
 * **role:kvm_host**: Installs on Ubuntu 26.04, which has no `qemu-kvm` package.
