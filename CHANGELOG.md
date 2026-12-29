@@ -119,6 +119,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 * **role:repo_debian_base**: Supports Ubuntu 22.04, 24.04 and 26.04.
+* **role:repo_redis**: Deploys the signing key Redis has used since 2026-12-16; the role failed with `HTTP Error 403` since Redis revoked the old one. Rerun it on existing Debian and Ubuntu hosts, otherwise `apt update` rejects the repository.
 * **role:nextcloud**: A fresh installation on Debian and Ubuntu no longer fails at the first `occ` call because the PHP XML extension is missing.
 * **role:icingaweb2**: On Debian with the Sury repository and a pinned `php__version`, Icinga Web no longer aborts with `Class "Pdo\Mysql" not found`; the role installs the PHP extensions for the pinned version.
 * **role:php**: On Debian and Ubuntu, PHP 8.5 installs instead of aborting with `No package matching 'php8.5-opcache' is available`.
