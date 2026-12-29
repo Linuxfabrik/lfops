@@ -119,6 +119,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 * **role:repo_debian_base**: Supports Ubuntu 22.04, 24.04 and 26.04.
+* **role:fail2ban**: fail2ban starts on Debian 12 hosts without rsyslog; the sshd jail reads the journal instead of the missing `/var/log/auth.log`.
 * **role:freeipa_client**: The role enrolls Ubuntu 26.04 hosts, and no longer fails with `'freeipa_server__ipa_admin_password' is undefined` on hosts that set `freeipa_client__ipa_admin_user` themselves.
 * **role:repo_redis**: Deploys the signing key Redis has used since 2026-12-16; the role failed with `HTTP Error 403` since Redis revoked the old one. Rerun it on existing Debian and Ubuntu hosts, otherwise `apt update` rejects the repository.
 * **role:nextcloud**: A fresh installation on Debian and Ubuntu no longer fails at the first `occ` call because the PHP XML extension is missing.
