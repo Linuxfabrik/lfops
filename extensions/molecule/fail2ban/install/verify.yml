@@ -100,7 +100,8 @@
     # The apache-* jails are the ones fail2ban ships in jail.conf; the role only sets their
     # logpath. The file list of the running jail shows the server reads the log of the virtual
     # host that prepare.yml created, which the *error_log / *access_log of jail.conf would miss.
-    # apache-badbots and apache-dos come from install/inventory and run everywhere, the others only where the role enables its Apache jails.
+    # apache-dos comes from install/inventory and runs everywhere, the others only where the
+    # role enables its Apache jails.
     - name: 'fail2ban-client status {{ item["jail"] }}'
       ansible.builtin.command: 'fail2ban-client status {{ item["jail"] }}'
       register: '__molecule__fail2ban_apache_status_result'
@@ -112,9 +113,6 @@
           log: 'access'
         - jail: 'apache-auth'
           log: 'error'
-        - jail: 'apache-badbots'
-          log: 'access'
-          inventory: true
         - jail: 'apache-dos'
           log: 'access'
           inventory: true
@@ -157,7 +155,7 @@
         - 'not __molecule__fail2ban_apache_jails_expected | bool'
 
     # The role sets no maxretry or bantime for these jails, so the server has to run with the
-    # values of jail.conf: maxretry 2 for apache-overflows, bantime 48h for apache-badbots.
+    # values of jail.conf: maxretry 2 for apache-overflows.
     # Anything else means a template still overrides what fail2ban ships.
     - name: 'fail2ban-client get {{ item["jail"] }} {{ item["option"] }}'
       ansible.builtin.command: 'fail2ban-client get {{ item["jail"] }} {{ item["option"] }}'
@@ -165,16 +163,13 @@
       changed_when: false
       check_mode: false
       loop:
-        - jail: 'apache-badbots'
-          option: 'bantime'
-          expected: 172800
         - jail: 'apache-overflows'
           option: 'maxretry'
           expected: 2
       loop_control:
         label: '{{ item["jail"] }} {{ item["option"] }}'
       when:
-        - 'item["jail"] == "apache-badbots" or __molecule__fail2ban_apache_jails_expected | bool'
+        - '__molecule__fail2ban_apache_jails_expected | bool'
 
     - name: 'Assert the apache-* jails use the values of jail.conf'
       ansible.builtin.assert:
@@ -313,8 +308,7 @@
     # A burst as a scanner causes it: plain HTTP on the HTTPS port, which Apache answers with a
     # 400 and logs in the access log only, mixed with a probe for /.git. 20 client errors within
     # 10 minutes are the maxretry of the role default. The ban proves the jail reads the access
-    # log of the virtual host with the filter of the role, and counts the codes of install/inventory
-    # together.
+    # log of the virtual host with the filter of the role, and counts the codes together.
     - name: 'Append 20 client errors from 198.51.100.22 to the access log of the virtual host'
       ansible.builtin.shell:
         cmd: |-
@@ -628,9 +622,9 @@
       loop_control:
         label: '{{ item["item"]["label"] }}'
 
-    # The apache-4xx filter reads the same LogFormats and counts the status codes that
-    # install/inventory sets. It must not count a 401, the regular first answer to a client that logs in, nor a
-    # 408. Apache logs a quote in %u or in the request line as \", and a space in %u as it is;
+    # The apache-4xx filter reads the same LogFormats and counts the status codes of the role
+    # default: 400, 401, 403, 404 and 429. It must not count another 4xx, such as a 405, a 408
+    # or a 414. Apache logs a quote in %u or in the request line as \", and a space in %u as it is;
     # neither may hide a response, fake one, or make the filter take another field as the
     # client. The lines are what httpd 2.4.62 logged on Rocky 9.
     - name: 'fail2ban-regex --out ip apache-4xx against {{ item["label"] }}'
@@ -659,10 +653,10 @@
           ip: '198.51.100.93'
         - label: 'a 405 in the vhost_common format'
           line: 'www.example.com 198.51.100.94 - - [29/Dec/2026:00:04:37 +0100] "CONNECT example.com:443 HTTP/1.1" 405 224'
-          ip: '198.51.100.94'
+          ip: ''
         - label: 'a 414 in the vhost_common format with an IP address as ServerName'
           line: '192.0.2.73 198.51.100.95 - - [29/Dec/2026:00:04:37 +0100] "GET /aaaa HTTP/1.1" 414 248'
-          ip: '198.51.100.95'
+          ip: ''
         - label: 'a 429 from an IPv6 client'
           line: '2001:db8::96 - - [29/Dec/2026:00:04:37 +0100] "GET /api HTTP/1.1" 429 5 "-" "curl/8"'
           ip: '2001:db8::96'
@@ -677,7 +671,7 @@
           ip: '198.51.100.99'
         - label: 'a 401 without credentials'
           line: '198.51.100.100 - - [29/Dec/2026:00:04:37 +0100] "GET /secret/x HTTP/1.1" 401 381 "-" "curl/8"'
-          ip: ''
+          ip: '198.51.100.100'
         - label: 'a request timeout'
           line: '198.51.100.101 - - [29/Dec/2026:00:04:37 +0100] "-" 408 - "-" "-"'
           ip: ''

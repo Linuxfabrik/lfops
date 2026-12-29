@@ -47,7 +47,7 @@ Applications answer with these codes in normal operation as well, so the jail ca
 * 404 is what package managers, mirrors and browsers get by the hundreds from a download or package server, and what a page with dead links causes.
 * 429 goes to a client the application already throttles.
 
-On a host with such an application, count per client address how often the codes occur within `fail2ban__jail_apache_4xx_findtime` in the existing access logs. Then raise `fail2ban__jail_apache_4xx_maxretry`, take the code out of `fail2ban__filter_apache_4xx_codes`, exclude paths or authenticated users with `fail2ban__filter_apache_4xx_ignoreregex`, or add the addresses of known clients to `fail2ban__jail_default_ignoreip`. To switch the jail off, add `z10-apache-4xx` with `state: 'absent'` to `fail2ban__jails__host_var` or `fail2ban__jails__group_var`. 405 and 414 are rare and 408 is the answer to a connection that sends no request in time, so they are not in the default.
+On a host with such an application, count per client address how often the codes occur within `fail2ban__jail_apache_4xx_findtime` in the existing access logs. Then raise `fail2ban__jail_apache_4xx_maxretry`, take the code out of `fail2ban__filter_apache_4xx_codes`, exclude paths or authenticated users with `fail2ban__filter_apache_4xx_ignoreregex`, or add the addresses of known clients to `fail2ban__jail_default_ignoreip`. To switch the jail off, add `z10-apache-4xx` with `state: 'absent'` to `fail2ban__jails__host_var` or `fail2ban__jails__group_var`. The other 4xx status codes are not in the default: they are rare, answer working clients (WebDAV, uploads, range and conditional requests, a browser connection that sends no request in time), or httpd does not send them itself. The comment in `/etc/fail2ban/filter.d/apache-4xx.conf` gives the reason for each code.
 
 Where the role enables its Apache jails and the host also has `/var/log/grafana`, it enables the `grafana-login` jail as well, which covers a Grafana behind the Apache of the same host. A reverse proxy in front of a Grafana on another host gets the jail from the inventory (see the example below). The jail counts every `POST` to a path ending in `/login` that Apache answers with a 401, so on a proxy it also bans failed logins to other applications that answer this way. It reads the Apache access log because the log of Grafana takes the client address from the `X-Forwarded-For` header, which the client can set to any address.
 
@@ -56,8 +56,6 @@ A ban of an HTTP jail (`apache-*`, `grafana-login`, `php-url-fopen`, `wordpress-
 The `apache-dos` template is not enabled by default. It bans a client that sends more than 600 requests within 10 seconds for 5 minutes, and doubles the duration with each further ban of the same address, up to one day. Its firewall rule only blocks new connections, so that a flood of connections does not keep the httpd workers waiting until `Timeout` even if `ss --kill` fails. The template sets its own `action`, so `fail2ban__jail_default_action` does not apply to it, and blocking only new connections needs an `nftables-*` or `iptables-*` banaction in `fail2ban__jail_default_banaction`. To change a single value, keep `z10-apache-dos` and add a jail file that is read after it with only that value (see the example below).
 
 The `apache-404` template is not enabled by default. It only counts 404 responses, within a much shorter time than `apache-4xx`.
-
-The `apache-badbots` template is not enabled by default: it matches against a list of user agents (2013) that fail2ban no longer maintains.
 
 The role deploys `skip_if_nologs = true`, so a jail whose `logpath` matches no file is skipped instead of keeping fail2ban from starting with all its other jails, for example on an Apache host before the first vHost is deployed. This needs fail2ban 1.1.1 or newer; older releases ignore the option, and there such a jail still keeps fail2ban from starting.
 
@@ -76,7 +74,6 @@ On the Red Hat family, the playbook deploys the Linuxfabrik repository, which se
 
 * The Apache jails are enabled when fail2ban is deployed after Apache, and the `grafana-login` jail when it is deployed after Apache and Grafana. On a host that gets them later, run the fail2ban playbook again.
 * `grafana-login` only sees logins through the login form. Failed logins with HTTP Basic authentication or an API token get the same 401 as a request without credentials and are not banned.
-* `apache-badbots` only matches access log lines that end with the user agent, as in the `combined` format, not the `combinedio` format.
 * `apache-modsecurity` bans every client ModSecurity denies twice within 10 minutes, so a false positive of the Core Rule Set becomes a ban.
 * `apache-overflows` only recognizes path traversal attempts. Apache 2.4 answers overlong request lines, invalid methods and invalid characters in the URI with a `400` without an error log line the filter could match.
 * `php-url-fopen` only matches access logs that start with the client address (`combined`, `common`), not the `vhost_common` format, which starts with the server name.

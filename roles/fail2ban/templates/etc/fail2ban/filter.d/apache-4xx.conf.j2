@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026122901
+# 2026122902
 
 # Fail2Ban filter that matches client errors (HTTP 4xx) in Apache access logs, modelled on the
 # nginx-bad-request filter of fail2ban. Which status codes count is set by
@@ -17,6 +17,47 @@
 # LogFormat "%h %l %u %t \"%r\" %>s %b" common
 #
 # LogFormat "%v %h %l %u %t \"%r\" %>s %b" vhost_common
+#
+# All 4xx status codes httpd knows (include/httpd.h, httpd trunk 2.5), and why each one is or
+# is not in the default of fail2ban__filter_apache_4xx_codes. A code that httpd "does not send
+# itself" has no caller in the httpd source, so it only comes from an application or a backend.
+#
+# 400  default: a request httpd cannot parse, what scanners and wrong protocols cause.
+# 401  default: missing or wrong credentials. Also the first answer to each Basic or
+#      Negotiate login.
+# 402  not default: httpd does not send it itself.
+# 403  default: access denied, what probes for protected paths get.
+# 404  default: what probes for paths that do not exist get.
+# 405  not default: a method the resource does not allow (CONNECT, PROPFIND, DELETE). At
+#      most 11 per client in 10 minutes on the measured hosts.
+# 406  not default: content negotiation found no variant for the Accept headers.
+# 407  not default: only a forward proxy that asks for credentials sends it.
+# 408  not default: a connection that sends no request in time, which browsers open and
+#      leave unused. Logged as "-" 408.
+# 409  not default: WebDAV, a working client that writes to a resource in the wrong state.
+# 410  not default: a path the administrator marked as gone (Redirect gone, RewriteRule [G]).
+# 411  not default: a request body without a length.
+# 412  not default: a conditional request (If-Match, If-Unmodified-Since) of a working client.
+# 413  not default: an upload beyond LimitRequestBody.
+# 414  not default: a request line beyond LimitRequestLine. Not seen on the measured hosts.
+# 415  not default: WebDAV, a request body of a type the method does not take.
+# 416  not default: a range beyond the end of the file, what clients that resume a download
+#      cause.
+# 417  not default: an Expect header httpd does not understand.
+# 418  not default: httpd does not send it itself.
+# 421  not default: a request for a virtual host on a TLS connection opened for another one,
+#      what browsers that reuse HTTP/2 connections cause.
+# 422  not default: httpd does not send it itself.
+# 423  not default: WebDAV, a resource another client has locked.
+# 424  not default: WebDAV, a step that failed because an earlier one did.
+# 425  not default: httpd does not send it itself.
+# 426  not default: a backend that requires a protocol upgrade, passed on by mod_proxy.
+# 428  not default: httpd does not send it itself.
+# 429  default: httpd does not send it itself, an application answers a client it already
+#      throttles this way.
+# 431  not default: header fields beyond the limit over HTTP/2 or HTTP/3. Over HTTP/1.1 httpd
+#      answers them with a 400.
+# 451  not default: httpd does not send it itself.
 
 [Init]
 
