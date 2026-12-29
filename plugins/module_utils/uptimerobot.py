@@ -332,6 +332,20 @@ def _request_v3(module, api_key, method, path, payload):
 # * `portAlertCondition` is taken on create as well and is only reported for
 #   port monitors, CLOSED unless told otherwise. On any other type it is
 #   answered with HTTP 400.
+#
+# Verified against the UptimeRobot API v3 on 2026-12-29:
+# * Without `applicationErrorRetries` a check that is answered with HTTP 500 is
+#   repeated 3 times, as with 3. With 1 it is repeated once, with 0 not at all.
+#   Counted as the requests that reach the monitored URL, about 14 seconds
+#   apart.
+# * `sslExpirationPeriodDays` is removed by null and by an empty list alike.
+#   The monitor then reads like one that never had the key.
+# * The mode `auto` on a monitor without history reads back per region in
+#   `autoThresholds` with `status: learning`, `daysCollected: 0` and a
+#   `readyAt` 7 days ahead. The OpenAPI description speaks of the response
+#   times of the last 28 days; that window was not measured.
+# * `customFields` is accepted on a paid plan. The OpenAPI description limits
+#   it to paid plans (error 009-013); the free plan was not measured.
 
 # v3 knows more types: DNS, API, UDP and VISUAL_COMPARISON need a `config` block
 # of their own and are not offered. THIRD_PARTY_SERVICE is what

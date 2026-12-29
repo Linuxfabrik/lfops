@@ -328,7 +328,7 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
 
     * `response_time_threshold`:
 
-        * Optional. Response time from which on UptimeRobot alerts about a slow response, in milliseconds from `1` to `60000`. It applies to every region of the monitor. `'auto'` lets UptimeRobot learn the threshold from the response times of the last 28 days, `'off'` or `0` removes it. A monitor is created without a threshold unless told otherwise.
+        * Optional. Response time from which on UptimeRobot alerts about a slow response, in milliseconds from `1` to `60000`. It applies to every region of the monitor. `'auto'` lets UptimeRobot learn the threshold from the response times of the monitor, which takes 7 days on a monitor without history. `'off'` or `0` removes it. A monitor is created without a threshold unless told otherwise.
         * Type: Number / String.
 
     * `custom_fields`:
