@@ -881,3 +881,89 @@
           - 'not ((__molecule__nextcloud_pending_statusphp_result["content"] | from_json)["needsDbUpgrade"] | bool)'
           - 'not ((__molecule__nextcloud_pending_statusphp_result["content"] | from_json)["maintenance"] | bool)'
         fail_msg: 'Nextcloud still requires an upgrade or is in maintenance mode. status.php: {{ __molecule__nextcloud_pending_statusphp_result["content"] | d("") }}'
+
+
+# Before it listens, notify_push asks Nextcloud for the version of the app and waits for the
+# answer without a time limit (src/main.rs run(), src/nc.rs request_app_version()). The test
+# points it at a socket that takes the connection and never answers: no process accepts it,
+# since `sleep` ignores the socket systemd hands over. systemd has to notice that the daemon
+# is not listening, instead of reporting a running service, and has to start it anew.
+- name: 'Verify systemd restarts notify_push when it does not start to listen'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+  tasks:
+
+    - name: 'Run the test, and put notify_push back in any case'
+      block:
+
+        - name: 'systemd-run --unit=molecule-notify-push-blackhole --socket-property=ListenStream=127.0.0.1:7999 sleep 900' # noqa command-instead-of-module (no module creates a transient socket unit)
+          ansible.builtin.command: >-
+            systemd-run --unit=molecule-notify-push-blackhole
+            --socket-property=ListenStream=127.0.0.1:7999 /usr/bin/sleep 900
+          changed_when: true
+
+        - name: 'mkdir /etc/systemd/system/notify_push.service.d'
+          ansible.builtin.file:
+            path: '/etc/systemd/system/notify_push.service.d'
+            state: 'directory'
+            owner: 'root'
+            group: 'root'
+            mode: 0o755
+
+        - name: 'Deploy /etc/systemd/system/notify_push.service.d/molecule.conf'
+          ansible.builtin.copy:
+            content: |
+              [Service]
+              Environment=NEXTCLOUD_URL=http://127.0.0.1:7999
+            dest: '/etc/systemd/system/notify_push.service.d/molecule.conf'
+            owner: 'root'
+            group: 'root'
+            mode: 0o644
+
+        - name: 'systemctl daemon-reload'
+          ansible.builtin.systemd_service:
+            daemon_reload: true
+
+        - name: 'systemctl restart --no-block notify_push.service' # noqa command-instead-of-module (systemd_service waits for the start, which is not meant to finish here)
+          ansible.builtin.command: 'systemctl restart --no-block notify_push.service'
+          changed_when: true
+
+        # A unit that takes the running process for a started service stays at NRestarts=0 here.
+        - name: 'systemctl show notify_push.service --property=NRestarts' # noqa command-instead-of-module (read-only state query)
+          ansible.builtin.command: 'systemctl show notify_push.service --property=NRestarts --value'
+          changed_when: false
+          register: '__molecule__notify_push_hang_result'
+          until:
+            - '__molecule__notify_push_hang_result["stdout"] | int > 0'
+          retries: 30
+          delay: 5
+
+      always:
+
+        - name: 'rm /etc/systemd/system/notify_push.service.d/molecule.conf'
+          ansible.builtin.file:
+            path: '/etc/systemd/system/notify_push.service.d/molecule.conf'
+            state: 'absent'
+
+        - name: 'systemctl stop molecule-notify-push-blackhole.socket molecule-notify-push-blackhole.service' # noqa command-instead-of-module (transient units)
+          ansible.builtin.command: 'systemctl stop molecule-notify-push-blackhole.socket molecule-notify-push-blackhole.service'
+          changed_when: true
+          failed_when: false
+
+        - name: 'systemctl daemon-reload && systemctl restart notify_push.service'
+          ansible.builtin.systemd_service:
+            name: 'notify_push.service'
+            state: 'restarted'
+            daemon_reload: true
+
+    - name: 'ss --listening --numeric --tcp'
+      ansible.builtin.command: 'ss --listening --numeric --tcp'
+      changed_when: false
+      register: '__molecule__notify_push_listen_result'
+
+    - name: 'Assert notify_push listens again'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__notify_push_listen_result["stdout"] is search(":7867\\s")'
+        fail_msg: 'notify_push does not listen on port 7867: {{ __molecule__notify_push_listen_result["stdout"] }}'
