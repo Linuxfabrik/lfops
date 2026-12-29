@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026102701
+# 2026122901
 
 {#
   repo.proxysql.com has CentOS and AlmaLinux builds. Use the CentOS build where it
@@ -20,7 +20,6 @@ enabled=1
 gpgcheck=1
 # gpgkey=https://repo.proxysql.com/ProxySQL/proxysql-{{ repo_proxysql__version__combined_var }}.x/repo_pub_key
 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-proxysql
-autorefresh=1
 {% if repo_proxysql__mirror_url is defined and repo_proxysql__mirror_url | length and repo_proxysql__basic_auth_login is defined and repo_proxysql__basic_auth_login | length %}
 username={{ repo_proxysql__basic_auth_login["username"] }}
 password={{ repo_proxysql__basic_auth_login["password"] }}
