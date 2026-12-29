@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Breaking Changes
 
 * **role:repo_proxysql**: Only ProxySQL 3.1 is supported, and the role aborts for any other version, since ProxySQL no longer maintains 3.0 and older for the community. Set `repo_proxysql__version__host_var` / `repo_proxysql__version__group_var` to `'3.1'`; the host then gets 3.1 with its next package update. ProxySQL 3.1 rejects PostgreSQL client certificates that fail verification, so check the frontend CA before updating.
+* **role:fail2ban**: On Apache hosts that clients reach directly, the role enables the `apache-4xx` jail, which bans a client for 8 hours after 20 responses with a status code of 400, 401, 403, 404 or 429 within 10 minutes, for example a scanner that sends plain HTTP to the HTTPS port or probes for paths. This also hits legitimate clients that collect that many, such as package managers on a download server (404) or clients with HTTP Basic authentication (401). On such hosts raise `fail2ban__jail_apache_4xx_maxretry`, reduce `fail2ban__filter_apache_4xx_codes`, or exclude paths or authenticated users with `fail2ban__filter_apache_4xx_ignoreregex`. To keep the jail off, add `z10-apache-4xx` with `state: 'absent'` to `fail2ban__jails__host_var` or `fail2ban__jails__group_var`.
 * **role:sshd**: On Debian and Ubuntu, sshd no longer offers the cipher `chacha20-poly1305` nor any MAC other than `hmac-sha2-256` and `hmac-sha2-512`, like RHEL hosts with the `crypto_policy` role. Current SSH clients are not affected. For a client that needs another algorithm, set `Ciphers` or `MACs` in a file in `/etc/ssh/sshd_config.d/`.
 * **role:crypto_policy**: SSH no longer uses the MACs `hmac-sha1` and `umac-128`, on the server and for outgoing connections from the host. Current SSH clients and servers are not affected. For old devices that know no `hmac-sha2` MAC, set `crypto_policy__policy` without `LINUXFABRIK-NO-WEAKMAC`.
 * **role:fail2ban**: On hosts that run Grafana behind their own Apache, the role enables the `grafana-login` jail, which bans a client for 8 hours after 5 failed Grafana logins within 10 minutes. To keep it off, add `z10-grafana-login` with `state: 'absent'` to `fail2ban__jails__host_var` or `fail2ban__jails__group_var`. A reverse proxy in front of Grafana gets the jail from the inventory.
@@ -107,11 +108,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Removed
 
+* **role:fail2ban**: The `apache-botsearch` jail template is gone. Its list of paths is from 2017 and no longer maintained by fail2ban.
 * **role:repo_postgresql**: The PostgreSQL 14 repositories are no longer deployed, as upstream removed them at the end of life of PostgreSQL 14. Hosts that still run it keep their packages, but get no updates.
 
 ### Fixed
 
 * **role:nextcloud**: notify_push no longer runs without listening after a reboot; systemd restarts it until its port is open.
+* **role:fail2ban**: `apache-404`, `apache-dos`, `grafana-login` and `wordpress-login` also count requests of a logged-in user whose name contains a space, and `apache-404` requests with a `"` in the URL, which they missed.
 * **role:nextcloud**: An app update that stops half way no longer leaves Nextcloud answering 503 until someone runs `occ upgrade`.
 * **role:audit**: Changes to `auditd.conf` take effect right away instead of after the next reboot, and `audit__admin_space_left_action` is no longer ignored: with the default `EMAIL`, auditd mails `root` instead of suspending audit logging when disk space runs out.
 * **role:maxmind_geoip**: The GeoLite2 update no longer breaks country lookups in a running Apache, which denied allowed visitors until the next reload, and it recovers from an aborted run.

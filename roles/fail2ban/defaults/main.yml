@@ -1,4 +1,11 @@
 fail2ban__filter_apache_404_ignoreregex: []
+fail2ban__filter_apache_4xx_codes:
+  - 400
+  - 401
+  - 403
+  - 404
+  - 429
+fail2ban__filter_apache_4xx_ignoreregex: []
 fail2ban__filters__combined_var: '{{ (
       fail2ban__filters__role_var +
       fail2ban__filters__dependent_var +
@@ -13,6 +20,9 @@ fail2ban__filters__role_var:
   - filename: 'apache-404'
     state: 'present'
     template: 'apache-404'
+  - filename: 'apache-4xx'
+    state: 'present'
+    template: 'apache-4xx'
   - filename: 'apache-dos'
     state: 'present'
     template: 'apache-dos'
@@ -28,6 +38,9 @@ fail2ban__filters__role_var:
 fail2ban__jail_apache_404_bantime: '8h'
 fail2ban__jail_apache_404_findtime: '10s'
 fail2ban__jail_apache_404_maxretry: 10
+fail2ban__jail_apache_4xx_bantime: '8h'
+fail2ban__jail_apache_4xx_findtime: '10m'
+fail2ban__jail_apache_4xx_maxretry: 20
 fail2ban__jail_default_action: |-
   %(banaction)s[name=%(__name__)s, bantime="%(bantime)s", port="%(port)s", protocol="%(protocol)s", chain="%(chain)s"]
 # jail.d is read in alphabetical order, so this file overrides the banaction that the
@@ -61,6 +74,9 @@ fail2ban__jails__dependent_var: []
 fail2ban__jails__group_var: []
 fail2ban__jails__host_var: []
 fail2ban__jails__role_var:
+  - filename: 'z10-apache-4xx'
+    state: '{{ __fail2ban__apache_jails_state }}'
+    template: 'apache-4xx'
   - filename: 'z10-apache-auth'
     state: '{{ __fail2ban__apache_jails_state }}'
     template: 'apache-auth'

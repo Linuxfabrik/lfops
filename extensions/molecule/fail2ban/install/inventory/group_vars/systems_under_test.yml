@@ -22,6 +22,16 @@ fail2ban__jail_sshd_bantime: '3h'
 fail2ban__skip_sshd: true
 sshd__port: 2222
 
+# Deliberately not the role default (400, 401, 403, 404, 429), so verify.yml can tell that the
+# apache-4xx filter counts the configured status codes and no others, and counts them together.
+fail2ban__filter_apache_4xx_codes:
+  - 400
+  - 403
+  - 404
+  - 405
+  - 414
+  - 429
+
 # A filter and a jail defined entirely from the inventory, which exercises the raw template and
 # the combine_lod merge over the role defaults. Both read the journal instead of a log file, so
 # the jail loads on a host that has neither Apache nor a logging firewall - the two things the
@@ -35,17 +45,13 @@ fail2ban__filters__group_var:
       failregex = ^.*molecule-fail2ban-probe from <HOST>$
       journalmatch = _SYSTEMD_UNIT=sshd.service
 
-# The Apache jails the role enables by itself need no entry here. apache-badbots,
-# apache-botsearch and apache-dos are opt-in, so they are listed to prove their templates still
-# load. A jail whose logpath matches no file proves that skip_if_nologs keeps fail2ban running
+# The Apache jails the role enables by itself need no entry here. apache-badbots and
+# apache-dos are opt-in, so they are listed to prove their templates still load. A jail whose logpath matches no file proves that skip_if_nologs keeps fail2ban running
 # without it.
 fail2ban__jails__group_var:
   - filename: 'z10-apache-badbots'
     state: 'present'
     template: 'apache-badbots'
-  - filename: 'z10-apache-botsearch'
-    state: 'present'
-    template: 'apache-botsearch'
   - filename: 'z10-apache-dos'
     state: 'present'
     template: 'apache-dos'

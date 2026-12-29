@@ -1,0 +1,50 @@
+# {{ ansible_managed }}
+# 2026122901
+
+# Fail2Ban filter that matches client errors (HTTP 4xx) in Apache access logs, modelled on the
+# nginx-bad-request filter of fail2ban. Which status codes count is set by
+# fail2ban__filter_apache_4xx_codes. apache-404.conf includes this file and sets codes to 404.
+#
+# Apache answers a request it cannot parse with a 400 and logs it in the access log only, not
+# in the error log: plain HTTP on a TLS port (logged as "GET / HTTP/1.0" 400), a TLS handshake
+# on a plain port, HTTP/1.1 without a Host header, an invalid header. Verified with httpd
+# 2.4.62 on Rocky 9.
+#
+# Tested with the following Apache LogFormats:
+#
+# LogFormat "%h %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-Agent}i\"" combined
+# LogFormat "%h %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-Agent}i\" %I %O" combinedio
+# LogFormat "%h %l %u %t \"%r\" %>s %b" common
+#
+# LogFormat "%v %h %l %u %t \"%r\" %>s %b" vhost_common
+
+[Init]
+
+codes = {{ fail2ban__filter_apache_4xx_codes | join('|') }}
+
+[Definition]
+
+# One line for all four LogFormats: vhost_common puts %v in front of the client. <ADDR> only
+# takes an IP address, so %v is never mistaken for the client and never resolved through DNS.
+# %u may contain spaces, and Apache logs a quote in %u or in the request line as \", so the
+# request starts at the first quote without a backslash in front of it and ends at the next
+# one. A client can therefore neither hide a response nor fake one for another address.
+# Verified with fail2ban 1.0.2 on Rocky 8 and 1.1.0 on Rocky 9, and with httpd 2.4.62 on
+# Rocky 9.
+failregex = ^(?:\S+ )?<ADDR> \S+ (?:[^"\\]|\\.)*"(?:[^"\\]|\\.)*" (?:<codes>)\s
+
+ignoreregex = {% if fail2ban__filter_apache_4xx_ignoreregex %}{{ fail2ban__filter_apache_4xx_ignoreregex | join('\n              ') }}{% endif %}
+
+datepattern = ^[^\[]*\[({DATE})
+              {^LN-BEG}
+
+
+# DEV Notes:
+#
+# example log lines (combined, combinedio, common):
+# 198.51.100.7 - - [29/Dec/2026:00:04:37 +0100] "GET / HTTP/1.0" 400 226 "-" "-"
+# 198.51.100.7 - - [29/Dec/2026:00:04:37 +0100] "GET /.env HTTP/1.1" 403 199 "-" "-" 18 412
+# 198.51.100.7 - - [29/Dec/2026:00:04:37 +0100] "\x16\x03\x01\x02" 400 226
+# 198.51.100.7 - a b [29/Dec/2026:00:04:37 +0100] "GET /a\"b HTTP/1.1" 404 196 "-" "-"
+# example log lines (vhost_common):
+# www.example.com 198.51.100.7 - - [29/Dec/2026:00:04:37 +0100] "CONNECT x:443 HTTP/1.1" 405 224

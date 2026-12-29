@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026112601
+# 2026122901
 
 # Matches failed WordPress logins in Apache access logs (combined, combinedio, common,
 # vhost_common). WordPress answers a failed login with the login form again (200) and a
@@ -8,10 +8,10 @@
 # installations in a sub-path such as /blog/wp-login.php.
 
 [Definition]
-# The second line reads vhost_common, also with an IP address as ServerName.
-# Verified with fail2ban 1.0.2 on Rocky 8 and 1.1.0 on Rocky 9 and 10.
-failregex = ^<HOST> \S+ \S+ \[[^"]*"POST (?:/[^/?" ]+)*/wp-login\.php(?:\?[^" ]*)? HTTP/[^"]*" 200\s
-            ^\S+ <HOST> \S+ \S+ \[[^"]*"POST (?:/[^/?" ]+)*/wp-login\.php(?:\?[^" ]*)? HTTP/[^"]*" 200\s
+# One line for all four LogFormats, see apache-4xx.conf for the reasoning: <ADDR> never takes
+# %v of vhost_common as the client, and %u may contain spaces and quotes (logged as \").
+# Verified with fail2ban 1.0.2 on Rocky 8 and 1.1.0 on Rocky 9.
+failregex = ^(?:\S+ )?<ADDR> \S+ (?:[^"\\]|\\.)*"POST (?:/[^/?" ]+)*/wp-login\.php(?:\?[^" ]*)? HTTP/[^"]*" 200\s
 ignoreregex =
 datepattern = ^[^\[]*\[({DATE})
               {^LN-BEG}

@@ -4,9 +4,10 @@ This role installs and configures [fail2ban](https://www.fail2ban.org).
 
 Filters and jails are defined in the inventory (`fail2ban__filters__*_var` / `fail2ban__jails__*_var`). Each entry either references one of the templates shipped with the role, or uses the `raw` template to deploy an arbitrary filter or jail definition.
 
-This role provides five additional filters:
+This role provides six additional filters:
 
-* apache-404: Matches HTTP 404 responses in Apache access logs (combined, combinedio, common, vhost_common). Can be used to ban IPs causing excessive 404 errors.
+* apache-404: Matches HTTP 404 responses in Apache access logs (combined, combinedio, common, vhost_common). It is the `apache-4xx` filter with 404 as the only status code, and needs that filter. Can be used to ban IPs causing excessive 404 errors.
+* apache-4xx: Matches client errors in Apache access logs (combined, combinedio, common, vhost_common): responses with one of the HTTP status codes in `fail2ban__filter_apache_4xx_codes`. The `z10-apache-4xx` jail bans scanners that cause such responses in bursts.
 * apache-dos: Matches all incoming requests in Apache access logs (combined, combinedio, common, vhost_common; other formats do not match). Can be used to limit the number of allowed requests per client.
 * grafana-login: Matches failed Grafana logins in Apache access logs (combined, combinedio, common, vhost_common), also for Grafana in a sub-path such as `/grafana`, which Grafana answers with HTTP 401. The `z10-grafana-login` jail bans IPs that fail too often.
 * portscan: Instantly blocks an IP if it accesses a non-permitted port. Only packets that open a connection count: a TCP SYN without ACK, PSH, RST or FIN, or any UDP packet. Reply traffic of a TCP connection the firewall no longer tracks, such as the late FIN of a half-closed connection, an RST or a mid-connection ACK, is ignored, and so are ICMP error messages, so a server that a local proxy talks to is not banned. TCP scans that send no plain SYN, such as FIN, NULL, Xmas, ACK and SYN/FIN scans, are therefore not banned either; they find no open port on a stateful firewall. A late UDP reply, for example a DNS answer that arrives after the firewall has forgotten the query, is still banned, since the kernel log cannot tell it apart from a UDP scan.
@@ -26,6 +27,7 @@ The `apache-*` and `php-url-fopen` templates enable the jail of the same name th
 
 On a host with `/var/log/httpd`, the role enables these jails without further inventory:
 
+* `apache-4xx`: bursts of requests that Apache answers with a client error (400, 401, 403, 404 or 429). A client is banned for 8 hours after 20 of them within 10 minutes.
 * `apache-auth`: failed logins (`mod_auth_basic`, `mod_auth_digest`), requests denied by `Require`, and SNI mismatches.
 * `apache-fakegooglebot`: clients that claim to be Googlebot, but whose address does not resolve to Google.
 * `apache-modsecurity`: requests that ModSecurity denied.
@@ -36,13 +38,26 @@ On a host with `/var/log/httpd`, the role enables these jails without further in
 
 They belong on the host the clients connect to. Behind a reverse proxy, a ban on the client address does nothing, since the packets come from the proxy, and where Apache logs the proxy as the client, the jails would ban the proxy itself. The role therefore leaves them out where `apache_httpd__mod_remoteip_internal_proxy` lists a proxy; for a host behind a proxy without `mod_remoteip`, set `fail2ban__jails_apache_enabled` to `false`. Hosts without `/var/log/httpd`, or with the jails disabled, get them removed.
 
+The `apache-4xx` jail counts the responses with one of the status codes in `fail2ban__filter_apache_4xx_codes` together per client, by default 400, 401, 403, 404 and 429. A scanner that mixes its probes is banned as well, and one jail is cheaper than one per code, since every jail reads each line of the access logs on its own. Apache answers a request it cannot parse with a 400, such as plain HTTP on the HTTPS port, records it in the access log only, and no other jail sees it. fail2ban reacts to what is logged, so the first 20 requests of a burst still arrive; the ban then covers the rest of the burst and the following ones.
+
+Applications answer with these codes in normal operation as well, so the jail can ban a legitimate client that collects 20 of them within 10 minutes:
+
+* 401 is the regular first answer to every client that logs in with HTTP Basic or Kerberos authentication.
+* 403 mostly comes from scanners that probe for `/.env` or `/.git`, but an application may answer its own users this way.
+* 404 is what package managers, mirrors and browsers get by the hundreds from a download or package server, and what a page with dead links causes.
+* 429 goes to a client the application already throttles.
+
+On a host with such an application, count per client address how often the codes occur within `fail2ban__jail_apache_4xx_findtime` in the existing access logs. Then raise `fail2ban__jail_apache_4xx_maxretry`, take the code out of `fail2ban__filter_apache_4xx_codes`, exclude paths or authenticated users with `fail2ban__filter_apache_4xx_ignoreregex`, or add the addresses of known clients to `fail2ban__jail_default_ignoreip`. To switch the jail off, add `z10-apache-4xx` with `state: 'absent'` to `fail2ban__jails__host_var` or `fail2ban__jails__group_var`. 405 and 414 are rare and 408 is the answer to a connection that sends no request in time, so they are not in the default.
+
 Where the role enables its Apache jails and the host also has `/var/log/grafana`, it enables the `grafana-login` jail as well, which covers a Grafana behind the Apache of the same host. A reverse proxy in front of a Grafana on another host gets the jail from the inventory (see the example below). The jail counts every `POST` to a path ending in `/login` that Apache answers with a 401, so on a proxy it also bans failed logins to other applications that answer this way. It reads the Apache access log because the log of Grafana takes the client address from the `X-Forwarded-For` header, which the client can set to any address.
 
 A ban of an HTTP jail (`apache-*`, `grafana-login`, `php-url-fopen`, `wordpress-login`) also closes the connections the client already holds on the ports of the jail, with `ss --kill` (`action.d/ss-kill.conf`). A firewall rule alone does not stop a client that keeps one HTTP/2 connection busy, and it leaves the server side of each open connection waiting until `Timeout`, holding an httpd worker. On the Red Hat family, SELinux only allows this with the `lfops_fail2ban_ss_kill` policy module, which the role installs unless SELinux is disabled. It grants fail2ban the `net_admin` capability, which also lets it reconfigure network interfaces. If `ss --kill` leaves a connection open, `/var/log/fail2ban.log` shows an `ERROR` for the `ss-kill` action. The other jails, such as `sshd`, leave established connections open.
 
 The `apache-dos` template is not enabled by default. It bans a client that sends more than 600 requests within 10 seconds for 5 minutes, and doubles the duration with each further ban of the same address, up to one day. Its firewall rule only blocks new connections, so that a flood of connections does not keep the httpd workers waiting until `Timeout` even if `ss --kill` fails. The template sets its own `action`, so `fail2ban__jail_default_action` does not apply to it, and blocking only new connections needs an `nftables-*` or `iptables-*` banaction in `fail2ban__jail_default_banaction`. To change a single value, keep `z10-apache-dos` and add a jail file that is read after it with only that value (see the example below).
 
-The `apache-badbots` and `apache-botsearch` templates are not enabled by default: they match against lists of user agents (2013) and paths (2017) that fail2ban no longer maintains.
+The `apache-404` template is not enabled by default. It only counts 404 responses, within a much shorter time than `apache-4xx`.
+
+The `apache-badbots` template is not enabled by default: it matches against a list of user agents (2013) that fail2ban no longer maintains.
 
 The role deploys `skip_if_nologs = true`, so a jail whose `logpath` matches no file is skipped instead of keeping fail2ban from starting with all its other jails, for example on an Apache host before the first vHost is deployed. This needs fail2ban 1.1.1 or newer; older releases ignore the option, and there such a jail still keeps fail2ban from starting.
 
@@ -112,11 +127,23 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 * Type: List of strings.
 * Default: `[]`
 
+`fail2ban__filter_apache_4xx_codes`
+
+* The HTTP status codes the `apache-4xx` filter counts, together per client. See "How the Role Behaves" for what they mean for legitimate clients.
+* Type: List of numbers.
+* Default: `[400, 401, 403, 404, 429]`
+
+`fail2ban__filter_apache_4xx_ignoreregex`
+
+* A list of regular expressions. Log lines matching any of these patterns will be ignored by the `apache-4xx` filter, even if they match the `failregex`. Useful for excluding the paths of an application that answers with one of the status codes in normal operation.
+* Type: List of strings.
+* Default: `[]`
+
 `fail2ban__filters__group_var` / `fail2ban__filters__host_var`
 
 * The fail2ban filter definition. For the usage in `host_vars` / `group_vars` (can only be used in one group at a time).
 * Type: List of dictionaries.
-* Default: `apache-404`, `apache-dos`, `grafana-login`, `portscan`, `wordpress-login`
+* Default: `apache-404`, `apache-4xx`, `apache-dos`, `grafana-login`, `portscan`, `wordpress-login`
 * Subkeys:
 
     * `filename`:
@@ -157,6 +184,24 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 * The number of 404 errors within `fail2ban__jail_apache_404_findtime` before an IP is banned.
 * Type: Integer.
 * Default: `10`
+
+`fail2ban__jail_apache_4xx_bantime`
+
+* The ban duration for the apache-4xx jail.
+* Type: String.
+* Default: `'8h'`
+
+`fail2ban__jail_apache_4xx_findtime`
+
+* The find time for the apache-4xx jail. An IP is banned if it causes `fail2ban__jail_apache_4xx_maxretry` client errors within this duration.
+* Type: String.
+* Default: `'10m'`
+
+`fail2ban__jail_apache_4xx_maxretry`
+
+* The number of client errors within `fail2ban__jail_apache_4xx_findtime` before an IP is banned.
+* Type: Integer.
+* Default: `20`
 
 `fail2ban__jail_default_action`
 
@@ -261,7 +306,7 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 
 * The fail2ban jail definition. For the usage in `host_vars` / `group_vars` (can only be used in one group at a time).
 * Type: List of dictionaries.
-* Default: `z10-portscan`, `z10-sshd`, and on Apache hosts `z10-apache-auth`, `z10-apache-fakegooglebot`, `z10-apache-modsecurity`, `z10-apache-nohome`, `z10-apache-noscript`, `z10-apache-overflows`, `z10-php-url-fopen` (see `fail2ban__jails_apache_enabled`), and on Apache hosts with Grafana `z10-grafana-login`
+* Default: `z10-portscan`, `z10-sshd`, and on Apache hosts `z10-apache-4xx`, `z10-apache-auth`, `z10-apache-fakegooglebot`, `z10-apache-modsecurity`, `z10-apache-nohome`, `z10-apache-noscript`, `z10-apache-overflows`, `z10-php-url-fopen` (see `fail2ban__jails_apache_enabled`), and on Apache hosts with Grafana `z10-grafana-login`
 * Subkeys:
 
     * `filename`:
@@ -310,6 +355,11 @@ fail2ban__filter_apache_404_ignoreregex:
   - '^<HOST> [^"]*"GET /favicon\.ico '
   - '^<HOST> [^"]*"GET /assets/style\.css '
   - '^[^\["]* (?!- )\S+ \[' # 404s from authenticated users (%u is not "-")
+fail2ban__filter_apache_4xx_codes:
+  - 400
+  - 403
+fail2ban__filter_apache_4xx_ignoreregex:
+  - '^<HOST> [^"]*"POST /api/'
 fail2ban__filters__host_var:
   - filename: 'numishare-admin'
     state: 'present'
@@ -321,6 +371,9 @@ fail2ban__filters__host_var:
 fail2ban__jail_apache_404_bantime: '8h'
 fail2ban__jail_apache_404_findtime: '10s'
 fail2ban__jail_apache_404_maxretry: 10
+fail2ban__jail_apache_4xx_bantime: '8h'
+fail2ban__jail_apache_4xx_findtime: '10m'
+fail2ban__jail_apache_4xx_maxretry: 20
 fail2ban__jail_default_action: |-
   %(banaction)s[name=%(__name__)s, bantime="%(bantime)s", port="%(port)s", protocol="%(protocol)s", chain="%(chain)s"]
   rocketchat[name=%(__name__)s, rocketchat-hook="%(rocketchat-hook)s"]
@@ -344,6 +397,9 @@ fail2ban__jail_wordpress_login_bantime: '8h'
 fail2ban__jail_wordpress_login_findtime: '10m'
 fail2ban__jail_wordpress_login_maxretry: 5
 fail2ban__jails__host_var:
+  - filename: 'z10-apache-4xx' # switch it off on this host
+    state: 'absent'
+    template: 'apache-4xx'
   - filename: 'z10-apache-dos'
     state: 'present'
     template: 'apache-dos'

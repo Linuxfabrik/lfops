@@ -1,35 +1,17 @@
 # {{ ansible_managed }}
-# 2026112601
+# 2026122901
 
-# Fail2Ban filter that matches HTTP 404 responses in Apache access logs.
-#
-# Tested with the following Apache LogFormats:
-#
-# LogFormat "%h %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-Agent}i\"" combined
-# LogFormat "%h %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-Agent}i\" %I %O" combinedio
-# LogFormat "%h %l %u %t \"%r\" %>s %b" common
-#
-# LogFormat "%v %h %l %u %t \"%r\" %>s %b" vhost_common
+# Fail2Ban filter that matches HTTP 404 responses in Apache access logs: the apache-4xx filter
+# of this role, with 404 as the only status code and an ignoreregex of its own.
+
+[INCLUDES]
+
+before = apache-4xx.conf
+
+[Init]
+
+codes = 404
 
 [Definition]
 
-# Line 1: %h %l %u %t (combined, combinedio, common)
-# Line 2: %v %h %l %u %t (vhost_common), also with an IP address as ServerName
-# Verified with fail2ban 1.0.2 on Rocky 8 and 1.1.0 on Rocky 9 and 10.
-failregex = ^<HOST> \S+ \S+ \[[^"]*"[^"]*" 404\s
-            ^\S+ <HOST> \S+ \S+ \[[^"]*"[^"]*" 404\s
-
 ignoreregex = {% if fail2ban__filter_apache_404_ignoreregex %}{{ fail2ban__filter_apache_404_ignoreregex | join('\n              ') }}{% endif %}
-
-datepattern = ^[^\[]*\[({DATE})
-              {^LN-BEG}
-
-
-# DEV Notes:
-#
-# example log lines (combined, combinedio, common):
-# 10.80.32.156 - - [09/Sep/2026:14:10:55 +0200] "GET /nonexistent HTTP/1.1" 404 2955 "-" "Mozilla/5.0"
-# 10.80.32.156 - - [09/Sep/2026:14:10:55 +0200] "GET /nonexistent HTTP/1.1" 404 2955 "-" "Mozilla/5.0" 346 3157
-# 10.80.32.156 - - [09/Sep/2026:14:10:55 +0200] "GET /nonexistent HTTP/1.1" 404 2955
-# example log lines (vhost_common):
-# test.example.com 10.80.32.156 - - [09/Sep/2026:14:10:55 +0200] "GET /nonexistent HTTP/1.1" 404 2955
