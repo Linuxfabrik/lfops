@@ -68,9 +68,9 @@
       mode: 0o755
     changed_when: false # not an actual config change on the server
 
-  - name: 'dnf install /tmp/ansible.glpi-agent-{{ glpi_agent__github_version }}-1.noarch.rpm'
+  - name: 'dnf install /tmp/ansible.glpi-agent-{{ glpi_agent__github_version }}-1.noarch.rpm {{ __glpi_agent__perl_packages | join(" ") }}'
     ansible.builtin.dnf:
-      name: '/tmp/ansible.glpi-agent-{{ glpi_agent__github_version }}-1.noarch.rpm'
+      name: '{{ ["/tmp/ansible.glpi-agent-" ~ glpi_agent__github_version ~ "-1.noarch.rpm"] + __glpi_agent__perl_packages }}'
       disable_gpg_check: true # rpm is not signed
     retries: 3 # ride out a brief outage of the package repository
     delay: 10
