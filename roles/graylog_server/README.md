@@ -38,6 +38,48 @@ Manual steps:
 * If you're not using a versioned MongoDB repository, protect MongoDB from being updated with newer minor and major versions by running the [dnf_versionlock](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/dnf_versionlock.yml) playbook (role: [linuxfabrik.lfops.dnf_versionlock](https://github.com/Linuxfabrik/lfops/tree/main/roles/dnf_versionlock)).
 
 
+## Post-Installation Steps
+
+* On its first start with an unconfigured Data Node, Graylog only serves its initial configuration ("preflight") on the HTTP port. It logs a one-time password for the user from `graylog_server__root_user` to `/var/log/graylog-server/server.log` (`Initial configuration is accessible at ..., with username '...' and password '...'`). Create the CA and provision the Data Node certificate, either in the web interface or with the equivalent API calls on the Graylog host:
+
+    ```bash
+    graylog_url='http://127.0.0.1:9000'
+    graylog_user='graylog-admin'
+    graylog_preflight_password='linuxfabrik'  # the one-time password from server.log
+
+    # create the CA
+    curl --user "$graylog_user:$graylog_preflight_password" \
+        --header 'X-Requested-By: cli' \
+        --header 'Content-Type: application/json' \
+        --request POST "$graylog_url/api/ca/create" \
+        --data '{"organization": "Example Org"}'
+
+    # renew the certificates automatically, with a lifetime of 30 days
+    curl --user "$graylog_user:$graylog_preflight_password" \
+        --header 'X-Requested-By: cli' \
+        --header 'Content-Type: application/json' \
+        --request POST "$graylog_url/api/renewal_policy" \
+        --data '{"mode": "AUTOMATIC", "certificate_lifetime": "P30D"}'
+
+    # provision the certificates for the Data Nodes
+    curl --user "$graylog_user:$graylog_preflight_password" \
+        --header 'X-Requested-By: cli' \
+        --request POST "$graylog_url/api/generate"
+
+    # repeat until every Data Node reports "status": "CONNECTED"
+    curl --user "$graylog_user:$graylog_preflight_password" \
+        --header 'X-Requested-By: cli' \
+        "$graylog_url/api/data_nodes"
+
+    # leave the initial configuration, Graylog then continues its startup
+    curl --user "$graylog_user:$graylog_preflight_password" \
+        --header 'X-Requested-By: cli' \
+        --request POST "$graylog_url/api/status/finish-config"
+    ```
+
+    Afterwards the user from `graylog_server__root_user` logs in with its own password.
+
+
 ## Tags
 
 `graylog_server`
