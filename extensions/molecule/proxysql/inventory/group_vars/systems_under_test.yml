@@ -1,0 +1,22 @@
+# Mandatory: the series ProxySQL maintains for the community.
+repo_proxysql__version__group_var: '3.1'
+
+# Mandatory accounts of the proxysql role.
+proxysql__admin_users:
+  - username: 'proxysql-admin'
+    password: 'linuxfabrik'
+proxysql__monitor_user:
+  username: 'proxysql-monitor'
+  password: 'linuxfabrik'
+
+# A backend and a query rule, so verify.yml can read back what ProxySQL loaded from
+# /etc/proxysql.cnf. The backend does not have to exist: ProxySQL only marks it as unreachable.
+proxysql__mysql_query_rules__group_var:
+  - rule_id: 100
+    match_pattern: '^SELECT .*'
+    destination_hostgroup: 10
+proxysql__mysql_servers__group_var:
+  - address: '192.0.2.10'
+    port: 3306
+    hostgroup: 10
+    weight: 100
