@@ -231,6 +231,11 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
         * Optional. TCP port for `type: 'port'`. Required on create unless `sub_type` names a preset, and takes precedence over the port of any `sub_type`.
         * Type: Number.
 
+    * `port_alert_condition`:
+
+        * Optional. For `type: 'port'`: `'closed'` alerts when the port does not answer, `'open'` alerts when it does. A port monitor is created with `'closed'` unless told otherwise.
+        * Type: String.
+
     * `keyword_type` / `keyword_case_type` / `keyword_value`:
 
         * Optional. For `type: 'keyw'`. `keyword_type` is `'exist'` (alert when keyword is present) or `'notex'` (alert when keyword is missing). `keyword_case_type` is `'cs'` or `'ci'`; a keyword monitor is created with `'cs'` unless told otherwise. `keyword_value` is the literal string searched for in the response body. `keyword_type` and `keyword_value` are required when creating a keyword monitor.
@@ -300,6 +305,36 @@ Typical impact: a `--check` run over 56 monitors goes from 56 times the list of 
 
         * Optional. Whether the check follows HTTP redirects.
         * Type: Bool.
+
+    * `ssl_expiration_period_days`:
+
+        * Optional. Days before the expiry of the TLS certificate on which UptimeRobot notifies, at most 10 values from `0` to `365`. UptimeRobot only notifies while `ssl_expiration_reminder` is on. Only for `type: 'http'` and `'keyw'`. The list is replaced on every run; an empty list returns to the days UptimeRobot notifies on by itself.
+        * Type: List of numbers.
+
+    * `application_error_retries`:
+
+        * Optional. How often UptimeRobot repeats a check that was answered with an HTTP 4xx or 5xx status before the monitor counts as down, from `0` to `3`. Only for `type: 'http'` and `'keyw'`. UptimeRobot repeats it 3 times unless told otherwise.
+        * Type: Number.
+
+    * `ip_version`:
+
+        * Optional. IP version the check uses: `'ipv4'`, `'ipv6'` or `'any'`, which prefers IPv4 and falls back to IPv6 and is what UptimeRobot does unless told otherwise. Not for `type: 'beat'`.
+        * Type: String.
+
+    * `regions`:
+
+        * Optional. Regions the monitor is checked from: `'na'` (North America), `'eu'` (Europe), `'as'` (Asia), `'oc'` (Oceania). Without it, UptimeRobot picks the region when it creates the monitor and keeps it. The list is replaced on every run and needs at least one region. Whether a region can be chosen, and more than one of them, depends on the plan of the account. Usually set once in `uptimerobot__monitor_defaults`, for example where a firewall only lets one region in.
+        * Type: List of strings.
+
+    * `response_time_threshold`:
+
+        * Optional. Response time from which on UptimeRobot alerts about a slow response, in milliseconds from `1` to `60000`. It applies to every region of the monitor. `'auto'` lets UptimeRobot learn the threshold from the response times of the last 28 days, `'off'` or `0` removes it. A monitor is created without a threshold unless told otherwise.
+        * Type: Number / String.
+
+    * `custom_fields`:
+
+        * Optional. Key-value metadata of the monitor, at most 20 keys. The fields are replaced as a whole; an empty dict removes all of them. Needs a paid plan.
+        * Type: Dict.
 
     * `tags`:
 
@@ -548,6 +583,9 @@ uptimerobot__monitor_defaults:
   alert_threshold: 1
   mwindows:
     - 'weekly mon 03:30-05:30'
+  # the firewall only lets requests from Europe in
+  regions:
+    - 'eu'
 
 uptimerobot__monitors:
   - url: 'https://www.example.com/index.php/login'
