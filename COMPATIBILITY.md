@@ -30,7 +30,7 @@ Which Ansible role is proven to run on which OS?
 | cloud_init                            |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | cockpit                               |        |        |   x    |   x    |    x    |           |           |           | Fedora 35                                    |
 | collabora                             |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
-| collect_rpmnew_rpmsave                |  (x)   |  (x)   |   x    |   x    |   (x)   |    (x)    |    (x)    |    (x)    | Fedora 40                                    |
+| collect_rpmnew_rpmsave                |  (x)   |  (x)   |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    | Fedora 40                                    |
 | core_dumps                            |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | coturn                                |        |        |   x    |   x    |   (x)   |           |           |           |                                              |
 | cron_permissions                      |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
@@ -38,7 +38,7 @@ Which Ansible role is proven to run on which OS?
 | curaline                              |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | x86_64 only                                  |
 | dnf                                   |   -    |   -    |   x    |   x    |    x    |     -     |     -     |     -     |                                              |
 | dnf_makecache                         |   -    |   -    |   x    |   x    |    x    |     -     |     -     |     -     |                                              |
-| dnf_versionlock                       |   -    |   -    |   x    |   x    |   (x)   |     -     |     -     |     -     |                                              |
+| dnf_versionlock                       |   -    |   -    |   x    |   x    |    x    |     -     |     -     |     -     |                                              |
 | docker                                |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | duplicati                             |   -    |   -    |   -    |   -    |    -    |     -     |     -     |     -     | Windows Server 2019, 2022, 2025              |
 | duplicity                             |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
@@ -121,10 +121,10 @@ Which Ansible role is proven to run on which OS?
 | motd                                  |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | mount                                 |  (x)   |  (x)   |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    |                                              |
 | network                               |   -    |   -    |   x    |   x    |    x    |           |           |           |                                              |
-| nextcloud                             |  (x)   |  (x)   |   x    |   x    |   (x)   |    (x)    |    (x)    |    (x)    |                                              |
+| nextcloud                             |  (x)   |  (x)   |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    |                                              |
 | nextcloud_whiteboard_server           |   -    |   x    |   -    |   -    |    x    |     -     |     -     |     x     | systemd 256+                                 |
-| nfs_client                            |  (x)   |  (x)   |   x    |   x    |   (x)   |    (x)    |    (x)    |    (x)    |                                              |
-| nfs_server                            |  (x)   |  (x)   |   x    |  (x)   |   (x)   |    (x)    |    (x)    |    (x)    |                                              |
+| nfs_client                            |  (x)   |  (x)   |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    |                                              |
+| nfs_server                            |  (x)   |  (x)   |   x    |  (x)   |    x    |    (x)    |    (x)    |    (x)    |                                              |
 | nodejs                                |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     |                                              |
 | open_integration_engine               |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | open_vm_tools                         |        |        |   x    |   x    |   (x)   |           |           |           |                                              |
