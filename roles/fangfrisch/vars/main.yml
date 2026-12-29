@@ -1,0 +1,42 @@
+# fangfrisch needs Python 3.9 or newer; the python3 of RHEL 8 is 3.6, for which pip finds no
+# fangfrisch release at all. Verified against fangfrisch 1.9.3 on Rocky 8.10.
+__fangfrisch__python_venv__venvs__dependent_var:
+  Debian:
+    - name: 'clamav-fangfrisch'
+      packages:
+        - 'fangfrisch'
+      exposed_binaries:
+        - 'fangfrisch'
+  RedHat:
+    - name: 'clamav-fangfrisch'
+      packages:
+        - 'fangfrisch'
+      exposed_binaries:
+        - 'fangfrisch'
+  RedHat8:
+    - name: 'clamav-fangfrisch'
+      packages:
+        - 'fangfrisch'
+      package_requirements:
+        - 'python3.11'
+      python_executable: 'python3.11'
+      exposed_binaries:
+        - 'fangfrisch'
+# `default=[]`: consumers template this variable even where fangfrisch does not run (see
+# "OS-specific Dependent Variables" in docs/developer-guide/variables.md).
+fangfrisch__python_venv__venvs__dependent_var: '{{
+    __fangfrisch__python_venv__venvs__dependent_var
+    | linuxfabrik.lfops.platform_select(ansible_facts, default=[])
+  }}'
+
+# The user freshclam drops to and that owns the signature database, which fangfrisch has to
+# write to. Verified against clamav 1.4 on Rocky 8, 9, 10 and Debian 13.
+__fangfrisch__platform:
+  Debian:
+    user: 'clamav'
+  RedHat:
+    user: 'clamupdate'
+__fangfrisch__user: '{{
+    (__fangfrisch__platform | linuxfabrik.lfops.platform_select(ansible_facts, default={}))["user"]
+    | d("")
+  }}'

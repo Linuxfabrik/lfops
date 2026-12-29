@@ -121,6 +121,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 * **role:nextcloud**: A fresh installation on Debian and Ubuntu no longer fails at the first `occ` call because the PHP XML extension is missing.
 * **role:blocky**: The role runs on Debian and Ubuntu instead of aborting with `No package matching 'bind-utils' is available`.
 * **playbook:setup_icinga2_master**: Skipping the Grafana dashboards role no longer aborts the run with `can only concatenate list (not "str") to list`.
+* **role:fangfrisch**: On RHEL 8, the role installs Fangfrisch into a Python 3.11 virtual environment instead of aborting with `No matching distribution found for fangfrisch`, and on Debian it no longer aborts with `failed to look up user clamupdate`.
 * **role:clamav**: On Debian, clamd is running after the first run; it used to stay down until the second run whenever the signature database was still downloading.
 * **role:squid**: On RHEL 8, Squid starts instead of failing with `ACL not found: CONNECT`.
 * **role:mastodon**: The first start of the containers no longer times out on hosts where pulling the images takes longer than 90 seconds.
