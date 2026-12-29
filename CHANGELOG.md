@@ -118,6 +118,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 * **role:blocky**: The role runs on Debian and Ubuntu instead of aborting with `No package matching 'bind-utils' is available`.
+* **role:github_project_createrepo**: On minimal installations, the run no longer aborts because `getfacl` is missing.
 * **role:glpi_agent**: On RHEL 10, the agent starts instead of failing with `Can't locate lib.pm`; the role installs the Perl modules it needs.
 * **role:blocky**: A run without `blocky__config_yml` deploys the sample configuration instead of aborting with an undefined variable.
 * **role:libmaxminddb**: On RHEL 10, the build no longer fails with `Can't locate FindBin.pm`.
