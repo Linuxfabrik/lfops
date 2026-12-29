@@ -1,3 +1,14 @@
+- name: 'Assert that this role supports the ProxySQL version'
+  ansible.builtin.assert:
+    that:
+      - 'repo_proxysql__version__combined_var | string in __repo_proxysql__supported_versions'
+    quiet: true
+    fail_msg: >-
+      ProxySQL {{ repo_proxysql__version__combined_var }} is not supported by this role.
+      Supported versions: {{ __repo_proxysql__supported_versions | join(", ") }}.
+  tags:
+    - 'always'
+
 - name: 'Perform platform/version specific tasks'
   ansible.builtin.include_tasks: '{{ __task_file }}'
   when: '__task_file | length > 0'

@@ -19,18 +19,14 @@ This role deploys the [ProxySQL Package Repository](https://proxysql.com/documen
 `repo_proxysql__version__host_var` / `repo_proxysql__version__group_var`
 
 * The version of the ProxySQL repository which should be installed. For the usage in `host_vars` / `group_vars` (can only be used in one group at a time).
-* ProxySQL does not build every version for every OS. On the Red Hat family:
-
-    * RHEL 8: `2.2` to `2.7`, and `3.0`. ProxySQL 3.0 on RHEL 8 comes from the AlmaLinux 8 builds, which may lag behind the RHEL 9 and 10 builds, and needs `openssl3-libs` from EPEL (the `proxysql` playbook deploys it).
-    * RHEL 9: `2.4` to `2.7`, and `3.0`.
-    * RHEL 10: `3.0` only.
-
+* Supported: `3.1`. ProxySQL maintains one series for the community at a time, and earlier series only get fixes for its paying customers, see the [ProxySQL release policy](https://proxysql.com/documentation/release-policy).
+* On RHEL 8, ProxySQL comes from the AlmaLinux 8 builds, which may lag behind the RHEL 9 and 10 builds.
 * Type: String.
 
 Example:
 ```yaml
 # mandatory
-repo_proxysql__version__host_var: '3.0'  # or '2.7', '2.6', '2.5', '2.4', '2.3', '2.2'
+repo_proxysql__version__host_var: '3.1'
 ```
 
 
@@ -55,7 +51,7 @@ repo_proxysql__version__host_var: '3.0'  # or '2.7', '2.6', '2.5', '2.4', '2.3',
 
 `repo_proxysql__mirror_url`
 
-* Set the URL to a custom mirror server providing the repository below the same path as repo.proxysql.com, for example `<mirror>/ProxySQL/proxysql-3.0.x/centos/9/`. Defaults to `lfops__repo_mirror_url` to allow easily setting the same URL for all `repo_*` roles. If `lfops__repo_mirror_url` is not set, the default mirrors of the repo are used.
+* Set the URL to a custom mirror server providing the repository below the same path as repo.proxysql.com, for example `<mirror>/ProxySQL/proxysql-3.1.x/centos/9/`. Defaults to `lfops__repo_mirror_url` to allow easily setting the same URL for all `repo_*` roles. If `lfops__repo_mirror_url` is not set, the default mirrors of the repo are used.
 * Type: String.
 * Default: `'{{ lfops__repo_mirror_url | d("") }}'`
 
@@ -67,6 +63,13 @@ repo_proxysql__basic_auth_login:
   password: 'linuxfabrik'
 repo_proxysql__mirror_url: 'https://mirror.example.com'
 ```
+
+
+## Troubleshooting
+
+**The run aborts with `ProxySQL X.Y is not supported by this role`**
+
+* `repo_proxysql__version__host_var` / `repo_proxysql__version__group_var` names a series ProxySQL no longer maintains for the community, or one this role does not cover yet. Set a supported version. A host that runs an older series gets the newer one with its next package update, so read the ProxySQL release notes first.
 
 
 ## License

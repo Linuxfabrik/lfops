@@ -445,9 +445,9 @@ opensearch:
     - '/etc/opensearch/opensearch-security/internal_users.yml'
 
 # Install scripts (proxysql 3.0.11, RPM): create the user and apply the systemd preset to
-# proxysql.service on the first installation, never touch the templated file. One
-# template serves 2.7 and 3.0. The DEB is not checked: the role supports RHEL only, and
-# upstream's flat APT repository (`<url> ./`) is not supported by this tool.
+# proxysql.service on the first installation, never touch the templated file. The
+# DEB is not checked: the role supports RHEL only, and upstream's flat APT repository
+# (`<url> ./`) is not supported by this tool.
 proxysql:
   upstream:
     - 'sysown/proxysql'

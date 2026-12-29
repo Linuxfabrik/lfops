@@ -1,0 +1,6 @@
+# The ProxySQL series this role deploys the repository for. ProxySQL maintains one series
+# for the community at a time, earlier ones only get fixes for its paying customers (see
+# https://proxysql.com/documentation/release-policy), so an unsupported one aborts the run.
+# Extend it when ProxySQL promotes the next series, after running the proxysql scenario.
+__repo_proxysql__supported_versions:
+  - '3.1'
