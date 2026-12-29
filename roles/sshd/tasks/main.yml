@@ -8,8 +8,9 @@
 
 - block:
 
-  # sshd refuses to start with an invalid MaxStartups (servconf.c, `Invalid MaxStartups spec`),
-  # and the handler would only notice after sshd_config has been replaced.
+  # sshd refuses to start with an invalid MaxStartups, PerSourceMaxStartups or
+  # PerSourceNetBlockSize (servconf.c, `Invalid ... spec` or `integer value ...`), and the
+  # handler would only notice after sshd_config has been replaced.
   - name: 'Check variable constraints'
     ansible.builtin.assert:
       that:
@@ -20,12 +21,21 @@
             __sshd__max_startups_parts[1] >= 1 and
             __sshd__max_startups_parts[1] <= 100
           )'
+        - 'sshd__per_source_max_startups | string is match("^([1-9][0-9]*|none)$")'
+        - 'sshd__per_source_net_block_size | string is match("^[0-9]+(:[0-9]+)?$")'
+        - '__sshd__per_source_net_block_size_parts[0] <= 32'
+        - '__sshd__per_source_net_block_size_parts | length == 1 or __sshd__per_source_net_block_size_parts[1] <= 128'
       quiet: true
       fail_msg: >-
         sshd__max_startups must be a number or `start:rate:full` with start <= full and a rate
         between 1 and 100, got "{{ sshd__max_startups__combined_var }}".
+        sshd__per_source_max_startups must be a number above 0 or `none`, got
+        "{{ sshd__per_source_max_startups }}". sshd__per_source_net_block_size must be an IPv4
+        prefix length up to 32, optionally followed by `:` and an IPv6 prefix length up to 128,
+        got "{{ sshd__per_source_net_block_size }}".
     vars:
       __sshd__max_startups_parts: '{{ sshd__max_startups__combined_var | string | split(":") | map("int") | list }}'
+      __sshd__per_source_net_block_size_parts: '{{ sshd__per_source_net_block_size | string | split(":") | map("int") | list }}'
 
   tags:
     - 'always'

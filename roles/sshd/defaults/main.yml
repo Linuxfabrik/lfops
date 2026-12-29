@@ -71,8 +71,25 @@ sshd__max_startups__host_var: ''
 # * CIS Ubuntu Linux 22.04 LTS Benchmark v3.0.0: 5.1.18 Ensure sshd MaxStartups is configured (Automated)
 # * CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0: 5.1.17 Ensure sshd MaxStartups is configured (Automated)
 # * CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0: 5.1.20 Ensure sshd MaxStartups is configured (Automated)
-sshd__max_startups__role_var: '10:30:60'  # upstream default: 10:30:100
+# The Benchmarks ask for 10:30:60 or stricter. The role deviates where sshd limits the
+# connections per source network (sshd__per_source_max_startups), see the README.
+# A single number is no substitute for 100:30:100: OpenSSH 9.9 on RHEL 10 and 10.2 on Ubuntu
+# 26.04 read `MaxStartups 100` as 10:30:100, the older releases as 100:30:100 (sshd -T).
+# upstream default: 10:30:100
+sshd__max_startups__role_var: '{{ __sshd__max_startups }}'
 sshd__password_authentication: false
+# Measured with OpenSSH 9.9p1 on Rocky 10, clients behind one address, Ansible with Mitogen and
+# with ControlMaster: a limit of 3 refuses one of five runs that start at the same moment, 5
+# one of ten, 10 none of ten. Five runs to five hosts each through one sshd, as a jump host sees
+# them, also exceed 10. PerSourceMaxStartups is checked after MaxStartups, and a connection it
+# refuses does not count towards MaxStartups (drop_connection() in sshd.c, OpenSSH 10.5).
+# A simulated scan, 120 connections from five /24 networks that do not log in: with MaxStartups
+# 10:30:60 alone, two to four of ten connections from another network get through, with
+# MaxStartups 100:30:100 and these two limits all ten (three runs each).
+# Available since OpenSSH 8.5: not on RHEL 8 (8.0), verified on Debian 12 (9.2), Debian 13
+# (10.0), RHEL 9 and 10 (9.9), Ubuntu 22.04 (8.9), 24.04 (9.6) and 26.04 (10.2).
+sshd__per_source_max_startups: 10  # upstream default: none
+sshd__per_source_net_block_size: '24:64'  # upstream default: 32:128
 # CIS:
 # * CIS Red Hat Enterprise Linux 8 Benchmark v4.0.1: 5.1.22 Ensure sshd PermitRootLogin is disabled (Automated)
 # * CIS Red Hat Enterprise Linux 9 Benchmark v3.0.1: 5.1.21 Ensure sshd PermitRootLogin is disabled (Automated)

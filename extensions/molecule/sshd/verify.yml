@@ -29,11 +29,65 @@
       changed_when: false
       register: '__molecule__sshd_effective_config_result'
 
-    - name: 'Assert that sshd uses the MaxStartups of the host variable'
+    - name: 'Assert that sshd uses the MaxStartups of the host variable, else the role default'
       ansible.builtin.assert:
         that:
-          - '"maxstartups 100:30:200" in __molecule__sshd_effective_config_result["stdout_lines"]'
-        fail_msg: '{{ __molecule__sshd_effective_config_result["stdout_lines"] | select("search", "^maxstartups") | list }}'
+          - '"maxstartups " ~ __molecule__sshd_max_startups_expected in __molecule__sshd_effective_config_result["stdout_lines"]'
+        fail_msg: >-
+          expected {{ __molecule__sshd_max_startups_expected }}, got
+          {{ __molecule__sshd_effective_config_result["stdout_lines"] | select("search", "^maxstartups") | list }}
+      vars:
+        __molecule__sshd_max_startups_expected: '{{
+            sshd__max_startups__host_var if sshd__max_startups__host_var is defined
+            else "10:30:60" if (ansible_facts["os_family"] == "RedHat" and ansible_facts["distribution_major_version"] == "8")
+            else "100:30:100"
+          }}'
+
+    # The limit per source network is the role default. The sshd of RHEL 8 (OpenSSH 8.0) does
+    # not know the options and would not start with them, so the role must leave them out there.
+    - name: 'Assert that sshd limits the connections per source network, except on RHEL 8'
+      ansible.builtin.assert:
+        that: '__molecule__sshd_per_source == __molecule__sshd_per_source_expected'
+        fail_msg: 'expected {{ __molecule__sshd_per_source_expected }}, got {{ __molecule__sshd_per_source }}'
+      vars:
+        __molecule__sshd_per_source: '{{ __molecule__sshd_effective_config_result["stdout_lines"] | select("match", "persource(maxstartups|netblocksize) ") | sort }}'
+        __molecule__sshd_per_source_expected: '{{
+            [] if (ansible_facts["os_family"] == "RedHat" and ansible_facts["distribution_major_version"] == "8")
+            else ["persourcemaxstartups 10", "persourcenetblocksize 24:64"]
+          }}'
+
+    # The running sshd has to apply the limit: ten connections from 127.0.0.1 that do not log in
+    # get the SSH banner, the eleventh is refused. Ansible itself comes from another network
+    # and is not affected.
+    - name: 'python3 # open eleven connections to 127.0.0.1:22 without logging in'
+      ansible.builtin.command:
+        argv:
+          - 'python3'
+          - '-c'
+          - |
+            import socket
+            held = []
+            for _ in range(10):
+                sock = socket.create_connection(('127.0.0.1', 22), timeout=10)
+                assert sock.recv(64).startswith(b'SSH-'), 'one of the first ten was refused'
+                held.append(sock)
+            sock = socket.create_connection(('127.0.0.1', 22), timeout=10)
+            try:
+                answer = sock.recv(64)
+            except ConnectionError:
+                answer = b''
+            print('refused' if not answer.startswith(b'SSH-') else 'accepted')
+      changed_when: false
+      register: '__molecule__sshd_per_source_probe_result'
+      when:
+        - 'not (ansible_facts["os_family"] == "RedHat" and ansible_facts["distribution_major_version"] == "8")'
+
+    - name: 'Assert that sshd refused the eleventh connection'
+      ansible.builtin.assert:
+        that: '__molecule__sshd_per_source_probe_result["stdout"] == "refused"'
+        fail_msg: '{{ __molecule__sshd_per_source_probe_result | to_json }}'
+      when:
+        - 'not (ansible_facts["os_family"] == "RedHat" and ansible_facts["distribution_major_version"] == "8")'
 
     # Debian and Ubuntu have no system-wide crypto policy, so the role narrows the algorithms
     # itself. On the Red Hat family that is the job of the crypto_policy role.
