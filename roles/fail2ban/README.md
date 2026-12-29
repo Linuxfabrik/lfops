@@ -57,8 +57,6 @@ The `apache-dos` template is not enabled by default. It bans a client that sends
 
 The `apache-404` template is not enabled by default. It only counts 404 responses, within a much shorter time than `apache-4xx`.
 
-The `apache-badbots` template is not enabled by default: it matches against a list of user agents (2013) that fail2ban no longer maintains.
-
 The role deploys `skip_if_nologs = true`, so a jail whose `logpath` matches no file is skipped instead of keeping fail2ban from starting with all its other jails, for example on an Apache host before the first vHost is deployed. This needs fail2ban 1.1.1 or newer; older releases ignore the option, and there such a jail still keeps fail2ban from starting.
 
 Jails that read the journal, such as `sshd` and `portscan`, only open the system journal, not the journals of the users (`F2B_SYSTEMD_DEFAULT_FLAGS=4` in the drop-in `fail2ban.service.d/z00-linuxfabrik.conf`). With a user journal open as well, fail2ban on RHEL 8 stops reading the system journal once it rotates on its own, and from then on bans nobody while the service looks healthy. A jail that has to read what a user's processes log sets `backend = systemd[journalflags=1]`.
@@ -76,7 +74,6 @@ On the Red Hat family, the playbook deploys the Linuxfabrik repository, which se
 
 * The Apache jails are enabled when fail2ban is deployed after Apache, and the `grafana-login` jail when it is deployed after Apache and Grafana. On a host that gets them later, run the fail2ban playbook again.
 * `grafana-login` only sees logins through the login form. Failed logins with HTTP Basic authentication or an API token get the same 401 as a request without credentials and are not banned.
-* `apache-badbots` only matches access log lines that end with the user agent, as in the `combined` format, not the `combinedio` format.
 * `apache-modsecurity` bans every client ModSecurity denies twice within 10 minutes, so a false positive of the Core Rule Set becomes a ban.
 * `apache-overflows` only recognizes path traversal attempts. Apache 2.4 answers overlong request lines, invalid methods and invalid characters in the URI with a `400` without an error log line the filter could match.
 * `php-url-fopen` only matches access logs that start with the client address (`combined`, `common`), not the `vhost_common` format, which starts with the server name.

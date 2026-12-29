@@ -100,7 +100,8 @@
     # The apache-* jails are the ones fail2ban ships in jail.conf; the role only sets their
     # logpath. The file list of the running jail shows the server reads the log of the virtual
     # host that prepare.yml created, which the *error_log / *access_log of jail.conf would miss.
-    # apache-badbots and apache-dos come from install/inventory and run everywhere, the others only where the role enables its Apache jails.
+    # apache-dos comes from install/inventory and runs everywhere, the others only where the
+    # role enables its Apache jails.
     - name: 'fail2ban-client status {{ item["jail"] }}'
       ansible.builtin.command: 'fail2ban-client status {{ item["jail"] }}'
       register: '__molecule__fail2ban_apache_status_result'
@@ -112,9 +113,6 @@
           log: 'access'
         - jail: 'apache-auth'
           log: 'error'
-        - jail: 'apache-badbots'
-          log: 'access'
-          inventory: true
         - jail: 'apache-dos'
           log: 'access'
           inventory: true
@@ -157,7 +155,7 @@
         - 'not __molecule__fail2ban_apache_jails_expected | bool'
 
     # The role sets no maxretry or bantime for these jails, so the server has to run with the
-    # values of jail.conf: maxretry 2 for apache-overflows, bantime 48h for apache-badbots.
+    # values of jail.conf: maxretry 2 for apache-overflows.
     # Anything else means a template still overrides what fail2ban ships.
     - name: 'fail2ban-client get {{ item["jail"] }} {{ item["option"] }}'
       ansible.builtin.command: 'fail2ban-client get {{ item["jail"] }} {{ item["option"] }}'
@@ -165,16 +163,13 @@
       changed_when: false
       check_mode: false
       loop:
-        - jail: 'apache-badbots'
-          option: 'bantime'
-          expected: 172800
         - jail: 'apache-overflows'
           option: 'maxretry'
           expected: 2
       loop_control:
         label: '{{ item["jail"] }} {{ item["option"] }}'
       when:
-        - 'item["jail"] == "apache-badbots" or __molecule__fail2ban_apache_jails_expected | bool'
+        - '__molecule__fail2ban_apache_jails_expected | bool'
 
     - name: 'Assert the apache-* jails use the values of jail.conf'
       ansible.builtin.assert:
