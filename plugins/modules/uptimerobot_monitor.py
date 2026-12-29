@@ -221,7 +221,7 @@ options:
     response_time_threshold:
         description:
             - Response time from which on UptimeRobot alerts about a slow response, in milliseconds from C(1) to C(60000). It applies to every region of the monitor.
-            - C(auto) lets UptimeRobot learn the threshold from the response times of the last 28 days, C(off) or C(0) removes it. A monitor is created without a threshold unless told otherwise.
+            - C(auto) lets UptimeRobot learn the threshold from the response times of the monitor, which takes 7 days on a monitor without history. C(off) or C(0) removes it. A monitor is created without a threshold unless told otherwise.
         type: str
         required: false
         version_added: '11.0.0'
