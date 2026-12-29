@@ -34,3 +34,20 @@
         that:
           - '"maxstartups 100:30:200" in __molecule__sshd_effective_config_result["stdout_lines"]'
         fail_msg: '{{ __molecule__sshd_effective_config_result["stdout_lines"] | select("search", "^maxstartups") | list }}'
+
+    # Debian and Ubuntu have no system-wide crypto policy, so the role narrows the algorithms
+    # itself. On the Red Hat family that is the job of the crypto_policy role.
+    - name: 'Assert that sshd offers neither ChaCha20 nor a MAC other than HMAC-SHA2'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__sshd_ciphers | select("search", "chacha20") | list | length == 0'
+          - '__molecule__sshd_macs | sort == ["hmac-sha2-256", "hmac-sha2-512"]'
+        fail_msg: '{{ __molecule__sshd_effective_config_result["stdout_lines"]
+            | select("search", "^(ciphers|macs) ") | list }}'
+      vars:
+        __molecule__sshd_ciphers: '{{ (__molecule__sshd_effective_config_result["stdout_lines"]
+            | select("match", "ciphers ") | first).split(" ")[1].split(",") }}'
+        __molecule__sshd_macs: '{{ (__molecule__sshd_effective_config_result["stdout_lines"]
+            | select("match", "macs ") | first).split(" ")[1].split(",") }}'
+      when:
+        - 'ansible_facts["os_family"] == "Debian"'

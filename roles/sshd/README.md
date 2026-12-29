@@ -4,6 +4,8 @@ This role deploys `/etc/ssh/sshd_config` for [OpenSSH](https://www.openssh.com/)
 
 Note that the role templates the full `sshd_config`, since not all options can be overwritten in `/etc/ssh/sshd_config.d/` (e.g. `Subsystem 'sftp' already defined`). The only exception is `00-linuxfabrik.conf` on RHEL 9 and newer, which sets `GSSAPIAuthentication` and `X11Forwarding`, as the `50-redhat.conf` of the package would win otherwise.
 
+On Debian and Ubuntu, which have no system-wide crypto policy, the role narrows the ciphers and MACs to what the [crypto_policy](https://github.com/Linuxfabrik/lfops/tree/main/roles/crypto_policy) role leaves on RHEL: no `chacha20-poly1305`, and `hmac-sha2-256` / `hmac-sha2-512` as the only MACs. To offer a removed algorithm, set `Ciphers` or `MACs` in a file in `/etc/ssh/sshd_config.d/`, which sshd reads first.
+
 The option descriptions below are condensed from `sshd_config(5)`.
 
 
