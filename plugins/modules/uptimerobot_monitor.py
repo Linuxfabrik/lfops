@@ -181,6 +181,56 @@ options:
         type: bool
         required: false
         version_added: '11.0.0'
+    ssl_expiration_period_days:
+        description:
+            - Days before the expiry of the TLS certificate on which UptimeRobot notifies, at most 10 values from C(0) to C(365). UptimeRobot only notifies while I(ssl_expiration_reminder) is on. Only for I(type=C(http)) and I(type=C(keyw)).
+            - The list is replaced on every run; an empty list returns to the days UptimeRobot notifies on by itself.
+        type: list
+        elements: int
+        required: false
+        version_added: '11.0.0'
+    application_error_retries:
+        description:
+            - How often UptimeRobot repeats a check that was answered with an HTTP 4xx or 5xx status before the monitor counts as down, from C(0) to C(3). Only for I(type=C(http)) and I(type=C(keyw)). UptimeRobot repeats it 3 times unless told otherwise.
+        type: int
+        required: false
+        version_added: '11.0.0'
+    ip_version:
+        description:
+            - IP version the check uses. C(any) prefers IPv4 and falls back to IPv6, which is what UptimeRobot does unless told otherwise. Not for I(type=C(beat)).
+        type: str
+        choices: ['any', 'ipv4', 'ipv6']
+        required: false
+        version_added: '11.0.0'
+    port_alert_condition:
+        description:
+            - For I(type=C(port)), C(closed) alerts when the port does not answer, C(open) alerts when it does. A port monitor is created with C(closed) unless told otherwise.
+        type: str
+        choices: ['closed', 'open']
+        required: false
+        version_added: '11.0.0'
+    regions:
+        description:
+            - Regions the monitor is checked from, C(na) (North America), C(eu) (Europe), C(as) (Asia) and C(oc) (Oceania). Without it, UptimeRobot picks the region when it creates the monitor and keeps it.
+            - The list is replaced on every run and needs at least one region. Whether a region can be chosen, and more than one of them, depends on the plan of the account.
+        type: list
+        elements: str
+        choices: ['as', 'eu', 'na', 'oc']
+        required: false
+        version_added: '11.0.0'
+    response_time_threshold:
+        description:
+            - Response time from which on UptimeRobot alerts about a slow response, in milliseconds from C(1) to C(60000). It applies to every region of the monitor.
+            - C(auto) lets UptimeRobot learn the threshold from the response times of the last 28 days, C(off) or C(0) removes it. A monitor is created without a threshold unless told otherwise.
+        type: str
+        required: false
+        version_added: '11.0.0'
+    custom_fields:
+        description:
+            - Key-value metadata of the monitor, at most 20 keys. The fields are replaced as a whole; pass an empty dict to remove all of them. Needs a paid plan.
+        type: dict
+        required: false
+        version_added: '11.0.0'
     tags:
         description:
             - Tags of the monitor. UptimeRobot creates a missing tag. The list is replaced on every run; pass an empty list to remove all tags.
@@ -268,7 +318,20 @@ EXAMPLES = r"""
       - '401'
     state: 'present'
 
-# 4) Pause / resume a monitor. The API key is taken from the environment.
+# 4) Check from Europe only, over IPv4, and alert if an answer takes longer
+#    than two seconds.
+- name: 'Monitor from Europe'
+  linuxfabrik.lfops.uptimerobot_monitor:
+    friendly_name: '001 intranet.example.com'
+    url: 'https://intranet.example.com'
+    type: 'http'
+    regions:
+      - 'eu'
+    ip_version: 'ipv4'
+    response_time_threshold: 2000
+    state: 'present'
+
+# 5) Pause / resume a monitor. The API key is taken from the environment.
 - name: 'Pause a monitor before a deployment'
   linuxfabrik.lfops.uptimerobot_monitor:
     friendly_name: '001 www.example.com/index.php/login'
@@ -283,7 +346,7 @@ EXAMPLES = r"""
     status: 'up'
     state: 'present'
 
-# 5) Bulk-pause every monitor of a given prefix (e.g. before a deployment
+# 6) Bulk-pause every monitor of a given prefix (e.g. before a deployment
 #    that would otherwise trigger spurious down-alerts):
 - name: 'Inventory monitors to pause'
   linuxfabrik.lfops.uptimerobot_monitor_info:
@@ -299,7 +362,7 @@ EXAMPLES = r"""
   loop_control:
     label: '{{ item.friendly_name }}'
 
-# 6) Delete a stale monitor.
+# 7) Delete a stale monitor.
 - name: 'Delete a monitor'
   linuxfabrik.lfops.uptimerobot_monitor:
     friendly_name: 'old-monitor'
@@ -348,6 +411,7 @@ from ansible_collections.linuxfabrik.lfops.plugins.module_utils import uptimerob
 
 # Options that are compared and sent as they are, with their v3 name.
 _PLAIN_FIELDS = {
+    'custom_fields': 'customFields',
     'domain_expiration_reminder': 'domainExpirationReminder',
     'follow_redirects': 'followRedirections',
     'grace_period': 'gracePeriod',
@@ -358,6 +422,12 @@ _PLAIN_FIELDS = {
     'ssl_expiration_reminder': 'sslExpirationReminder',
     'timeout': 'timeout',
     'url': 'url',
+}
+# Options that are part of `config`, with their v3 name.
+_CONFIG_FIELDS = {
+    'application_error_retries': 'applicationErrorRetries',
+    'ip_version': 'ipVersion',
+    'ssl_expiration_period_days': 'sslExpirationPeriodDays',
 }
 _HIDDEN = '(hidden)'
 
@@ -499,6 +569,20 @@ def _post_value_key(value):
     return wire
 
 
+def _response_time_threshold(value):
+    """Return `value` as 'auto', 'off' or the milliseconds as a string, the
+    form of `ur.monitor_from_v3()`. Raises ValueError for anything else.
+    """
+    text = str(value).strip().lower()
+    if text in ('auto', 'off'):
+        return text
+    if not text.isdigit() or int(text) > 60000:
+        raise ValueError(
+            f"{value!r} is neither 'auto', 'off' nor milliseconds from 0 to 60000"
+        )
+    return str(int(text)) if int(text) else 'off'
+
+
 def _desired(module, api_key):
     """Collect the options the user set, in the form they are compared in
     (the one of `ur.monitor_from_v3()`).
@@ -507,12 +591,15 @@ def _desired(module, api_key):
     desired = {}
     for field in (
         *sorted(_PLAIN_FIELDS),
+        'application_error_retries',
         'http_auth_type',
         'http_method',
         'http_password',
         'ignore_ssl_errors',
+        'ip_version',
         'keyword_case_type',
         'keyword_type',
+        'port_alert_condition',
         'post_type',
         'status',
     ):
@@ -520,6 +607,26 @@ def _desired(module, api_key):
         if value is not None and value != '':
             desired[field] = value
     _apply_sub_type_port(desired, params.get('sub_type'))
+    if 'custom_fields' in desired:
+        desired['custom_fields'] = {
+            str(name): str(content)
+            for name, content in desired['custom_fields'].items()
+        }
+    if params.get('regions') is not None:
+        if not params['regions']:
+            module.fail_json(msg='`regions` needs at least one region.')
+        desired['regions'] = sorted(set(params['regions']))
+    if params.get('response_time_threshold') not in (None, ''):
+        try:
+            desired['response_time_threshold'] = _response_time_threshold(
+                params['response_time_threshold']
+            )
+        except ValueError as exc:
+            module.fail_json(msg=f'Invalid `response_time_threshold`: {exc}')
+    if params.get('ssl_expiration_period_days') is not None:
+        desired['ssl_expiration_period_days'] = sorted(
+            set(params['ssl_expiration_period_days'])
+        )
     if params.get('post_value') not in (None, ''):
         desired['post_value'] = _post_value_key(params['post_value'])
     if params.get('custom_http_headers') is not None:
@@ -593,6 +700,13 @@ def _body(desired):
     for field, value in desired.items():
         if field in _PLAIN_FIELDS:
             body[_PLAIN_FIELDS[field]] = value
+        elif field in _CONFIG_FIELDS:
+            if field == 'ip_version':
+                value = ur.IP_VERSION_V3[value]
+            # null removes a setting, see "Monitors (v3)"
+            body.setdefault('config', {})[_CONFIG_FIELDS[field]] = (
+                None if value == [] else value
+            )
         elif field == 'accepted_statuscodes':
             body['successHttpResponseCodes'] = value
         elif field == 'alert_contacts':
@@ -622,10 +736,20 @@ def _body(desired):
             body['keywordType'] = ur.KEYWORD_TYPE_V3[value]
         elif field == 'mwindows':
             body['maintenanceWindowsIds'] = value
+        elif field == 'port_alert_condition':
+            body['portAlertCondition'] = value.upper()
         elif field == 'post_type':
             body['postValueType'] = ur.POST_TYPE_V3[value]
         elif field == 'post_value':
             body['postValueData'] = _post_value_wire(value)
+        elif field == 'regions':
+            body['regionData'] = {'REGION': value}
+        elif field == 'response_time_threshold':
+            if value in ('auto', 'off'):
+                body['responseTimeThresholdMode'] = value
+            else:
+                body['responseTimeThreshold'] = int(value)
+                body['responseTimeThresholdMode'] = 'manual'
         elif field == 'tags':
             body['tagNames'] = value
     return body
@@ -659,6 +783,11 @@ def _create_body(module, friendly_name, desired):
             'creating a port monitor.'
         )
     body = _body(wanted)
+    # a new monitor has no setting to remove, and a null in `config` breaks
+    # the account on create, see "Monitors (v3)"
+    config = {k: v for k, v in body.pop('config', {}).items() if v is not None}
+    if config:
+        body['config'] = config
     body['friendlyName'] = friendly_name
     body['type'] = ur.MONITOR_TYPE_V3[monitor_type]
     return body
@@ -710,6 +839,15 @@ def main():
         ssl_expiration_reminder=dict(type='bool'),
         domain_expiration_reminder=dict(type='bool'),
         follow_redirects=dict(type='bool'),
+        ssl_expiration_period_days=dict(type='list', elements='int'),
+        application_error_retries=dict(type='int'),
+        ip_version=dict(type='str', choices=sorted(ur.IP_VERSION_V3)),
+        port_alert_condition=dict(
+            type='str', choices=list(ur.PORT_ALERT_CONDITIONS_V3)
+        ),
+        regions=dict(type='list', elements='str', choices=list(ur.REGIONS_V3)),
+        response_time_threshold=dict(type='str'),
+        custom_fields=dict(type='dict'),
         tags=dict(type='list', elements='str'),
         group=dict(type='str'),
         alert_contacts=dict(type='list', elements='raw'),
@@ -863,6 +1001,9 @@ def main():
         wanted = dict(desired)
         if current.get('type') == 'beat':
             wanted.pop('url', None)
+        if 'response_time_threshold' not in changes:
+            # not verified whether a repeated `auto` restarts the learning
+            wanted.pop('response_time_threshold', None)
         success, result = ur.update_monitor(
             module, api_key, current['id'], _body(wanted)
         )

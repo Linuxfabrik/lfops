@@ -39,6 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **plugin:uptimerobot_monitor, role:uptimerobot**: Monitors take `regions`, the regions they are checked from, and six more options such as `response_time_threshold` and `ip_version`.
 * **role:freeradius, playbook:freeradius**: FreeRADIUS for logins to network devices against LDAP / Active Directory and for network access by EAP-TLS client certificate or MAC address, each with an allowlist.
 * **plugin:proton_pass_item**: The `linuxfabrik.lfops.proton_pass_item` lookup fetches credentials from a Proton Pass vault and creates missing ones with a generated password, like the Bitwarden lookup.
 * **role:collabora**: Add support for Collabora Online CODE 26.04.7.

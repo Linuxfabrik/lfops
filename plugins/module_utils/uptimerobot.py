@@ -303,6 +303,35 @@ def _request_v3(module, api_key, method, path, payload):
 #   `limit` gets a fresh answer, an unknown parameter or `Cache-Control:
 #   no-cache` does not. A cached answer carries the header `x-cache: HIT`, a
 #   fresh one `x-cache: MISS`. GET /monitors/{id} is not cached.
+#
+# Verified against the UptimeRobot API v3 on 2026-12-28:
+# * `regionData` takes `{'REGION': [...]}` on create and update and comes back
+#   as `regionalData`, with `MANUAL_SELECTED: true`. A monitor created without
+#   it runs from a region UptimeRobot picks (`MANUAL_SELECTED: false`). An
+#   update that sends `MANUAL_SELECTED: false` is answered with 200 and keeps
+#   the region. Another PATCH leaves the region alone.
+# * `responseTimeThreshold` is write-only and always reads 0. The value comes
+#   back per region in `regionalData.THRESHOLD`, with
+#   `responseTimeThresholdMode: manual`. 0 or the mode `off` removes it, and
+#   the mode `manual` without a value on a monitor that has none stays `off`.
+#   A region that is taken away takes its threshold along.
+# * `config` is merged key by key on update: a key that is not sent stays, null
+#   removes it. No setting at all reads as null or {}. A key that does not fit
+#   the type of the monitor is answered with HTTP 400.
+# * A null in `config` on create is answered with HTTP 500 and still leaves a
+#   monitor behind. As long as it exists, every list that includes it and GET
+#   on the monitor itself answer HTTP 500. DELETE on its ID works.
+# * Of the keys of `config`, `applicationErrorRetries` (0 to 3), `ipVersion`
+#   and `sslExpirationPeriodDays` (at most 10 values from 0 to 365, accepted
+#   with `sslExpirationReminder` off as well) are offered. `apiAssertions`,
+#   `dnsRecords`, `udp` and `visualComparison` belong to monitor types that are
+#   not offered, `thirdPartyService` to uptimerobot_provider.
+# * `responseTimeThreshold` takes 1 to 60000.
+# * `customFields` is replaced as a whole, takes at most 20 keys and reads null
+#   or {} without fields.
+# * `portAlertCondition` is taken on create as well and is only reported for
+#   port monitors, CLOSED unless told otherwise. On any other type it is
+#   answered with HTTP 400.
 
 # v3 knows more types: DNS, API, UDP and VISUAL_COMPARISON need a `config` block
 # of their own and are not offered. THIRD_PARTY_SERVICE is what
@@ -333,6 +362,13 @@ HTTP_AUTH_TYPE_V3 = {
 # v3 also knows QUERY, a method still in draft at the IETF. Not offered.
 HTTP_METHODS_V3 = ('delete', 'get', 'head', 'options', 'patch', 'post', 'put')
 POST_TYPE_V3 = {'key-value': 'KEY_VALUE', 'raw data': 'RAW_JSON'}
+# The complete list of v3. Without a value (null), UptimeRobot prefers IPv4 and
+# falls back to IPv6.
+IP_VERSION_V3 = {'any': None, 'ipv4': 'ipv4Only', 'ipv6': 'ipv6Only'}
+# The complete list of v3.
+PORT_ALERT_CONDITIONS_V3 = ('closed', 'open')
+# The complete list of v3: North America, Europe, Asia, Oceania.
+REGIONS_V3 = ('as', 'eu', 'na', 'oc')
 
 _MONITORS_V3_CACHE = 'v3monitors'
 
@@ -402,12 +438,34 @@ def _reverse(mapping, value):
     return value.lower() if isinstance(value, str) else value
 
 
+def _response_time_threshold_from_v3(item):
+    """The slow-response threshold of a v3 monitor the way the module option
+    takes it: 'auto', 'off' or the milliseconds as a string.
+
+    Thresholds that differ between the regions, which the module does not
+    offer, are spelled out (`eu=5000, na=7000`) and so never compare as equal.
+    """
+    mode = item.get('responseTimeThresholdMode')
+    if mode in ('auto', 'off'):
+        return mode
+    regional = item.get('regionalData') or {}
+    thresholds = regional.get('THRESHOLD') or {}
+    if not thresholds:
+        return 'off'
+    regions = regional.get('REGION') or sorted(thresholds)
+    values = {thresholds.get(region) for region in regions}
+    if len(values) == 1 and None not in values:
+        return str(int(values.pop()))
+    return ', '.join(f'{region}={thresholds.get(region)}' for region in sorted(regions))
+
+
 def monitor_from_v3(item):
     """Translate a v3 monitor into the names and values of the module options.
 
     `item` has been through `_strip_password()`: the digest of the HTTP password
     is passed on as `http_password_digest`, a clear text password is ignored.
     """
+    config = item.get('config') or {}
     post_value = item.get('postValueData')
     if isinstance(post_value, (dict, list)):
         post_value = json.dumps(post_value, sort_keys=True)
@@ -427,6 +485,8 @@ def monitor_from_v3(item):
             ),
             key=lambda contact: contact['id'],
         ),
+        'application_error_retries': config.get('applicationErrorRetries'),
+        'custom_fields': item.get('customFields') or {},
         # no headers come back as {} from a single monitor and as [] in the list
         'custom_http_headers': item.get('customHttpHeaders') or {},
         'domain_expiration_reminder': item.get('domainExpirationReminder'),
@@ -444,6 +504,7 @@ def monitor_from_v3(item):
             None if item.get('checkSSLErrors') is None else not item['checkSSLErrors']
         ),
         'interval': item.get('interval'),
+        'ip_version': _reverse(IP_VERSION_V3, config.get('ipVersion')),
         'keyword_case_type': (
             None
             if monitor_type != 'KEYWORD'
@@ -455,8 +516,14 @@ def monitor_from_v3(item):
             int(window['id']) for window in item.get('maintenanceWindows') or []
         ),
         'port': item.get('port'),
+        'port_alert_condition': (item.get('portAlertCondition') or '').lower() or None,
         'post_type': _reverse(POST_TYPE_V3, item.get('postValueType')),
         'post_value': post_value,
+        'regions': sorted((item.get('regionalData') or {}).get('REGION') or []),
+        'response_time_threshold': _response_time_threshold_from_v3(item),
+        'ssl_expiration_period_days': sorted(
+            config.get('sslExpirationPeriodDays') or []
+        ),
         'ssl_expiration_reminder': item.get('sslExpirationReminder'),
         'status': MONITOR_STATUS_V3_READ.get(item.get('status'), item.get('status')),
         'tags': sorted(

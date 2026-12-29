@@ -296,6 +296,12 @@ class TestMonitorFromV3(unittest.TestCase):
         ],
         'authType': 'HTTP_BASIC',
         'checkSSLErrors': True,
+        'config': {
+            'applicationErrorRetries': 1,
+            'ipVersion': 'ipv6Only',
+            'sslExpirationPeriodDays': [30, 7],
+        },
+        'customFields': {'team': 'ops'},
         'customHttpHeaders': [],
         'domainExpirationReminder': True,
         'followRedirections': False,
@@ -316,6 +322,14 @@ class TestMonitorFromV3(unittest.TestCase):
         'port': None,
         'postValueData': {'b': 1, 'a': 2},
         'postValueType': 'RAW_JSON',
+        'regionalData': {
+            'INFRASTRUCTURE': 'New',
+            'MANUAL_SELECTED': True,
+            'REGION': ['na', 'eu'],
+            'THRESHOLD': {'eu': 5000, 'na': 5000},
+        },
+        'responseTimeThreshold': 0,
+        'responseTimeThresholdMode': 'manual',
         'sslExpirationReminder': False,
         'status': 'LOOKS_DOWN',
         'successHttpResponseCodes': ['2xx', '401'],
@@ -334,6 +348,8 @@ class TestMonitorFromV3(unittest.TestCase):
                     {'id': 7068318, 'threshold': 0, 'recurrence': 30},
                     {'id': 7848371, 'threshold': 1, 'recurrence': 0},
                 ],
+                'application_error_retries': 1,
+                'custom_fields': {'team': 'ops'},
                 'custom_http_headers': {},
                 'domain_expiration_reminder': True,
                 'follow_redirects': False,
@@ -348,13 +364,18 @@ class TestMonitorFromV3(unittest.TestCase):
                 'id': 805000001,
                 'ignore_ssl_errors': False,
                 'interval': 60,
+                'ip_version': 'ipv6',
                 'keyword_case_type': 'ci',
                 'keyword_type': 'notex',
                 'keyword_value': 'OK',
                 'mwindows': [254625, 254626],
                 'port': None,
+                'port_alert_condition': None,
                 'post_type': 'raw data',
                 'post_value': '{"a": 2, "b": 1}',
+                'regions': ['eu', 'na'],
+                'response_time_threshold': '5000',
+                'ssl_expiration_period_days': [7, 30],
                 'ssl_expiration_reminder': False,
                 'status': 'seems_down',
                 'tags': ['prod', 'web'],
@@ -373,6 +394,40 @@ class TestMonitorFromV3(unittest.TestCase):
         self.assertIsNone(monitor['http_auth_type'])
         self.assertIsNone(monitor['keyword_case_type'])
         self.assertIsNone(monitor['ignore_ssl_errors'])
+
+    def test_monitor_without_the_optional_settings(self):
+        for unset in (None, {}):
+            monitor = ur.monitor_from_v3(
+                {'type': 'PORT', 'config': unset, 'customFields': unset}
+            )
+            self.assertIsNone(monitor['application_error_retries'])
+            self.assertEqual(monitor['custom_fields'], {})
+            self.assertEqual(monitor['ip_version'], 'any')
+            self.assertEqual(monitor['regions'], [])
+            self.assertEqual(monitor['response_time_threshold'], 'off')
+            self.assertEqual(monitor['ssl_expiration_period_days'], [])
+
+    def test_port_alert_condition(self):
+        monitor = ur.monitor_from_v3({'type': 'PORT', 'portAlertCondition': 'OPEN'})
+        self.assertEqual(monitor['port_alert_condition'], 'open')
+
+    def test_response_time_threshold(self):
+        def threshold(mode, regional):
+            return ur.monitor_from_v3(
+                {'responseTimeThresholdMode': mode, 'regionalData': regional}
+            )['response_time_threshold']
+
+        self.assertEqual(threshold('off', {'REGION': ['na']}), 'off')
+        self.assertEqual(threshold('auto', {'REGION': ['na']}), 'auto')
+        # `manual` without a value is what v3 reports as `off` on the next read
+        self.assertEqual(threshold('manual', {'REGION': ['na']}), 'off')
+        self.assertEqual(
+            threshold('manual', {'REGION': ['na'], 'THRESHOLD': {'na': 3000}}), '3000'
+        )
+        self.assertEqual(
+            threshold('manual', {'REGION': ['eu', 'na'], 'THRESHOLD': {'eu': 3000}}),
+            'eu=3000, na=None',
+        )
 
     def test_no_password_has_no_digest(self):
         self.assertEqual(ur.password_digest('', 'k'), '')

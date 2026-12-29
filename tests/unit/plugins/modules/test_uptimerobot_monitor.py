@@ -15,10 +15,12 @@ request encoding, error handling and translation run for real. It serves
 the v3 monitor endpoints with the quirks seen on the real API (`interval`
 and `timeout` required on create, an unknown body field rejected, pausing
 as a call of its own, the HTTP password in clear text, a DELETE answered
-without a body) plus the v3 monitor groups, maintenance windows and alert
-contacts, and records every call. The on-disk read cache is pointed
-at a fresh temporary directory per test. The collection import is wired
-up by tests/conftest.py.
+without a body, the region and the response time threshold written with
+other fields than they are read from, `config` merged key by key on update
+and a null in it fatal on create) plus the v3 monitor groups, maintenance
+windows and alert contacts, and records every call. The on-disk read cache
+is pointed at a fresh temporary directory per test. The collection import
+is wired up by tests/conftest.py.
 """
 
 from __future__ import absolute_import, division, print_function
@@ -68,6 +70,8 @@ _WRITABLE = frozenset(
         'assignedAlertContacts',
         'authType',
         'checkSSLErrors',
+        'config',
+        'customFields',
         'customHttpHeaders',
         'domainExpirationReminder',
         'followRedirections',
@@ -83,8 +87,12 @@ _WRITABLE = frozenset(
         'keywordValue',
         'maintenanceWindowsIds',
         'port',
+        'portAlertCondition',
         'postValueData',
         'postValueType',
+        'regionData',
+        'responseTimeThreshold',
+        'responseTimeThresholdMode',
         'sslExpirationReminder',
         'successHttpResponseCodes',
         'tagNames',
@@ -108,7 +116,10 @@ def _monitor(monitor_id=805000001, **fields):
     monitor = {
         'assignedAlertContacts': [],
         'authType': 'HTTP_BASIC',
+        'autoThresholds': {},
         'checkSSLErrors': True,
+        'config': None,
+        'customFields': None,
         'customHttpHeaders': {},
         'domainExpirationReminder': True,
         'followRedirections': True,
@@ -128,6 +139,13 @@ def _monitor(monitor_id=805000001, **fields):
         'port': None,
         'postValueData': None,
         'postValueType': None,
+        'regionalData': {
+            'INFRASTRUCTURE': 'New',
+            'MANUAL_SELECTED': False,
+            'REGION': ['na'],
+        },
+        'responseTimeThreshold': 0,
+        'responseTimeThresholdMode': 'off',
         'sslExpirationReminder': True,
         'status': 'UP',
         'successHttpResponseCodes': ['2xx', '3xx'],
@@ -217,8 +235,38 @@ class _FakeUptimeRobot:
                 ]
             elif key == 'maintenanceWindowsIds':
                 monitor['maintenanceWindows'] = [{'id': wid} for wid in value]
-            else:
+            elif key == 'config':
+                config = dict(monitor.get('config') or {})
+                config.update(value)
+                config = {k: v for k, v in config.items() if v is not None}
+                monitor['config'] = config or None
+            elif key == 'regionData':
+                regional = monitor['regionalData']
+                regional['MANUAL_SELECTED'] = True
+                regional['REGION'] = list(value['REGION'])
+            elif key not in ('responseTimeThreshold', 'responseTimeThresholdMode'):
                 monitor[key] = value
+        # the threshold is written as one number and read per region
+        regional = monitor['regionalData']
+        mode = body.get('responseTimeThresholdMode')
+        if body.get('responseTimeThreshold'):
+            mode = 'manual'
+            regional['THRESHOLD'] = dict.fromkeys(
+                regional['REGION'], body['responseTimeThreshold']
+            )
+        elif mode in ('auto', 'off') or body.get('responseTimeThreshold') == 0:
+            mode = mode or 'off'
+            regional.pop('THRESHOLD', None)
+        elif 'THRESHOLD' in regional:
+            mode = 'manual'
+            regional['THRESHOLD'] = {
+                region: regional['THRESHOLD'].get(region)
+                for region in regional['REGION']
+            }
+        if mode == 'manual' and 'THRESHOLD' not in regional:
+            mode = 'off'
+        if mode:
+            monitor['responseTimeThresholdMode'] = mode
 
     def _post_monitors(self, rest, body):
         if rest:
@@ -230,6 +278,10 @@ class _FakeUptimeRobot:
         unknown = set(body) - _WRITABLE
         if unknown:
             return 400, {'message': [f'property {k} should not exist' for k in unknown]}
+        if 'portAlertCondition' in body and body['type'] != 'PORT':
+            return 400, {'message': 'only allowed for PORT monitors', 'code': '009-036'}
+        if None in (body.get('config') or {}).values():
+            return 500, {'message': 'Internal server error', 'code': '000-013'}
         required = ['interval']
         if body['type'] != 'HEARTBEAT':
             required.append('timeout')
@@ -254,6 +306,8 @@ class _FakeUptimeRobot:
             return 400, {'message': [f'property {k} should not exist' for k in unknown]}
         if 'type' in body:
             return 400, {'message': 'Monitor type cannot be changed', 'code': '009-015'}
+        if 'portAlertCondition' in body and monitor['type'] != 'PORT':
+            return 400, {'message': 'only allowed for PORT monitors', 'code': '009-036'}
         self._apply(monitor, body)
         return 200, copy.deepcopy(monitor)
 
@@ -389,6 +443,73 @@ class TestCreate(_Base):
                 'url': URL,
             },
         )
+
+    def test_region_threshold_and_config_are_translated(self):
+        result = self._run(
+            url=URL,
+            type='http',
+            regions=['na', 'eu', 'eu'],
+            response_time_threshold=2000,
+            ip_version='ipv4',
+            ssl_expiration_period_days=[30, 7],
+            application_error_retries=0,
+            custom_fields={'team': 'ops', 'tier': 1},
+        )
+        body = self.api.v3_writes()[0][2]
+        self.assertEqual(body['regionData'], {'REGION': ['eu', 'na']})
+        self.assertEqual(body['responseTimeThreshold'], 2000)
+        self.assertEqual(body['responseTimeThresholdMode'], 'manual')
+        self.assertEqual(
+            body['config'],
+            {
+                'applicationErrorRetries': 0,
+                'ipVersion': 'ipv4Only',
+                'sslExpirationPeriodDays': [7, 30],
+            },
+        )
+        self.assertEqual(body['customFields'], {'team': 'ops', 'tier': '1'})
+        self.assertEqual(result['monitor']['regions'], ['eu', 'na'])
+        self.assertEqual(result['monitor']['response_time_threshold'], '2000')
+        # and the monitor compares as equal right away
+        again = self._run(
+            regions=['eu', 'na'],
+            response_time_threshold='2000',
+            ip_version='ipv4',
+            ssl_expiration_period_days=[7, 30],
+            application_error_retries=0,
+            custom_fields={'team': 'ops', 'tier': '1'},
+        )
+        self.assertFalse(again['changed'])
+
+    def test_a_new_monitor_has_no_setting_to_remove(self):
+        self._run(
+            url=URL,
+            type='http',
+            ip_version='any',
+            ssl_expiration_period_days=[],
+            response_time_threshold='off',
+        )
+        body = self.api.v3_writes()[0][2]
+        self.assertNotIn('config', body)
+        self.assertEqual(body['responseTimeThresholdMode'], 'off')
+        self.assertNotIn('responseTimeThreshold', body)
+
+    def test_port_monitor_alerts_on_an_open_port(self):
+        result = self._run(
+            url='www.example.com', type='port', port=23, port_alert_condition='open'
+        )
+        self.assertEqual(self.api.v3_writes()[0][2]['portAlertCondition'], 'OPEN')
+        self.assertEqual(result['monitor']['port_alert_condition'], 'open')
+
+    def test_regions_and_threshold_are_validated(self):
+        self.assertIn('at least one region', self._fail(regions=[])['msg'])
+        self.assertIn('value of regions must be', self._fail(regions=['us'])['msg'])
+        for value in ('fast', '-1', '60001', '1.5'):
+            self.assertIn(
+                'Invalid `response_time_threshold`',
+                self._fail(response_time_threshold=value)['msg'],
+            )
+        self.assertEqual(self.api.v3_writes(), [])
 
     def test_keyword_monitor_is_case_sensitive_unless_told_otherwise(self):
         self._run(url=URL, type='keyw', keyword_type='notex', keyword_value='OK')
@@ -551,6 +672,103 @@ class TestUpdate(_Base):
             ],
         )
         self.assertEqual(result['monitor']['interval'], 300)
+
+    def test_region_is_left_alone_unless_given(self):
+        self._have()
+        self.assertFalse(self._run(regions=['na'])['changed'])
+        self._run(interval=300)
+        self.assertEqual(self.api.v3_writes()[0][2], {'interval': 300})
+
+    def test_region_is_changed(self):
+        self._have()
+        result = self._run(regions=['eu'])
+        self.assertEqual(
+            result['diff'],
+            {'before': {'regions': ['na']}, 'after': {'regions': ['eu']}},
+        )
+        self.assertEqual(
+            self.api.v3_writes(),
+            [('PATCH', 'monitors/805000001', {'regionData': {'REGION': ['eu']}})],
+        )
+        self.assertFalse(self._run(regions=['eu'])['changed'])
+
+    def test_threshold_is_set_learned_and_removed(self):
+        self._have()
+        self.assertFalse(self._run(response_time_threshold='off')['changed'])
+        self.assertFalse(self._run(response_time_threshold=0)['changed'])
+        self.assertTrue(self._run(response_time_threshold=1500)['changed'])
+        self.assertFalse(self._run(response_time_threshold=1500)['changed'])
+        self.assertTrue(self._run(response_time_threshold='auto')['changed'])
+        self.assertFalse(self._run(response_time_threshold='auto')['changed'])
+        self.assertTrue(self._run(response_time_threshold=0)['changed'])
+        self.assertEqual(
+            [call[2] for call in self.api.v3_writes()],
+            [
+                {'responseTimeThreshold': 1500, 'responseTimeThresholdMode': 'manual'},
+                {'responseTimeThresholdMode': 'auto'},
+                {'responseTimeThresholdMode': 'off'},
+            ],
+        )
+
+    def test_unchanged_threshold_is_not_sent_again(self):
+        self._have(responseTimeThresholdMode='auto')
+        self._run(response_time_threshold='auto', interval=300)
+        self.assertEqual(self.api.v3_writes()[0][2], {'interval': 300})
+
+    def test_threshold_that_differs_between_regions_is_a_change(self):
+        self._have(
+            regionalData={
+                'REGION': ['eu', 'na'],
+                'THRESHOLD': {'eu': 5000, 'na': 7000},
+            },
+            responseTimeThresholdMode='manual',
+        )
+        result = self._run(response_time_threshold=5000)
+        self.assertEqual(
+            result['diff']['before'], {'response_time_threshold': 'eu=5000, na=7000'}
+        )
+        self.assertFalse(self._run(response_time_threshold=5000)['changed'])
+
+    def test_config_settings_are_removed_one_by_one(self):
+        self._have(
+            config={
+                'applicationErrorRetries': 1,
+                'ipVersion': 'ipv6Only',
+                'sslExpirationPeriodDays': [30, 7],
+            }
+        )
+        self.assertFalse(
+            self._run(
+                ip_version='ipv6',
+                ssl_expiration_period_days=[7, 30],
+                application_error_retries=1,
+            )['changed']
+        )
+        result = self._run(ip_version='any', ssl_expiration_period_days=[])
+        self.assertEqual(
+            sorted(result['debug']['diff_fields']),
+            ['ip_version', 'ssl_expiration_period_days'],
+        )
+        self.assertEqual(
+            self.api.v3_writes()[0][2],
+            {'config': {'ipVersion': None, 'sslExpirationPeriodDays': None}},
+        )
+        self.assertEqual(self.api.monitors[0]['config'], {'applicationErrorRetries': 1})
+        self.assertFalse(
+            self._run(ip_version='any', ssl_expiration_period_days=[])['changed']
+        )
+
+    def test_custom_fields_are_replaced_as_a_whole(self):
+        self._have(customFields={'team': 'ops', 'tier': '1'})
+        self.assertFalse(self._run(custom_fields={'tier': 1, 'team': 'ops'})['changed'])
+        self.assertTrue(self._run(custom_fields={})['changed'])
+        self.assertEqual(self.api.v3_writes()[0][2], {'customFields': {}})
+        self.assertFalse(self._run(custom_fields={})['changed'])
+
+    def test_port_alert_condition_of_another_type_is_reported(self):
+        self._have()
+        result = self._fail(port_alert_condition='open')
+        self.assertIn('only allowed for PORT monitors', result['msg'])
 
     def test_password_is_compared_but_never_shown(self):
         self._have(httpUsername='user', httpPassword='old-secret')
