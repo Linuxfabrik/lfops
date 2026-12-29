@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2024112101
+# 2026122901
 
 #
 # Recommended minimum configuration:
@@ -19,6 +19,10 @@ acl SSL_ports port {{ item['port'] }}
 {% for item in squid__conf_acl_safe_ports__combined_var if item['state'] | d('present') != 'absent' %}
 acl Safe_ports port {{ item['port'] }}
 {% endfor %}
+
+# Squid 5 and later predefine this ACL, Squid 4 (RHEL 8) aborts with "ACL not found: CONNECT"
+# without it. Verified against Squid 4.15 on Rocky 8, 5.5 on Rocky 9 and 6.10 on Rocky 10.
+acl CONNECT method CONNECT
 
 {% if squid__conf_acl_raw is defined and squid__conf_acl_raw | length %}
 # raw ACLs
