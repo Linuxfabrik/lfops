@@ -121,6 +121,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 * **role:repo_debian_base**: Supports Ubuntu 22.04, 24.04 and 26.04.
 * **role:nextcloud**: A fresh installation on Debian and Ubuntu no longer fails at the first `occ` call because the PHP XML extension is missing.
 * **role:blocky**: The role runs on Debian and Ubuntu instead of aborting with `No package matching 'bind-utils' is available`.
+* **role:grafana**: A first run no longer aborts now and then at `set the password for admin` with `Executing migration failed`; the role waits until Grafana has finished starting.
 * **role:mod_maxminddb**: On Debian and Ubuntu, the role no longer aborts with `Failed to set module maxminddb to enabled` on a host whose Apache was set up by the `apache_httpd` role.
 * **role:unattended_upgrades**: The role no longer aborts on a host without `/etc/apt/apt.conf.d/20auto-upgrades`, such as a minimal Debian 13 installation.
 * **role:repo_debian_base**: The role runs on Debian 13 instead of aborting because of a missing template.
