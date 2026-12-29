@@ -620,6 +620,12 @@ nextcloud__systemd_unit__services__dependent_var:
     # notify_push exits if the database or Redis / Valkey is not reachable at startup. After
     # a reboot it started before MariaDB had opened its socket and stayed down. Ordering only
     # helps when they run on the same host, so restart it as well.
+    # Before it listens, notify_push asks Nextcloud for the version of the app, without a
+    # timeout (src/main.rs run(), src/nc.rs request_app_version()). If that answer stays away,
+    # for example right after a reboot, the daemon runs without ever opening its port. With
+    # Type=notify, the service counts as started only once notify_push reports that it
+    # listens, so systemd gives up after TimeoutStartSec and starts it anew. Verified with
+    # notify_push 1.5.1 on Rocky 10, and on Rocky 8 and 9.
     raw_unit: |-
       Documentation=https://github.com/nextcloud/notify_push
       After=network-online.target mariadb.service redis.service redis-server.service valkey.service
@@ -631,6 +637,7 @@ nextcloud__systemd_unit__services__dependent_var:
       ExecStart=/var/www/html/nextcloud/apps/notify_push/bin/x86_64/notify_push /var/www/html/nextcloud/config/config.php
       Restart=on-failure
       RestartSec=10
+      Type=notify
       User={{ __shared__apache_httpd_user }}
     enabled: true
     state: 'present'

@@ -107,6 +107,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:nextcloud**: notify_push no longer runs without listening after a reboot; systemd restarts it until its port is open.
 * **role:nextcloud**: An app update that stops half way no longer leaves Nextcloud answering 503 until someone runs `occ upgrade`.
 * **role:audit**: Changes to `auditd.conf` take effect right away instead of after the next reboot, and `audit__admin_space_left_action` is no longer ignored: with the default `EMAIL`, auditd mails `root` instead of suspending audit logging when disk space runs out.
 * **role:maxmind_geoip**: The GeoLite2 update no longer breaks country lookups in a running Apache, which denied allowed visitors until the next reload, and it recovers from an aborted run.
