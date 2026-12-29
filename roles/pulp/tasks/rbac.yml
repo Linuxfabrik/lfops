@@ -7,7 +7,7 @@
 # Runs before tasks/repositories.yml, because a distribution can only reference a guard
 # that already exists. The removal is in tasks/rbac-remove.yml, which runs after it.
 #
-# tasks/asserts.yml maps the repositories to their access group.
+# tasks/preflight.yml maps the repositories to their access group.
 
 
 # The first task of the run that uses the API. pulp-glue caches the API schema without ever
@@ -19,7 +19,7 @@
   linuxfabrik.lfops.pulp_rbac_content_guard:  # yamllint disable-line rule:empty-values
   module_defaults:
     linuxfabrik.lfops.pulp_rbac_content_guard:
-      pulp_url: '{{ __pulp__api_url }}'
+      pulp_url: 'http://127.0.0.1:24817'
       username: '{{ pulp__admin_login["username"] }}'
       password: '{{ pulp__admin_login["password"] }}'
       refresh_api_cache: true
@@ -30,7 +30,23 @@
     - 'pulp:repositories'
 
 
-- block:
+- module_defaults:
+    group/pulp.squeezer.squeezer: &pulp__connection
+      pulp_url: 'http://127.0.0.1:24817'
+      username: '{{ pulp__admin_login["username"] }}'
+      password: '{{ pulp__admin_login["password"] }}'
+    linuxfabrik.lfops.pulp_rbac_content_guard: *pulp__connection
+  vars:
+    __pulp__new_groups: '{{
+        __pulp__groups_result["results"] | d([])
+        | selectattr("changed", "defined") | selectattr("changed")
+        | map(attribute="item") | map(attribute="name") | list
+      }}'
+    __pulp__existing_usernames: '{{
+        __pulp__existing_users_result["response"]["results"] | d([])
+        | map(attribute="username") | list
+      }}'
+  block:
 
   - name: 'Create or update the Pulp groups'
     pulp.squeezer.group:
@@ -128,24 +144,6 @@
         username: '{{ item }}'
       state: 'absent'
     loop: '{{ __pulp__users_absent | map(attribute="username") | list }}'
-
-  module_defaults:
-    group/pulp.squeezer.squeezer: &pulp__connection
-      pulp_url: '{{ __pulp__api_url }}'
-      username: '{{ pulp__admin_login["username"] }}'
-      password: '{{ pulp__admin_login["password"] }}'
-    linuxfabrik.lfops.pulp_rbac_content_guard: *pulp__connection
-
-  vars:
-    __pulp__new_groups: '{{
-        __pulp__groups_result["results"] | d([])
-        | selectattr("changed", "defined") | selectattr("changed")
-        | map(attribute="item") | map(attribute="name") | list
-      }}'
-    __pulp__existing_usernames: '{{
-        __pulp__existing_users_result["response"]["results"] | d([])
-        | map(attribute="username") | list
-      }}'
 
   tags:
     - 'pulp'

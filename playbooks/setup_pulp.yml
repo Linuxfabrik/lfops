@@ -25,13 +25,14 @@
       tags:
         - 'always'
 
-    # abort on a host other than RHEL 10 before the first role changes it
+    # abort on a mistake in the inventory or an unsupported host before the first role changes it.
+    # `always` only runs the include: the checks inside have their own tags.
     - name: 'Run the preflight checks of the pulp role'
       ansible.builtin.include_role:
         name: 'linuxfabrik.lfops.pulp'
         tasks_from: 'preflight.yml'
       tags:
-        - 'pulp'
+        - 'always'
 
 
   roles:

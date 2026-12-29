@@ -78,8 +78,8 @@ pulp__apache_httpd__vhosts__dependent_var:
       RequestHeader unset X-Forwarded-Port
       RequestHeader set X-Forwarded-Proto "https"
 
-      ProxyPass / http://127.0.0.1:{{ __pulp__content_port }}/pulp/content/
-      ProxyPassReverse / http://127.0.0.1:{{ __pulp__content_port }}/pulp/content/
+      ProxyPass / http://127.0.0.1:24816/pulp/content/
+      ProxyPassReverse / http://127.0.0.1:24816/pulp/content/
       Header edit Location ^/pulp/content/ /
 
 # Rootless Podman networking (pasta) needs the tun device, which the kernel_modules role blocks by

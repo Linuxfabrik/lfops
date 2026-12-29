@@ -7,7 +7,21 @@
 # published on every new version by `autopublish`. The distribution points at the repository and
 # so serves its latest publication.
 
-- block:
+- module_defaults:
+    group/pulp.squeezer.squeezer:
+      pulp_url: 'http://127.0.0.1:24817'
+      username: '{{ pulp__admin_login["username"] }}'
+      password: '{{ pulp__admin_login["password"] }}'
+  vars:
+    __pulp__existing_remotes: '{{
+        __pulp__existing_remotes_result["remotes"] | d([]) | map(attribute="name") | list
+      }}'
+    # the access groups whose guard the run creates, see tasks/rbac.yml
+    __pulp__new_guards: '{{
+        __pulp__access_groups_present | map(attribute="name")
+        | difference(__pulp__existing_guards_result["content_guards"] | map(attribute="name"))
+      }}'
+  block:
 
   - name: 'Remove the distributions'
     pulp.squeezer.rpm_distribution:
@@ -93,7 +107,7 @@
       base_path: '{{ item["base_path"] | d(item["name"]) }}'
       repository: '{{ item["name"] }}'
       # An empty string clears the guard, so that a repository that left its access group is
-      # public again. See tasks/asserts.yml for the mapping.
+      # public again. See tasks/preflight.yml for the mapping.
       content_guard: '{{
           (__pulp__repository_access_groups | d({}))[item["name"]] | d([]) | first | d("")
         }}'
@@ -107,22 +121,6 @@
         or (item["name"] in __pulp__existing_remotes
           and (__pulp__repository_access_groups | d({}))[item["name"]] | d([]) | first | d("")
             not in __pulp__new_guards)'
-
-  module_defaults:
-    group/pulp.squeezer.squeezer:
-      pulp_url: '{{ __pulp__api_url }}'
-      username: '{{ pulp__admin_login["username"] }}'
-      password: '{{ pulp__admin_login["password"] }}'
-
-  vars:
-    __pulp__existing_remotes: '{{
-        __pulp__existing_remotes_result["remotes"] | d([]) | map(attribute="name") | list
-      }}'
-    # the access groups whose guard the run creates, see tasks/rbac.yml
-    __pulp__new_guards: '{{
-        __pulp__access_groups_present | map(attribute="name")
-        | difference(__pulp__existing_guards_result["content_guards"] | map(attribute="name"))
-      }}'
 
   tags:
     - 'pulp'

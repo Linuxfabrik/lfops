@@ -2,13 +2,6 @@
   ansible.builtin.import_tasks: 'preflight.yml'
 
 
-# The tag sits on the import, not on a surrounding block, so that it propagates to the imported
-# tasks.
-- ansible.builtin.import_tasks: 'asserts.yml'
-  tags:
-    - 'always'
-
-
 - block:
 
   # Missing on a host where the login role has not created the user yet, which only matters to
@@ -56,9 +49,12 @@
 
 - block:
 
+  # both from EPEL
   - name: 'Install pulp-cli python3-pulp-glue'
     ansible.builtin.package:
-      name: '{{ __pulp__packages }}'
+      name:
+        - 'pulp-cli'
+        - 'python3-pulp-glue'
       state: 'present'
     retries: 3 # ride out a brief outage of the package repository
     delay: 10
@@ -121,9 +117,9 @@
       - '.ansible/tmp'
 
   # The containers read settings.py as the service user, through the group.
-  - name: 'mkdir -p {{ __pulp__config_directory }}'
+  - name: 'mkdir -p /etc/pulp'
     ansible.builtin.file:
-      path: '{{ __pulp__config_directory }}'
+      path: '/etc/pulp'
       state: 'directory'
       owner: 'root'
       group: 'pulp'
@@ -167,7 +163,7 @@
       target: '{{ item | ansible.builtin.regex_escape }}(/.*)?'
       state: 'present'
     loop:
-      - '{{ __pulp__config_directory }}'
+      - '/etc/pulp'
       - '{{ __pulp__storage_directory }}'
     register: '__pulp__sefcontext_result'
     when:
@@ -186,11 +182,11 @@
     loop_control:
       label: '{{ item["item"] }}'
 
-  - name: 'Deploy {{ __pulp__settings_file }}'
+  - name: 'Deploy /etc/pulp/settings.py'
     ansible.builtin.template:
       backup: true
       src: 'etc/pulp/settings.py.j2'
-      dest: '{{ __pulp__settings_file }}'
+      dest: '/etc/pulp/settings.py'
       owner: 'root'
       group: 'pulp'
       mode: 0o640

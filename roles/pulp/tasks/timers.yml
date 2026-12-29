@@ -21,7 +21,13 @@
     - 'pulp:state'
 
 
-- block:
+- vars:
+    __pulp__stale_sync_timers: '{{
+        __pulp__deployed_sync_timers_result["files"] | d([])
+        | map(attribute="path") | map("basename") | list
+        | difference(__pulp__sync_timer_units)
+      }}'
+  block:
 
   - name: 'Deploy /usr/local/sbin/pulp-admin'
     ansible.builtin.template:
@@ -41,11 +47,11 @@
       group: 'root'
       mode: 0o755
 
-  - name: 'Deploy {{ __pulp__sync_config_file }}'
+  - name: 'Deploy /etc/pulp/pulp-sync.conf'
     ansible.builtin.template:
       backup: true
       src: 'etc/pulp/pulp-sync.conf.j2'
-      dest: '{{ __pulp__sync_config_file }}'
+      dest: '/etc/pulp/pulp-sync.conf'
       owner: 'root'
       group: 'root'
       mode: 0o644
@@ -118,18 +124,17 @@
       - '__pulp__sync_service_result is changed
         or __pulp__stale_sync_timers_result is changed'
 
-  vars:
-    __pulp__stale_sync_timers: '{{
-        __pulp__deployed_sync_timers_result["files"] | d([])
-        | map(attribute="path") | map("basename") | list
-        | difference(__pulp__sync_timer_units)
-      }}'
   tags:
     - 'pulp'
     - 'pulp:configure'
 
 
-- block:
+- vars:
+    __pulp__timer_files: '{{
+        __pulp__timer_files_result["files"] | d([]) | map(attribute="path") | map("basename") | list
+      }}'
+    __pulp__timers_active: '{{ pulp__container_state == "started" }}'
+  block:
 
   # Under --check, the timer of a new repository is not deployed, and systemd does not know it.
   - name: 'find /etc/systemd/system -name "pulp-sync@*.timer"'
@@ -157,11 +162,6 @@
     when:
       - 'not ansible_check_mode or item in __pulp__timer_files'
 
-  vars:
-    __pulp__timer_files: '{{
-        __pulp__timer_files_result["files"] | d([]) | map(attribute="path") | map("basename") | list
-      }}'
-    __pulp__timers_active: '{{ pulp__container_state == "started" }}'
   tags:
     - 'pulp'
     - 'pulp:state'

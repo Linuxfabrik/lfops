@@ -24,7 +24,7 @@
   # before it can run a task. The distributions below are asynchronous tasks.
   - name: 'Wait for the Pulp API and a worker'
     ansible.builtin.uri:
-      url: '{{ __pulp__api_url }}/pulp/api/v3/status/'
+      url: 'http://127.0.0.1:24817/pulp/api/v3/status/'
     register: '__pulp__status_result'
     until:
       - '__pulp__status_result["status"] | d(0) == 200'

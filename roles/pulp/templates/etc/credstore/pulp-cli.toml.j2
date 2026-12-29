@@ -2,6 +2,6 @@
 # 2026121501
 
 [cli]
-base_url = {{ __pulp__api_url | to_json }}
+base_url = "http://127.0.0.1:24817"
 username = {{ pulp__admin_login["username"] | to_json }}
 password = {{ pulp__admin_login["password"] | to_json }}

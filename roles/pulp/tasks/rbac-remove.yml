@@ -2,7 +2,13 @@
 # their repositories public. So this runs after tasks/repositories.yml has given the repositories
 # their new guard, or none.
 
-- block:
+- module_defaults:
+    group/pulp.squeezer.squeezer: &pulp__connection
+      pulp_url: 'http://127.0.0.1:24817'
+      username: '{{ pulp__admin_login["username"] }}'
+      password: '{{ pulp__admin_login["password"] }}'
+    linuxfabrik.lfops.pulp_rbac_content_guard: *pulp__connection
+  block:
 
   - name: 'Read the distributions'
     pulp.squeezer.rpm_distribution: # yamllint disable-line rule:empty-values
@@ -53,12 +59,6 @@
 
   when:
     - '__pulp__access_groups_absent | length > 0'
-  module_defaults:
-    group/pulp.squeezer.squeezer: &pulp__connection
-      pulp_url: '{{ __pulp__api_url }}'
-      username: '{{ pulp__admin_login["username"] }}'
-      password: '{{ pulp__admin_login["password"] }}'
-    linuxfabrik.lfops.pulp_rbac_content_guard: *pulp__connection
   tags:
     - 'pulp'
     - 'pulp:rbac'
