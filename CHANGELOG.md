@@ -119,6 +119,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 * **role:graylog_datanode**: The Graylog playbooks no longer abort on Ubuntu 24.04 and later while verifying the kernel settings; `vm.max_map_count` is set to 1048576 instead of 262144 on all systems.
+* **role:kvm_host**: Installs on Ubuntu 26.04, which has no `qemu-kvm` package.
 * **role:repo_debian_base**: Supports Ubuntu 22.04, 24.04 and 26.04.
 * **role:fail2ban**: fail2ban starts on Debian 12 hosts without rsyslog; the sshd jail reads the journal instead of the missing `/var/log/auth.log`.
 * **role:freeipa_client**: The role enrolls Ubuntu 26.04 hosts, and no longer fails with `'freeipa_server__ipa_admin_password' is undefined` on hosts that set `freeipa_client__ipa_admin_user` themselves.
