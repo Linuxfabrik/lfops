@@ -120,6 +120,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 * **role:repo_debian_base**: Supports Ubuntu 22.04, 24.04 and 26.04.
 * **role:nextcloud**: A fresh installation on Debian and Ubuntu no longer fails at the first `occ` call because the PHP XML extension is missing.
+* **role:icingaweb2**: On Debian with the Sury repository and a pinned `php__version`, Icinga Web no longer aborts with `Class "Pdo\Mysql" not found`; the role installs the PHP extensions for the pinned version.
 * **role:php**: On Debian and Ubuntu, PHP 8.5 installs instead of aborting with `No package matching 'php8.5-opcache' is available`.
 * **role:grav**: On Debian and Ubuntu, the role installs the current Grav instead of Grav 1.5 and no longer aborts with `Undefined constant "GRAV_SCHEMA"`.
 * **role:blocky**: The role runs on Debian and Ubuntu instead of aborting with `No package matching 'bind-utils' is available`.

@@ -2,17 +2,31 @@
 # to whatever the configured repo declares as its default, which under Sury moves on Sury's
 # schedule and would drag a second PHP runtime onto the host. Always build the name from the
 # version the php role manages.
+# gd, ldap, mysql, pgsql and soap are dependencies of the packages php-icinga and
+# icinga-php-thirdparty, which name the unversioned metapackages: without the versioned ones
+# here, a host on Sury gets them for Sury's default PHP only, and Icinga Web aborts with
+# 'Class "Pdo\Mysql" not found'. Verified against icingaweb2 2.14.1 on Debian 13.
 __icingaweb2__php__modules__dependent_var:
   Debian:
     - name: 'php{{ __php__installed_version }}-bz2'
       state: 'present'
     - name: 'php{{ __php__installed_version }}-curl'
       state: 'present'
+    - name: 'php{{ __php__installed_version }}-gd'
+      state: 'present'
     - name: 'php{{ __php__installed_version }}-imagick'
       state: 'present'
     - name: 'php{{ __php__installed_version }}-intl'
       state: 'present'
+    - name: 'php{{ __php__installed_version }}-ldap'
+      state: 'present'
     - name: 'php{{ __php__installed_version }}-mbstring'
+      state: 'present'
+    - name: 'php{{ __php__installed_version }}-mysql'
+      state: 'present'
+    - name: 'php{{ __php__installed_version }}-pgsql'
+      state: 'present'
+    - name: 'php{{ __php__installed_version }}-soap'
       state: 'present'
     - name: 'php{{ __php__installed_version }}-xml'
       state: 'present'
