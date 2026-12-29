@@ -107,6 +107,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:nextcloud**: An app update that stops half way no longer leaves Nextcloud answering 503 until someone runs `occ upgrade`.
 * **role:audit**: Changes to `auditd.conf` take effect right away instead of after the next reboot, and `audit__admin_space_left_action` is no longer ignored: with the default `EMAIL`, auditd mails `root` instead of suspending audit logging when disk space runs out.
 * **role:maxmind_geoip**: The GeoLite2 update no longer breaks country lookups in a running Apache, which denied allowed visitors until the next reload, and it recovers from an aborted run.
 * **role:fail2ban**: A ban on a busy web server no longer fails now and then with `ss --kill left the established connections ... open`.
