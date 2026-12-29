@@ -22,11 +22,3 @@ clamav__scan_on_access_max_file_size: '500M'
 clamav__scan_on_access_prevention: false
 clamav__whitelist_files: []
 clamav__whitelist_signatures: []
-
-# -----------------------------------------------------------------------------
-
-clamav__selinux__booleans__dependent_var:
-  - key: 'antivirus_can_scan_system'
-    value: 'on'
-  - key: 'antivirus_use_jit'
-    value: 'on'

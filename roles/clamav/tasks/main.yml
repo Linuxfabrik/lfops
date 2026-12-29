@@ -176,18 +176,61 @@
       group: '{{ __clamav__db_owner }}'
       mode: 0o755
 
-  # clamd refuses to start without a signature database, and on Debian/Ubuntu
-  # clamav-daemon.service additionally guards this with
-  # ConditionPathExistsGlob=.../daily.{cvd,cld}. The freshclam daemon below would
-  # eventually fetch the database, but not before this play tries to start clamd.
-  # So seed the database once, up front, guarded by `creates` so it only downloads
-  # on a fresh host (no lock conflict with the not-yet-started freshclam daemon).
-  - name: 'freshclam (seed the signature database so clamd can start)'
-    ansible.builtin.command: 'freshclam --config-file={{ __clamav__freshclam_config }}'
-    args:
-      creates: '/var/lib/clamav/daily.c?d'
+  # On RHEL 10 the freshclam daemon changes the owner of its log file before it creates it,
+  # and exits with "lchown to user 'clamupdate' failed" and "Failed to switch to clamupdate
+  # user" if the file is missing. No package ships the file there. On RHEL 8 and 9 the daemon
+  # creates it itself, on Debian and Ubuntu the package does, so only create a missing one.
+  # Verified against clamav-freshclam 1.4.6 on Rocky 10.3 and 1.4.7 on Rocky 8.10 and 9.8.
+  - name: 'stat {{ __clamav__freshclam_log }}'
+    ansible.builtin.stat:
+      path: '{{ __clamav__freshclam_log }}'
+    register: '__clamav__freshclam_log_stat_result'
+
+  - name: 'install --owner={{ __clamav__db_owner }} --group={{ __clamav__db_owner }} --mode=0640 /dev/null {{ __clamav__freshclam_log }}'
+    ansible.builtin.file:
+      path: '{{ __clamav__freshclam_log }}'
+      state: 'touch'
+      owner: '{{ __clamav__db_owner }}'
+      group: '{{ __clamav__db_owner }}'
+      mode: 0o640
+      # A touched file inherits var_log_t from /var/log, which the confined freshclam of RHEL 8
+      # and 9 may not chown ("lchown ... Permission denied"); take the type from the policy.
+      setype: '_default'
+    when:
+      - 'not __clamav__freshclam_log_stat_result["stat"]["exists"]'
+
+  # clamd needs the signature database: clamav-daemon.service of Debian and Ubuntu carries
+  # ConditionPathExistsGlob for main.{cvd,cld} and daily.{cvd,cld}, and systemd skips the start
+  # without an error if one is missing. The freshclam daemon would fetch both eventually, but
+  # not before this play starts clamd, so seed the database up front. On Debian and Ubuntu the
+  # package starts the freshclam daemon on installation, which has daily.cvd in place seconds
+  # before main.cvd; stop it first, so that the seed neither races it nor takes a half-loaded
+  # database for a complete one. The daemon is started again further down.
+  # Verified against clamav 1.4.6 on Debian 13 and Rocky 10, 1.4.7 on Rocky 8 and 9.
+  - name: 'find /var/lib/clamav -name daily.c?d -o -name main.c?d'
+    ansible.builtin.find:
+      paths: '/var/lib/clamav'
+      patterns:
+        - 'daily.c?d'
+        - 'main.c?d'
+    register: '__clamav__db_find_result'
     when:
       - 'clamav__clamd_service_enabled | bool'
+
+  - name: 'systemctl stop clamav-freshclam.service'
+    ansible.builtin.service:
+      name: 'clamav-freshclam.service'
+      state: 'stopped'
+    when:
+      - 'clamav__clamd_service_enabled | bool'
+      - '__clamav__db_find_result["matched"] < 2'
+
+  - name: 'freshclam (seed the signature database so clamd can start)'
+    ansible.builtin.command: 'freshclam --config-file={{ __clamav__freshclam_config }}'
+    changed_when: true # only runs while the database is incomplete
+    when:
+      - 'clamav__clamd_service_enabled | bool'
+      - '__clamav__db_find_result["matched"] < 2'
 
   - name: 'systemctl {{ clamav__clamd_service_enabled | bool | ternary("enable", "disable") }} {{ __clamav__clamd_service }}'
     ansible.builtin.service:

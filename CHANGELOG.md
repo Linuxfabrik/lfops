@@ -118,6 +118,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 * **role:blocky**: The role runs on Debian and Ubuntu instead of aborting with `No package matching 'bind-utils' is available`.
+* **role:clamav**: On Debian, clamd is running after the first run; it used to stay down until the second run whenever the signature database was still downloading.
+* **role:clamav**: The ClamAV logs are rotated again; logrotate rejected the deployed configuration.
+* **role:clamav**: On RHEL 10, the role no longer aborts with `SELinux boolean antivirus_can_scan_system is not defined in persistent policy`, and `clamav-freshclam` starts on a host without a `/var/log/freshclam.log`.
 * **role:github_project_createrepo**: On minimal installations, the run no longer aborts because `getfacl` is missing.
 * **role:glpi_agent**: On RHEL 10, the agent starts instead of failing with `Can't locate lib.pm`; the role installs the Perl modules it needs.
 * **role:blocky**: A run without `blocky__config_yml` deploys the sample configuration instead of aborting with an undefined variable.

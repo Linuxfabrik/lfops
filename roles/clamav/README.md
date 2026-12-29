@@ -20,7 +20,7 @@ On every run (and on demand via `--tags clamav:test`) the role runs a self-test 
 
 Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/README.md) that installs this role runs these for you. Optional ones can be disabled via the playbook's skip variables.
 
-* On RHEL-compatible systems, the `antivirus_can_scan_system` and `antivirus_use_jit` SELinux booleans must be enabled (role: [linuxfabrik.lfops.selinux](https://github.com/Linuxfabrik/lfops/tree/main/roles/selinux)) so ClamAV can scan the whole system.
+* On RHEL 8 and 9, the `antivirus_can_scan_system` and `antivirus_use_jit` SELinux booleans must be enabled (role: [linuxfabrik.lfops.selinux](https://github.com/Linuxfabrik/lfops/tree/main/roles/selinux)) so ClamAV can scan the whole system.
 * Optional: Fangfrisch must be installed to download unofficial ClamAV signatures (role: [linuxfabrik.lfops.fangfrisch](https://github.com/Linuxfabrik/lfops/tree/main/roles/fangfrisch)).
 
 
