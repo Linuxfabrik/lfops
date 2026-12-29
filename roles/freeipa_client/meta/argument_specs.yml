@@ -16,8 +16,10 @@ argument_specs:
         description: >-
           The IPA admin user / Kerberos admin principal used to enroll
           the client. Must contain the keys `username` (defaults to
-          `admin`) and `password`. The password defaults to the Jinja
-          expression `{{ freeipa_server__ipa_admin_password }}`, which
-          is provided by the `freeipa_server` role's inventory.
+          `admin`) and `password`. The password defaults to the value of
+          `freeipa_server__ipa_admin_password` from the inventory of the
+          `freeipa_server` role. No Jinja expression here: Ansible
+          templates this text, and the role would fail on hosts that set
+          the password without defining that variable.
           Typically fed by `linuxfabrik.lfops.bitwarden_item`, which
           returns the full Bitwarden item; extra keys are ignored.
