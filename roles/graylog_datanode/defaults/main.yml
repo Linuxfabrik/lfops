@@ -11,9 +11,12 @@ graylog_datanode__service_state: '{{ graylog_datanode__service_enabled | bool | 
 
 # ------
 
+# OpenSearch needs at least 262144. Ubuntu 24.04 and later ship 1048576 in
+# /etc/sysctl.d/10-map-count.conf, which wins over the tuned profile, so a lower value here makes
+# the verification of the kernel_settings role fail there. Verified on Ubuntu 24.04.
 graylog_datanode__kernel_settings__sysctl__dependent_var:
   - name: 'vm.max_map_count'
-    value: 262144
+    value: 1048576
 graylog_datanode__selinux__fcontexts__dependent_var:
   - setype: 'var_lib_t'
     target: '{{ graylog_datanode__opensearch_data_location | ansible.builtin.regex_escape }}(/.*)?'
