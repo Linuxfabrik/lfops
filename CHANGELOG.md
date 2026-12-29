@@ -82,6 +82,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 * **playbook:proxysql**: No longer deploys the EPEL and CRB repositories, which ProxySQL 3.1 does not need. `proxysql__skip_repo_baseos` and `proxysql__skip_repo_epel` are no longer evaluated.
+* **role:duplicity**: `duba` ends a duplicity process that hangs, after 15 minutes without I/O and CPU usage, goes on with the remaining sources and fails, instead of blocking all later backups until someone ends it by hand. `duplicity__idle_timeout` changes the time.
 * **role:gitlab_ce**: The dump unit and timer have their own tag `gitlab_ce:dump` and are no longer deployed by `gitlab_ce:configure`.
 * **role:system_update**: On RHEL, updates that dnf cannot resolve are retried for up to 30 minutes, then installed without the affected packages.
 * The dump services record their last successful run in `/var/lib/<name>-dump/last-success` for monitoring (**all roles with a dump service**: bitwarden_server, gitlab_ce, influxdb, ...).

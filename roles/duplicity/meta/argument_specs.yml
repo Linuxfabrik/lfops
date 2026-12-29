@@ -87,6 +87,12 @@ argument_specs:
         required: true
         description: 'The ASCII-armored public master GPG key, used in addition to the local key to encrypt the backups.'
 
+      duplicity__idle_timeout:
+        type: 'float'
+        required: false
+        default: 15
+        description: 'Minutes without I/O and CPU usage after which duba ends a duplicity process. 0 never ends one.'
+
       duplicity__loglevel:
         type: 'str'
         required: false

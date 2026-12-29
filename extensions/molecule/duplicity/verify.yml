@@ -647,3 +647,78 @@
       loop:
         - '/srv/duba-molecule/divided/broken'
         - '/var/backups/duba-molecule/srv/duba-molecule/divided/broken'
+
+    # A duplicity that hangs must not block the backups after it. The stub hangs for the source
+    # "plain", with a child process and without I/O or CPU usage, and hands every other call to
+    # the real duplicity. duba has to end both processes after the idle timeout, back up the other
+    # sources, skip the cleanup of "plain" and fail. The config is the deployed one with a timeout
+    # of 15 seconds instead of the 15 minutes of the role default; it must not go into the
+    # inventory, since the 60 seconds duplicity waits before it retries a failed backend
+    # operation are just as quiet, which the broken source above relies on.
+    - name: 'cat /etc/duba/duba.json'
+      ansible.builtin.slurp:
+        src: '/etc/duba/duba.json'
+      register: '__molecule__duba_config_result'
+
+    - name: 'Assert that the config holds the idle timeout of the role default'
+      ansible.builtin.assert:
+        that: '(__molecule__duba_config_result["content"] | b64decode | from_json)["idle_timeout"] == 15'
+        fail_msg: '{{ __molecule__duba_config_result["content"] | b64decode | from_json | to_json }}'
+
+    - name: 'Deploy /tmp/molecule-duba-hang.json'
+      ansible.builtin.copy:
+        dest: '/tmp/molecule-duba-hang.json'
+        content: '{{ __molecule__duba_config_result["content"] | b64decode | from_json | combine({"idle_timeout": 0.25}) | to_nice_json }}'
+        mode: 0o600
+
+    - name: 'command -v duplicity'
+      ansible.builtin.shell: 'command -v duplicity'
+      changed_when: false
+      register: '__molecule__duplicity_path_result'
+
+    - name: 'mkdir /tmp/molecule-duba-hang'
+      ansible.builtin.file:
+        path: '/tmp/molecule-duba-hang'
+        state: 'directory'
+        mode: 0o755
+
+    - name: 'Deploy /tmp/molecule-duba-hang/duplicity'
+      ansible.builtin.copy:
+        dest: '/tmp/molecule-duba-hang/duplicity'
+        content: |
+          #!/bin/sh
+          case "$*" in
+              *'backup '*' /srv/duba-molecule/plain '*)
+                  sleep 86400 &
+                  wait
+                  ;;
+          esac
+          exec {{ __molecule__duplicity_path_result["stdout"] }} "$@"
+        mode: 0o755
+
+    - name: 'PATH=/tmp/molecule-duba-hang:$PATH duba --config=/tmp/molecule-duba-hang.json'
+      ansible.builtin.command: '/usr/local/bin/duba --config=/tmp/molecule-duba-hang.json'
+      environment:
+        PATH: '/tmp/molecule-duba-hang:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
+      changed_when: false
+      failed_when: false
+      register: '__molecule__duba_hang_result'
+
+    - name: 'pgrep --full "sleep 86400"'
+      ansible.builtin.command: 'pgrep --full "sleep 86400"'
+      changed_when: false
+      failed_when: false
+      register: '__molecule__duba_hang_pgrep_result'
+
+    - name: 'Assert that duba ended the hanging duplicity and its child, went on and failed'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__duba_hang_result["rc"] != 0'
+          - '__molecule__duba_hang_result["stderr_lines"] | select("search", "ERROR: duba - No I/O and no CPU usage for 0.25 minutes, ending the process: .* file:///var/backups/duba-molecule/srv/duba-molecule/plain$") | list | length == 1'
+          - '__molecule__duba_hang_result["stderr_lines"] | select("search", "ERROR: duba - Process [0-9]+ \\(sleep\\) is in state S$") | list | length == 1'
+          - '__molecule__duba_hang_result["stderr_lines"] | select("search", "ERROR: duba - Exit code -15: .* file:///var/backups/duba-molecule/srv/duba-molecule/plain$") | list | length == 1'
+          - '__molecule__duba_hang_result["stderr_lines"] | select("search", "ERROR: duba - ") | list | length == 4'
+          - '__molecule__duba_hang_result["stderr_lines"] | select("search", "WARNING: duba - Skipping the cleanup of /srv/duba-molecule/plain, since its backup failed.$") | list | length == 1'
+          - '__molecule__duba_hang_result["stderr_lines"] | select("search", "Running: .* remove-older-than .* file:///var/backups/duba-molecule/srv/duba-molecule/divided/alice$") | list | length == 1'
+          - '__molecule__duba_hang_pgrep_result["rc"] == 1'
+        fail_msg: '{{ [__molecule__duba_hang_result, __molecule__duba_hang_pgrep_result] | to_json }}'
