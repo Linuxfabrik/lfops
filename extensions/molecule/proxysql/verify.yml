@@ -1,0 +1,85 @@
+# ProxySQL only reads /etc/proxysql.cnf when proxysql-initial.service starts it, and then keeps
+# its configuration in /var/lib/proxysql/proxysql.db. Reading the values of the inventory back
+# from that database checks the whole chain: the repository of the series, the package, the
+# template, and what the running ProxySQL loaded.
+- name: 'Verify proxysql'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+  tasks:
+
+    - name: 'Get the service facts'
+      ansible.builtin.service_facts:  # yamllint disable-line rule:empty-values
+
+    - name: 'Assert that proxysql.service is enabled and running'
+      ansible.builtin.assert:
+        that:
+          - 'ansible_facts["services"]["proxysql.service"]["state"] == "running"'
+          - 'ansible_facts["services"]["proxysql.service"]["status"] == "enabled"'
+
+    - name: 'proxysql --version'
+      ansible.builtin.command: 'proxysql --version'
+      register: '__molecule__proxysql_version_result'
+      changed_when: false
+
+    - name: 'Assert that ProxySQL is of the series set in the inventory'
+      ansible.builtin.assert:
+        that: >-
+          __molecule__proxysql_version_result["stdout"]
+          is ansible.builtin.search("ProxySQL version " ~ (repo_proxysql__version__group_var | regex_escape) ~ "\.")
+        fail_msg: '{{ __molecule__proxysql_version_result["stdout"] }}'
+
+    - name: 'Wait for the admin (6032) and the MySQL (6033) interface'
+      ansible.builtin.wait_for:
+        host: '127.0.0.1'
+        port: '{{ item }}'
+        timeout: 30
+      loop:
+        - 6032
+        - 6033
+
+    - name: 'SELECT hostname, port, hostgroup_id, weight FROM mysql_servers'
+      linuxfabrik.lfops.sqlite_query:
+        db: 'proxysql.db'
+        path: '/var/lib/proxysql'
+        query: 'SELECT hostname, port, hostgroup_id, weight FROM mysql_servers'
+      register: '__molecule__proxysql_servers_result'
+
+    - name: 'SELECT rule_id, match_pattern, destination_hostgroup FROM mysql_query_rules'
+      linuxfabrik.lfops.sqlite_query:
+        db: 'proxysql.db'
+        path: '/var/lib/proxysql'
+        query: 'SELECT rule_id, match_pattern, destination_hostgroup FROM mysql_query_rules'
+      register: '__molecule__proxysql_rules_result'
+
+    - name: 'SELECT variable_value FROM global_variables WHERE variable_name = "mysql-monitor_username"'
+      linuxfabrik.lfops.sqlite_query:
+        db: 'proxysql.db'
+        path: '/var/lib/proxysql'
+        query: 'SELECT variable_value FROM global_variables WHERE variable_name = :name'
+        named_args:
+          name: 'mysql-monitor_username'
+        fetch_one: true
+      register: '__molecule__proxysql_monitor_result'
+
+    # compared field by field: a dictionary templated in `vars` holds strings on ansible-core
+    # 2.16 and numbers on 2.19+
+    - name: 'Assert that ProxySQL loaded the backend, the query rule and the monitor user'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__servers | length == 1'
+          - '__molecule__servers[0]["hostname"] == __molecule__server["address"]'
+          - '__molecule__servers[0]["port"] | int == __molecule__server["port"]'
+          - '__molecule__servers[0]["hostgroup_id"] | int == __molecule__server["hostgroup"]'
+          - '__molecule__servers[0]["weight"] | int == __molecule__server["weight"]'
+          - '__molecule__rules | length == 1'
+          - '__molecule__rules[0]["rule_id"] | int == __molecule__rule["rule_id"]'
+          - '__molecule__rules[0]["match_pattern"] == __molecule__rule["match_pattern"]'
+          - '__molecule__rules[0]["destination_hostgroup"] | int == __molecule__rule["destination_hostgroup"]'
+          - '__molecule__proxysql_monitor_result["query_result"]["variable_value"] == proxysql__monitor_user["username"]'
+        fail_msg: 'servers: {{ __molecule__servers }}, rules: {{ __molecule__rules }}'
+      vars:
+        __molecule__rule: '{{ proxysql__mysql_query_rules__group_var[0] }}'
+        __molecule__rules: '{{ __molecule__proxysql_rules_result["query_result"] }}'
+        __molecule__server: '{{ proxysql__mysql_servers__group_var[0] }}'
+        __molecule__servers: '{{ __molecule__proxysql_servers_result["query_result"] }}'

@@ -135,7 +135,7 @@ Which Ansible role is proven to run on which OS?
 | policycoreutils                       |        |        |   x    |   x    |    x    |           |           |           | Fedora 35                                    |
 | postfix                               |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora 35                                    |
 | postgresql_server                     |        |        |   x    |   x    |    x    |           |           |           |                                              |
-| proxysql                              |        |        |   x    |  (x)   |   (x)   |           |           |           |                                              |
+| proxysql                              |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | python                                |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Windows                                      |
 | python_venv                           |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora 35                                    |
 | qemu_guest_agent                      |  (x)   |  (x)   |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    |                                              |
@@ -164,7 +164,7 @@ Which Ansible role is proven to run on which OS?
 | repo_opensearch                       |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | OpenSearch 2.x not on Deb 13 and RHEL 10     |
 | repo_openvpn                          |   -    |   -    |   x    |   x    |    x    |     -     |     -     |     -     |                                              |
 | repo_postgresql                       |        |        |   x    |   x    |    x    |           |           |           |                                              |
-| repo_proxysql                         |  (x)   |  (x)   |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    | RHEL 10: ProxySQL 3.0 only                   |
+| repo_proxysql                         |  (x)   |  (x)   |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    |                                              |
 | repo_redis                            |   x    |   x    |        |        |         |    (x)    |    (x)    |    (x)    |                                              |
 | repo_regula                           |        |        |        |   x    |    x    |           |           |           |                                              |
 | repo_remi                             |        |        |   x    |   x    |    x    |           |           |           |                                              |

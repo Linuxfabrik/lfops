@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **role:repo_proxysql**: Only ProxySQL 3.1 is supported, and the role aborts for any other version, since ProxySQL no longer maintains 3.0 and older for the community. Set `repo_proxysql__version__host_var` / `repo_proxysql__version__group_var` to `'3.1'`; the host then gets 3.1 with its next package update. ProxySQL 3.1 rejects PostgreSQL client certificates that fail verification, so check the frontend CA before updating.
 * **role:sshd**: On Debian and Ubuntu, sshd no longer offers the cipher `chacha20-poly1305` nor any MAC other than `hmac-sha2-256` and `hmac-sha2-512`, like RHEL hosts with the `crypto_policy` role. Current SSH clients are not affected. For a client that needs another algorithm, set `Ciphers` or `MACs` in a file in `/etc/ssh/sshd_config.d/`.
 * **role:crypto_policy**: SSH no longer uses the MACs `hmac-sha1` and `umac-128`, on the server and for outgoing connections from the host. Current SSH clients and servers are not affected. For old devices that know no `hmac-sha2` MAC, set `crypto_policy__policy` without `LINUXFABRIK-NO-WEAKMAC`.
 * **role:fail2ban**: On hosts that run Grafana behind their own Apache, the role enables the `grafana-login` jail, which bans a client for 8 hours after 5 failed Grafana logins within 10 minutes. To keep it off, add `z10-grafana-login` with `state: 'absent'` to `fail2ban__jails__host_var` or `fail2ban__jails__group_var`. A reverse proxy in front of Grafana gets the jail from the inventory.
@@ -39,6 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:repo_proxysql, role:proxysql**: Add support for ProxySQL 3.1.
 * **plugin:uptimerobot_monitor, role:uptimerobot**: Monitors take `regions`, the regions they are checked from, and six more options such as `response_time_threshold` and `ip_version`.
 * **role:freeradius, playbook:freeradius**: FreeRADIUS for logins to network devices against LDAP / Active Directory and for network access by EAP-TLS client certificate or MAC address, each with an allowlist.
 * **plugin:proton_pass_item**: The `linuxfabrik.lfops.proton_pass_item` lookup fetches credentials from a Proton Pass vault and creates missing ones with a generated password, like the Bitwarden lookup.
@@ -79,6 +81,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **playbook:proxysql**: No longer deploys the EPEL and CRB repositories, which ProxySQL 3.1 does not need. `proxysql__skip_repo_baseos` and `proxysql__skip_repo_epel` are no longer evaluated.
 * **role:gitlab_ce**: The dump unit and timer have their own tag `gitlab_ce:dump` and are no longer deployed by `gitlab_ce:configure`.
 * **role:system_update**: On RHEL, updates that dnf cannot resolve are retried for up to 30 minutes, then installed without the affected packages.
 * The dump services record their last successful run in `/var/lib/<name>-dump/last-success` for monitoring (**all roles with a dump service**: bitwarden_server, gitlab_ce, influxdb, ...).
