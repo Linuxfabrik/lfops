@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026122001
+# 2026122901
 
 # Matches failed Grafana logins in Apache access logs (combined, combinedio, common,
 # vhost_common). Grafana answers a failed login with a 401 and a successful one with a 200, so
@@ -12,10 +12,10 @@
 # 2.4, which appends the client address to the header the client sent.
 
 [Definition]
-# The second line reads vhost_common, also with an IP address as ServerName.
-# Verified with fail2ban 1.1.0 on Rocky 9.
-failregex = ^<HOST> \S+ \S+ \[[^"]*"POST (?:/[^/?" ]+)*/login(?:\?[^" ]*)? HTTP/[^"]*" 401\s
-            ^\S+ <HOST> \S+ \S+ \[[^"]*"POST (?:/[^/?" ]+)*/login(?:\?[^" ]*)? HTTP/[^"]*" 401\s
+# One line for all four LogFormats, see apache-4xx.conf for the reasoning: <ADDR> never takes
+# %v of vhost_common as the client, and %u may contain spaces and quotes (logged as \").
+# Verified with fail2ban 1.0.2 on Rocky 8 and 1.1.0 on Rocky 9.
+failregex = ^(?:\S+ )?<ADDR> \S+ (?:[^"\\]|\\.)*"POST (?:/[^/?" ]+)*/login(?:\?[^" ]*)? HTTP/[^"]*" 401\s
 ignoreregex =
 datepattern = ^[^\[]*\[({DATE})
               {^LN-BEG}

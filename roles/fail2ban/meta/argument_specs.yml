@@ -26,6 +26,25 @@ argument_specs:
         default: []
         description: 'Regular expressions whose matching log lines are excluded from the 404 count.'
 
+      fail2ban__filter_apache_4xx_codes:
+        type: 'list'
+        elements: 'int'
+        required: false
+        default:
+          - 400
+          - 401
+          - 403
+          - 404
+          - 429
+        description: 'The HTTP status codes the apache-4xx filter counts.'
+
+      fail2ban__filter_apache_4xx_ignoreregex:
+        type: 'list'
+        elements: 'str'
+        required: false
+        default: []
+        description: 'Regular expressions whose matching log lines are excluded from the count of the apache-4xx filter.'
+
       fail2ban__filters__dependent_var:
         type: 'list'
         elements: 'dict'
@@ -64,6 +83,24 @@ argument_specs:
         required: false
         default: 10
         description: 'The number of 404 errors within the find time before an IP is banned.'
+
+      fail2ban__jail_apache_4xx_bantime:
+        type: 'str'
+        required: false
+        default: '8h'
+        description: 'The ban duration for the apache-4xx jail.'
+
+      fail2ban__jail_apache_4xx_findtime:
+        type: 'str'
+        required: false
+        default: '10m'
+        description: 'The find time for the apache-4xx jail.'
+
+      fail2ban__jail_apache_4xx_maxretry:
+        type: 'int'
+        required: false
+        default: 20
+        description: 'The number of client errors within the find time before an IP is banned.'
 
       fail2ban__jail_default_action:
         type: 'str'

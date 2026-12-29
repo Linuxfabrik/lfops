@@ -100,8 +100,7 @@
     # The apache-* jails are the ones fail2ban ships in jail.conf; the role only sets their
     # logpath. The file list of the running jail shows the server reads the log of the virtual
     # host that prepare.yml created, which the *error_log / *access_log of jail.conf would miss.
-    # apache-badbots and apache-botsearch come from install/inventory and run everywhere, the
-    # others only where the role enables its Apache jails.
+    # apache-badbots and apache-dos come from install/inventory and run everywhere, the others only where the role enables its Apache jails.
     - name: 'fail2ban-client status {{ item["jail"] }}'
       ansible.builtin.command: 'fail2ban-client status {{ item["jail"] }}'
       register: '__molecule__fail2ban_apache_status_result'
@@ -109,13 +108,12 @@
       failed_when: false
       check_mode: false
       loop:
+        - jail: 'apache-4xx'
+          log: 'access'
         - jail: 'apache-auth'
           log: 'error'
         - jail: 'apache-badbots'
           log: 'access'
-          inventory: true
-        - jail: 'apache-botsearch'
-          log: 'error'
           inventory: true
         - jail: 'apache-dos'
           log: 'access'
@@ -312,6 +310,84 @@
       when:
         - '__molecule__fail2ban_grafana_jail_expected | bool'
 
+    # A burst as a scanner causes it: plain HTTP on the HTTPS port, which Apache answers with a
+    # 400 and logs in the access log only, mixed with a probe for /.git. 20 client errors within
+    # 10 minutes are the maxretry of the role default. The ban proves the jail reads the access
+    # log of the virtual host with the filter of the role, and counts the codes of install/inventory
+    # together.
+    - name: 'Append 20 client errors from 198.51.100.22 to the access log of the virtual host'
+      ansible.builtin.shell:
+        cmd: |-
+          set -o errexit -o nounset -o pipefail
+          now="$(date '+%d/%b/%Y:%H:%M:%S %z')"
+          {
+              for _ in $(seq 1 19); do
+                  printf '198.51.100.22 - - [%s] "GET / HTTP/1.0" 400 226 "-" "-"\n' "$now"
+              done
+              printf '198.51.100.22 - - [%s] "GET /.git/HEAD HTTP/1.1" 403 199 "-" "-"\n' "$now"
+          } >> /var/log/httpd/molecule.example.com-access.log
+        executable: '/bin/bash'
+      changed_when: false
+      check_mode: false
+      when:
+        - '__molecule__fail2ban_apache_jails_expected | bool'
+
+    - name: 'fail2ban-client status apache-4xx'
+      ansible.builtin.command: 'fail2ban-client status apache-4xx'
+      register: '__molecule__fail2ban_4xx_ban_result'
+      changed_when: false
+      check_mode: false
+      until: '"198.51.100.22" in __molecule__fail2ban_4xx_ban_result["stdout"]'
+      retries: 10
+      delay: 3
+      failed_when: false
+      when:
+        - '__molecule__fail2ban_apache_jails_expected | bool'
+
+    - name: 'Assert apache-4xx banned the source of the burst'
+      ansible.builtin.assert:
+        that: '"198.51.100.22" in __molecule__fail2ban_4xx_ban_result["stdout"]'
+        fail_msg: 'apache-4xx did not ban 198.51.100.22: {{ __molecule__fail2ban_4xx_ban_result["stdout"] }}'
+      when:
+        - '__molecule__fail2ban_apache_jails_expected | bool'
+
+    # verify.yml runs twice, and the second run has to see the ban happen again.
+    - name: 'fail2ban-client set apache-4xx unbanip 198.51.100.22'
+      ansible.builtin.command: 'fail2ban-client set apache-4xx unbanip 198.51.100.22'
+      changed_when: false
+      check_mode: false
+      when:
+        - '__molecule__fail2ban_apache_jails_expected | bool'
+
+    # The thresholds of the role defaults, in the seconds the server reports back: 30 client
+    # errors within 10 minutes ban for 8 hours.
+    - name: 'fail2ban-client get apache-4xx {{ item["option"] }}'
+      ansible.builtin.command: 'fail2ban-client get apache-4xx {{ item["option"] }}'
+      register: '__molecule__fail2ban_4xx_option_result'
+      changed_when: false
+      check_mode: false
+      loop:
+        - option: 'bantime'
+          value: '28800'
+        - option: 'findtime'
+          value: '600'
+        - option: 'maxretry'
+          value: '20'
+      loop_control:
+        label: '{{ item["option"] }}'
+      when:
+        - '__molecule__fail2ban_apache_jails_expected | bool'
+
+    - name: 'Assert the apache-4xx jail uses the thresholds of the role defaults'
+      ansible.builtin.assert:
+        that: 'item["stdout"] | trim == item["item"]["value"]'
+        fail_msg: 'apache-4xx {{ item["item"]["option"] }} is {{ item["stdout"] }}, expected {{ item["item"]["value"] }}'
+      loop: '{{ __molecule__fail2ban_4xx_option_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"]["option"] }}'
+      when:
+        - '__molecule__fail2ban_apache_jails_expected | bool'
+
     # A ban of apache-dos must only block new connections, otherwise every httpd worker reading
     # from the banned client waits until Timeout and the ban exhausts MaxRequestWorkers. The
     # actionstart the running server resolved is the rule its first ban inserts, which this
@@ -431,6 +507,12 @@
         - label: 'failed login in the vhost_common format with an IP address as ServerName'
           line: '192.0.2.10 198.51.100.7 - - [15/Sep/2026:10:00:02 +0200] "POST /wp-login.php HTTP/1.1" 200 4321'
           matched: 1
+        - label: 'failed login of a user with a space in the name'
+          line: '198.51.100.8 - a b [15/Sep/2026:10:00:02 +0200] "POST /wp-login.php HTTP/1.1" 200 4321 "-" "curl/8"'
+          matched: 1
+        - label: 'request whose Referer fakes a failed login'
+          line: '198.51.100.9 - - [15/Sep/2026:10:00:02 +0200] "GET / HTTP/1.1" 200 5 "http://www.example.com/\"POST /wp-login.php HTTP/1.1\" 200 " "-"'
+          matched: 0
         - label: 'successful login'
           line: '198.51.100.2 - - [15/Sep/2026:10:00:01 +0200] "POST /wp-login.php HTTP/1.1" 302 0 "-" "Mozilla/5.0"'
           matched: 0
@@ -476,6 +558,9 @@
           matched: 1
         - label: 'failed login in the vhost_common format with an IP address as ServerName'
           line: '192.0.2.10 198.51.100.85 - - [20/Dec/2026:10:17:52 +0000] "POST /login HTTP/1.1" 401 94'
+          matched: 1
+        - label: 'failed login of a user with a space in the name'
+          line: '198.51.100.86 - a b [20/Dec/2026:10:17:52 +0000] "POST /login HTTP/1.1" 401 94 "-" "curl/8"'
           matched: 1
         - label: 'successful login'
           line: '198.51.100.86 - - [20/Dec/2026:10:17:52 +0000] "POST /login HTTP/1.1" 200 41 "-" "Mozilla/5.0"'
@@ -523,6 +608,15 @@
         - label: 'a 404 in the vhost_common format with an IP address as ServerName'
           line: '192.0.2.73 198.51.100.73 - - [25/Nov/2026:10:00:00 +0100] "GET /missing HTTP/1.1" 404 196'
           ip: '198.51.100.73'
+        - label: 'a 404 with a quote in the request line'
+          line: '198.51.100.74 - - [25/Nov/2026:10:00:00 +0100] "GET /a\"b HTTP/1.0" 404 196 "-" "curl/8"'
+          ip: '198.51.100.74'
+        - label: 'a 404 of a user with a space in the name'
+          line: '198.51.100.75 - a b [25/Nov/2026:10:00:00 +0100] "GET /secret/x HTTP/1.1" 404 196 "-" "curl/8"'
+          ip: '198.51.100.75'
+        - label: 'a 200 whose User-Agent fakes a 404'
+          line: '198.51.100.76 - - [25/Nov/2026:10:00:00 +0100] "GET / HTTP/1.1" 200 3 "-" "x\" 404 "'
+          ip: ''
       loop_control:
         label: '{{ item["label"] }}'
 
@@ -531,6 +625,79 @@
         that: 'item["stdout_lines"] == ([item["item"]["ip"]] if item["item"]["ip"] | length > 0 else [])'
         fail_msg: '{{ item["item"]["label"] }}: expected {{ item["item"]["ip"] | d("no match", true) }}, got {{ item["stdout_lines"] }}'
       loop: '{{ __molecule__fail2ban_404_regex_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"]["label"] }}'
+
+    # The apache-4xx filter reads the same LogFormats and counts the status codes that
+    # install/inventory sets. It must not count a 401, the regular first answer to a client that logs in, nor a
+    # 408. Apache logs a quote in %u or in the request line as \", and a space in %u as it is;
+    # neither may hide a response, fake one, or make the filter take another field as the
+    # client. The lines are what httpd 2.4.62 logged on Rocky 9.
+    - name: 'fail2ban-regex --out ip apache-4xx against {{ item["label"] }}'
+      ansible.builtin.command:
+        argv:
+          - 'fail2ban-regex'
+          - '--out'
+          - 'ip'
+          - '{{ item["line"] }}'
+          - '/etc/fail2ban/filter.d/apache-4xx.conf'
+      register: '__molecule__fail2ban_4xx_regex_result'
+      changed_when: false
+      check_mode: false
+      loop:
+        - label: 'plain HTTP on the HTTPS port in the combined format'
+          line: '198.51.100.90 - - [29/Dec/2026:00:04:37 +0100] "GET / HTTP/1.0" 400 226 "-" "-"'
+          ip: '198.51.100.90'
+        - label: 'a 403 in the combinedio format'
+          line: '198.51.100.91 - - [29/Dec/2026:00:04:37 +0100] "GET /.env HTTP/1.1" 403 199 "-" "-" 18 412'
+          ip: '198.51.100.91'
+        - label: 'a TLS handshake on a plain port in the common format'
+          line: '198.51.100.92 - - [29/Dec/2026:00:04:37 +0100] "\x16\x03\x01\x02" 400 226'
+          ip: '198.51.100.92'
+        - label: 'a 404 with a quote in the request line'
+          line: '198.51.100.93 - - [29/Dec/2026:00:04:37 +0100] "GET /a\"b HTTP/1.0" 404 196 "-" "-"'
+          ip: '198.51.100.93'
+        - label: 'a 405 in the vhost_common format'
+          line: 'www.example.com 198.51.100.94 - - [29/Dec/2026:00:04:37 +0100] "CONNECT example.com:443 HTTP/1.1" 405 224'
+          ip: '198.51.100.94'
+        - label: 'a 414 in the vhost_common format with an IP address as ServerName'
+          line: '192.0.2.73 198.51.100.95 - - [29/Dec/2026:00:04:37 +0100] "GET /aaaa HTTP/1.1" 414 248'
+          ip: '198.51.100.95'
+        - label: 'a 429 from an IPv6 client'
+          line: '2001:db8::96 - - [29/Dec/2026:00:04:37 +0100] "GET /api HTTP/1.1" 429 5 "-" "curl/8"'
+          ip: '2001:db8::96'
+        - label: 'a 404 of a user with a space in the name'
+          line: '198.51.100.97 - a b [29/Dec/2026:00:04:37 +0100] "GET /secret/x HTTP/1.1" 404 196 "-" "curl/8"'
+          ip: '198.51.100.97'
+        - label: 'a 404 of a user with an IP address as name in the vhost_common format'
+          line: 'www.example.com 198.51.100.98 - 203.0.113.98 [29/Dec/2026:00:04:37 +0100] "GET /x HTTP/1.1" 404 196'
+          ip: '198.51.100.98'
+        - label: 'a 403 of a user with a quote in the name'
+          line: '198.51.100.99 - x\" y [29/Dec/2026:00:04:37 +0100] "GET /x HTTP/1.1" 403 199 "-" "curl/8"'
+          ip: '198.51.100.99'
+        - label: 'a 401 without credentials'
+          line: '198.51.100.100 - - [29/Dec/2026:00:04:37 +0100] "GET /secret/x HTTP/1.1" 401 381 "-" "curl/8"'
+          ip: ''
+        - label: 'a request timeout'
+          line: '198.51.100.101 - - [29/Dec/2026:00:04:37 +0100] "-" 408 - "-" "-"'
+          ip: ''
+        - label: 'a 200 whose request line fakes a 400'
+          line: '198.51.100.102 - - [29/Dec/2026:00:04:37 +0100] "GET /?x=\" 400 1 HTTP/1.1" 200 400 "-" "-"'
+          ip: ''
+        - label: 'a 200 whose Referer fakes a 404'
+          line: '198.51.100.103 - - [29/Dec/2026:00:04:37 +0100] "GET /404 HTTP/1.1" 200 404 "http://www.example.com/\" 404 " "-"'
+          ip: ''
+        - label: 'a 200 whose User-Agent fakes a 404'
+          line: '198.51.100.104 - - [29/Dec/2026:00:04:37 +0100] "GET / HTTP/1.1" 200 400 "-" "x\" 404 "'
+          ip: ''
+      loop_control:
+        label: '{{ item["label"] }}'
+
+    - name: 'Assert the apache-4xx filter takes the client address of the configured status codes only'
+      ansible.builtin.assert:
+        that: 'item["stdout_lines"] == ([item["item"]["ip"]] if item["item"]["ip"] | length > 0 else [])'
+        fail_msg: '{{ item["item"]["label"] }}: expected {{ item["item"]["ip"] | d("no match", true) }}, got {{ item["stdout_lines"] }}'
+      loop: '{{ __molecule__fail2ban_4xx_regex_result["results"] }}'
       loop_control:
         label: '{{ item["item"]["label"] }}'
 
@@ -574,6 +741,9 @@
         - label: 'the vhost_common format with an IPv6 address as ServerName'
           line: '2001:db8::56 198.51.100.57 - - [25/Nov/2026:10:00:00 +0100] "GET / HTTP/1.1" 200 3'
           ip: '198.51.100.57'
+        - label: 'the combined format with a space and a quote in the user name'
+          line: '198.51.100.58 - a \" b [25/Nov/2026:10:00:00 +0100] "GET / HTTP/1.1" 200 3 "-" "curl/8"'
+          ip: '198.51.100.58'
         - label: 'an indented line of a multi-line format'
           line: '  Client: 198.51.100.59 (198.51.100.59)'
           ip: ''
