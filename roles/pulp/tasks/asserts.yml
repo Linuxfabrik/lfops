@@ -80,8 +80,8 @@
       {{ repository["name"] }}{{ loop.last | ternary("", ",") }}
       {% endfor %}.
 
-# A misspelled name would leave the repository it means public. tasks/rbac.yml checks that every
-# access group selects a repository at all.
+# A misspelled name or label would leave the repositories it means public, here and in the next
+# check.
 - name: 'Check the repositories of pulp__access_groups'
   ansible.builtin.assert:
     that:
@@ -95,3 +95,61 @@
         __pulp__access_groups_present | map(attribute="repositories", default=[]) | flatten
         | difference(pulp__repositories__combined_var | map(attribute="name") | list)
       }}'
+
+# Against the repositories with `state: 'absent'` as well, so that an access group may outlive its
+# last repository.
+- name: 'Check the labels of pulp__access_groups'
+  ansible.builtin.assert:
+    that:
+      - '__pulp__group_labels | length > 0 or item["repositories"] | d([]) | length > 0'
+      - '__pulp__group_labels | length == 0
+          or __pulp__repository_labels | map("intersect", __pulp__group_labels) | map("length")
+            | select("eq", __pulp__group_labels | length) | length > 0'
+    quiet: true
+    fail_msg: >-
+      The access group {{ item["name"] }} needs "labels" or "repositories", and its "labels" have
+      to match a repository in pulp__repositories. Set it to `state: 'absent'` to remove it.
+  loop: '{{ __pulp__access_groups_present }}'
+  loop_control:
+    label: '{{ item["name"] }}'
+  vars:
+    __pulp__group_labels: '{{ item["labels"] | d({}) | dictsort | map("join", "=") | list }}'
+    __pulp__repository_labels: '{{
+        pulp__repositories__combined_var | map(attribute="labels", default={})
+        | map("dictsort") | map("map", "join", "=") | map("list") | list
+      }}'
+
+# A distribution carries exactly one content guard, so a repository can belong to one access group
+# only. Matching by name and by label is resolved here, once, and tasks/repositories.yml reads the
+# result. An empty match clears the guard, which is what makes removing a repository from an access
+# group take effect.
+- name: 'Map the repositories to their access group'
+  ansible.builtin.set_fact:
+    __pulp__repository_access_groups: '{{
+        __pulp__repository_access_groups | d({}) | combine({
+          item[0]["name"]: ((__pulp__repository_access_groups | d({}))[item[0]["name"]] | d([]))
+            | union([item[1]["name"]])
+        })
+      }}'
+  loop: '{{ __pulp__repositories_without_remote | product(__pulp__access_groups_present) | list }}'
+  loop_control:
+    label: '{{ item[0]["name"] }} -> {{ item[1]["name"] }}'
+  when:
+    - '(item[1]["repositories"] | d([]) | length > 0 and item[0]["name"] in item[1]["repositories"])
+       or (item[1]["labels"] | d({}) | length > 0
+           and (item[1]["labels"] | dictsort | map("join", "=") | list)
+               is subset (item[0]["labels"] | d({}) | dictsort | map("join", "=") | list))'
+
+- name: 'Check that no repository belongs to more than one access group'
+  ansible.builtin.assert:
+    that:
+      - '(__pulp__repository_access_groups | d({}) | dict2items
+          | map(attribute="value") | map("length") | max | d(0)) <= 1'
+    quiet: true
+    fail_msg: >-
+      A repository carries exactly one content guard, but these match more than one
+      access group:
+      {% for repository, groups in (__pulp__repository_access_groups | d({})).items() if groups | length > 1 %}
+      {{ repository }} ({{ groups | join(", ") }})
+      {% endfor %}.
+      Narrow the label selectors, or name the repository in one access group only.

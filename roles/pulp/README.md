@@ -10,9 +10,9 @@ This role installs [Pulp 3](https://pulpproject.org/) as a mirror for RPM reposi
 
 * Mirroring: every repository is synchronized with the sync policy `mirror_complete` by default. Pulp then publishes the upstream metadata unchanged, including `repomd.xml.asc`, so clients keep `gpgcheck=1` and `repo_gpgcheck=1` with the upstream key. Pulp refuses `mirror_complete` for repositories that use `xml:base`, keep packages outside the repository root or ship delta RPMs; set `sync_policy: 'mirror_content_only'` for those. Pulp then writes metadata of its own, which are not signed, so clients need `repo_gpgcheck=0` for them (`gpgcheck=1` still checks the packages).
 * Every package is downloaded during the sync (download policy `immediate`), and a repository keeps one version only. There is no rollback to an earlier repository version: sync against another upstream instead.
-* Each repository gets a `pulp-sync@<name>.timer`, every 2 hours by default. A sync runs `pulp-sync <name>`, which waits for the Pulp task, so the syncs of one repository never overlap. A failed sync fails its unit, where `systemctl --failed` and the monitoring pick it up. Pulp skips a sync if the upstream `repomd.xml` did not change. The timer also runs the first sync, so a repository added to the inventory stays empty until then; `systemctl start 'pulp-sync@<name>.service'` or `pulp-sync <name>` syncs it right away. Pulp itself removes once a day what no repository has referenced for 24 hours, which the mirror syncs leave behind, and deletes finished tasks after 30 days.
+* Each repository gets a `pulp-sync@<name>.timer`, every 2 hours by default. A sync runs `pulp-sync <name>`, which waits for the Pulp task, so the syncs of one repository never overlap. A failed sync fails its unit, where `systemctl --failed` and the monitoring pick it up. Pulp skips a sync if the upstream `repomd.xml` did not change. The timer also runs the first sync, so a repository added to the inventory stays empty until then; `systemctl start 'pulp-sync@<name>.service'` or `pulp-sync <name>` syncs it right away. Pulp itself removes once a day what no repository has referenced for 24 hours, which the mirror syncs leave behind, and deletes finished tasks after 30 to 60 days.
 * URL layout: the Apache vHost forwards everything below `/` to the content app, so the `base_path` of a repository is its path on the mirror (e.g. `https://mirror.example.com/rocky/10/BaseOS/x86_64/os/`). If the path follows the layout of the upstream, clients only change the start of their URL. The content app lists the repositories and their directories, but leaves out the guarded ones. The REST API is published on `127.0.0.1:24817` only and not forwarded.
-* Access: a repository that no access group selects is public. One that an access group selects requires HTTP basic authentication from a member of the group, see `pulp__access_groups__host_var`. An access group that selects no repository, or names one that is not in the inventory, aborts the run, so that a typo does not leave a repository public. The content app answers with 403 without a `WWW-Authenticate` header, so clients have to send the credentials right away, as dnf does with `username=` and `password=` in the `.repo` file:
+* Access: a repository that no access group selects is public. One that an access group selects requires HTTP basic authentication from a member of the group, see `pulp__access_groups__host_var`. An access group that names a repository that is not in the inventory, or whose labels match none, aborts the run, so that a typo does not leave a repository public. The content app answers with 403 without a `WWW-Authenticate` header, so clients have to send the credentials right away, as dnf does with `username=` and `password=` in the `.repo` file:
 
     ```ini
     [customer-a-internal]
@@ -137,7 +137,7 @@ apache_httpd__vhosts__host_var:
 
 `pulp:rbac`
 
-* Sets the password of the Pulp admin, and manages the access groups, their content guards, and the users.
+* Sets the password of the Pulp admin, and manages the access groups, their content guards, and the users. `pulp:repositories` assigns the content guards to the repositories, so run both tags after a change to the access groups. Removing an access group that a repository still uses aborts the run.
 * Triggers: none.
 
 `pulp:repositories`
@@ -218,7 +218,7 @@ pulp__version: 'stable'
 
 `pulp__access_groups__host_var` / `pulp__access_groups__group_var`
 
-* Access groups. Each one becomes a Pulp group and an `RBACContentGuard` of the same name, the repositories it selects get that guard, and the members of the group may download from them. A repository that no access group selects is public. An access group has to select at least one repository.
+* Access groups. Each one becomes a Pulp group and an `RBACContentGuard` of the same name, the repositories it selects get that guard, and the members of the group may download from them. A repository that no access group selects is public. An access group needs `labels` or `repositories`.
 * Type: List of dictionaries.
 * Default: `[]`
 * Subkeys:
@@ -236,7 +236,7 @@ pulp__version: 'stable'
 
     * `labels`:
 
-        * Optional. Selects the repositories whose `labels` contain all of these. Combined with `repositories`, both select.
+        * Optional. Selects the repositories whose `labels` contain all of these. They have to match at least one entry of `pulp__repositories__*_var`. Combined with `repositories`, both select.
         * Type: Dictionary.
         * Default: `{}`
 
@@ -248,7 +248,7 @@ pulp__version: 'stable'
 
     * `state`:
 
-        * Optional. `present` or `absent`. `absent` removes the Pulp group and the content guard, which makes its repositories public again.
+        * Optional. `present` or `absent`. `absent` removes the Pulp group and the content guard, which makes its repositories public again unless another access group selects them.
         * Type: String.
         * Default: `'present'`
 

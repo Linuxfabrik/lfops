@@ -3,4 +3,5 @@
 #
 # Covers a run of setup_pulp limited to another role's tags against hosts without
 # Pulp, as `--tags apache_httpd` to bring up the vHost on a fresh host. The 'install'
-# sub-scenario covers the ordinary run.
+# sub-scenario covers the ordinary run. Also covers mistyped access groups, which have to abort
+# such a run.

@@ -5,74 +5,9 @@
 # customer's access is one field on its distribution (see tasks/repositories.yml).
 #
 # Runs before tasks/repositories.yml, because a distribution can only reference a guard
-# that already exists.
-
-# A distribution carries exactly one content guard, so a repository can belong to one
-# access group only. Matching by explicit name and by label selector is resolved here,
-# once, and tasks/repositories.yml reads the result. An empty match clears the guard,
-# which is what makes removing a repository from an access group take effect.
-- name: 'Map the repositories to their access group'
-  ansible.builtin.set_fact:
-    __pulp__repository_access_groups: '{{
-        __pulp__repository_access_groups | d({}) | combine({
-          item[0]["name"]: ((__pulp__repository_access_groups | d({}))[item[0]["name"]] | d([]))
-            | union([item[1]["name"]])
-        })
-      }}'
-  loop: '{{ __pulp__repositories_without_remote | product(__pulp__access_groups_present) | list }}'
-  loop_control:
-    label: '{{ item[0]["name"] }} -> {{ item[1]["name"] }}'
-  when:
-    - '(item[1]["repositories"] | d([]) | length > 0 and item[0]["name"] in item[1]["repositories"])
-       or (item[1]["labels"] | d({}) | length > 0
-           and (item[1]["labels"] | dictsort | map("join", "=") | list)
-               is subset (item[0]["labels"] | d({}) | dictsort | map("join", "=") | list))'
-  tags:
-    - 'pulp'
-    - 'pulp:rbac'
-    - 'pulp:repositories'
-
-
-# A misspelled key or label would leave the repositories it means public.
-- name: 'Check that every access group selects a repository'
-  ansible.builtin.assert:
-    that:
-      - '__pulp__idle_access_groups | length == 0'
-    quiet: true
-    fail_msg: >-
-      These access groups select no repository: {{ __pulp__idle_access_groups | join(", ") }}.
-      Check their "labels" and "repositories", or set them to `state: 'absent'`.
-  vars:
-    # the names in "repositories" are checked by tasks/asserts.yml, their repositories may be absent
-    __pulp__idle_access_groups: '{{
-        __pulp__access_groups_present
-        | rejectattr("name", "in", (__pulp__repository_access_groups | d({})).values() | flatten)
-        | rejectattr("repositories.0", "defined")
-        | map(attribute="name") | list
-      }}'
-  tags:
-    - 'pulp'
-    - 'pulp:rbac'
-    - 'pulp:repositories'
-
-
-- name: 'Check that no repository belongs to more than one access group'
-  ansible.builtin.assert:
-    that:
-      - '(__pulp__repository_access_groups | d({}) | dict2items
-          | map(attribute="value") | map("length") | max | d(0)) <= 1'
-    quiet: true
-    fail_msg: >-
-      A repository carries exactly one content guard, but these match more than one
-      access group:
-      {% for repository, groups in (__pulp__repository_access_groups | d({})).items() if groups | length > 1 %}
-      {{ repository }} ({{ groups | join(", ") }})
-      {% endfor %}.
-      Narrow the label selectors, or name the repository in one access group only.
-  tags:
-    - 'pulp'
-    - 'pulp:rbac'
-    - 'pulp:repositories'
+# that already exists. The removal is in tasks/rbac-remove.yml, which runs after it.
+#
+# tasks/asserts.yml maps the repositories to their access group.
 
 
 # The first task of the run that uses the API. pulp-glue caches the API schema without ever
@@ -126,6 +61,17 @@
         Pulp has {{ __pulp__existing_users_result["response"]["count"] }} users, the role reads
         only the first 1000.
 
+  # By username, for the loop below: Ansible prints the loop item when a task fails.
+  - name: 'Collect the passwords of the Pulp users'
+    ansible.builtin.set_fact:
+      __pulp__user_passwords: '{{
+          dict(
+            __pulp__users_present | selectattr("password", "defined") | map(attribute="username")
+            | zip(__pulp__users_present | selectattr("password", "defined") | map(attribute="password"))
+          )
+        }}'
+    no_log: true
+
   # The password is only sent when the user is created, or when the entry asks for it
   # with update_password. squeezer cannot compare a password against the stored hash,
   # so passing one on every run would report changed every time.
@@ -133,15 +79,14 @@
     pulp.squeezer.user:
       user:
         username: '{{ item["username"] }}'
-        password: '{{ item["password"] }}'
+        password: '{{ __pulp__user_passwords[item["username"]] }}'
       state: 'present'
-    loop: '{{ __pulp__users_present }}'
+    loop: '{{ __pulp__users_without_password }}'
     loop_control:
       label: '{{ item["username"] }}'
     when:
-      - 'item["password"] is defined'
+      - 'item["username"] in __pulp__user_passwords'
       - 'item["username"] not in __pulp__existing_usernames or item["update_password"] | d(false) | bool'
-    no_log: true
 
   - name: 'Update the Pulp users'
     pulp.squeezer.user:
@@ -174,23 +119,6 @@
         }}'
       state: 'present'
     loop: '{{ __pulp__access_groups_present }}'
-    loop_control:
-      label: '{{ item["name"] }}'
-
-  - name: 'Remove the content guards'
-    linuxfabrik.lfops.pulp_rbac_content_guard:
-      name: '{{ item["name"] }}'
-      state: 'absent'
-    loop: '{{ __pulp__access_groups_absent }}'
-    loop_control:
-      label: '{{ item["name"] }}'
-
-  - name: 'Remove the Pulp groups'
-    pulp.squeezer.group:
-      group:
-        name: '{{ item["name"] }}'
-      state: 'absent'
-    loop: '{{ __pulp__access_groups_absent }}'
     loop_control:
       label: '{{ item["name"] }}'
 

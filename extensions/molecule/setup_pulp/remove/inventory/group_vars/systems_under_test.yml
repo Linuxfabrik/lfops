@@ -1,6 +1,8 @@
 # Removes the repository, the access group and the user that prepare.yml created. The remaining
 # subkeys stay as they are: an admin who retires a repository flips its state and leaves the rest
 # of the entry alone. Pulp itself stays installed, the role needs its API to remove anything.
+#
+# molecule-kept stays, and its access group molecule-old is replaced by molecule-new.
 
 postgresql_server__version: '18'
 
@@ -28,12 +30,22 @@ pulp__repositories__group_var:
     remote:
       url: 'https://fixtures.pulpproject.org/rpm-unsigned/'
     state: 'absent'
+  - name: 'molecule-kept'
+    remote:
+      url: 'https://fixtures.pulpproject.org/rpm-unsigned/'
 
 pulp__access_groups__group_var:
   - name: 'molecule-customer'
     labels:
       customer: 'molecule'
     state: 'absent'
+  - name: 'molecule-old'
+    repositories:
+      - 'molecule-kept'
+    state: 'absent'
+  - name: 'molecule-new'
+    repositories:
+      - 'molecule-kept'
 
 pulp__users__group_var:
   - username: 'molecule-consumer'

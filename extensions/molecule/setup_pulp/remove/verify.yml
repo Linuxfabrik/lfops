@@ -48,14 +48,24 @@
       ansible.builtin.assert:
         that: '__molecule__remote_result["json"]["count"] == 0'
 
-    - name: 'GET /pulp/api/v3/contentguards/core/rbac/?name=molecule-customer'
+    - name: 'GET /pulp/api/v3/contentguards/core/rbac/'
       ansible.builtin.uri:
-        url: '{{ __molecule__api_url }}/contentguards/core/rbac/?name=molecule-customer'
-      register: '__molecule__guard_result'
+        url: '{{ __molecule__api_url }}/contentguards/core/rbac/'
+      register: '__molecule__guards_result'
 
-    - name: 'Assert the content guard is gone'
+    - name: 'Assert only the content guard of the replacing access group is left'
       ansible.builtin.assert:
-        that: '__molecule__guard_result["json"]["count"] == 0'
+        that: '__molecule__guards_result["json"]["results"] | map(attribute="name") == ["molecule-new"]'
+
+    - name: 'GET /pulp/api/v3/distributions/rpm/rpm/?name=molecule-kept'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/distributions/rpm/rpm/?name=molecule-kept'
+      register: '__molecule__kept_result'
+
+    - name: 'Assert the kept repository uses the new content guard'
+      ansible.builtin.assert:
+        that: '__molecule__kept_result["json"]["results"][0]["content_guard"]
+          == __molecule__guards_result["json"]["results"][0]["pulp_href"]'
 
     - name: 'GET /pulp/api/v3/groups/?name=molecule-customer'
       ansible.builtin.uri:
@@ -77,10 +87,10 @@
 
     # A timer left behind would keep syncing a repository nobody asked for, and would fail every
     # time because the repository it names no longer exists.
-    - name: 'find /etc/systemd/system -name pulp-sync@*.timer'
+    - name: 'find /etc/systemd/system -name pulp-sync@molecule*guarded.timer'
       ansible.builtin.find:
         paths: '/etc/systemd/system'
-        patterns: 'pulp-sync@*.timer'
+        patterns: 'pulp-sync@molecule*guarded.timer'
       register: '__molecule__timers_result'
 
     - name: 'Assert the sync timer is gone'

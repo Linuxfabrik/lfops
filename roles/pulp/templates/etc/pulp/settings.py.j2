@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026122201
+# 2026122901
 
 # Read by dynaconf, which executes this file as Python (pulpcore DJANGO_SETTINGS_MODULE with
 # PULP_SETTINGS=/etc/pulp/settings.py). Only names in upper case become settings, so `_secrets`
@@ -53,7 +53,7 @@ SILENCED_SYSTEM_CHECKS = [
 STATIC_ROOT = '/var/lib/operator/static/'
 
 # Minutes. Pulp keeps every finished task forever by default, and each repository adds one with
-# every sync.
+# every sync. Also the interval of the cleanup, so a task is gone after 30 to 60 days.
 TASK_PROTECTION_TIME = 30 * 24 * 60
 
 # The container registry of pulp_container is not used. With token authentication on, it demands

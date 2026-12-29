@@ -91,6 +91,12 @@
     - 'not (ansible_check_mode and __pulp__uid is not defined)'
 
 
+- ansible.builtin.import_tasks: 'rbac-remove.yml'
+  when:
+    - 'pulp__container_state == "started"'
+    - 'not (ansible_check_mode and __pulp__uid is not defined)'
+
+
 - ansible.builtin.import_tasks: 'timers.yml'
   when:
     - 'not (ansible_check_mode and __pulp__uid is not defined)'

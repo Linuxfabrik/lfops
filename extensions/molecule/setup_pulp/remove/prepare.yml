@@ -9,6 +9,8 @@
 # override the group_vars of this sub-scenario, which describe the same objects as 'absent'. The
 # second worker goes with the converge as well, and the other secret key is a changed secret,
 # which has to restart the containers.
+#
+# molecule-kept stays, and moves from one access group to another.
 - name: 'Install Pulp with the objects the converge removes again'
   ansible.builtin.import_playbook: 'linuxfabrik.lfops.setup_pulp'
   vars:
@@ -23,12 +25,18 @@
         remote:
           url: 'https://fixtures.pulpproject.org/rpm-unsigned/'
         state: 'present'
+      - name: 'molecule-kept'
+        remote:
+          url: 'https://fixtures.pulpproject.org/rpm-unsigned/'
 
     pulp__access_groups__group_var:
       - name: 'molecule-customer'
         labels:
           customer: 'molecule'
         state: 'present'
+      - name: 'molecule-old'
+        repositories:
+          - 'molecule-kept'
 
     pulp__users__group_var:
       - username: 'molecule-consumer'
@@ -36,3 +44,39 @@
         groups:
           - 'molecule-customer'
         state: 'present'
+
+
+# With the inventory of the converge. `pulp:rbac` alone does not give molecule-kept its new content
+# guard, so removing the old one would make it public.
+- name: 'Remove the access groups without updating the repositories'
+  hosts: 'localhost'
+  gather_facts: false
+  become: false
+  tasks:
+
+    - name: 'ansible-playbook linuxfabrik.lfops.setup_pulp --tags pulp:rbac'
+      ansible.builtin.command:
+        argv: '{{
+            ["ansible-playbook"]
+            + (ansible_inventory_sources | map("regex_replace", "^", "--inventory=") | list)
+            + ["--limit=" ~ ansible_limit | d("all"), "--tags=pulp:rbac", "linuxfabrik.lfops.setup_pulp"]
+          }}'
+      environment:
+        ANSIBLE_RETRY_FILES_ENABLED: 'false'
+      register: '__molecule__rbac_result'
+      changed_when: false
+      failed_when:
+        - '__molecule__rbac_result["rc"] == 0
+          or "molecule-kept" not in __molecule__rbac_result["stderr"]
+          or "still use an access group" not in __molecule__rbac_result["stderr"]'
+
+
+- name: 'Verify that the aborted run left the repository guarded'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  tasks:
+
+    - name: 'GET /pulp/content/molecule-kept/ without a login'
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:24816/pulp/content/molecule-kept/'
+        status_code: 403

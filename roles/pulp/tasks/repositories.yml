@@ -93,7 +93,7 @@
       base_path: '{{ item["base_path"] | d(item["name"]) }}'
       repository: '{{ item["name"] }}'
       # An empty string clears the guard, so that a repository that left its access group is
-      # public again. See tasks/rbac.yml for the mapping.
+      # public again. See tasks/asserts.yml for the mapping.
       content_guard: '{{
           (__pulp__repository_access_groups | d({}))[item["name"]] | d([]) | first | d("")
         }}'

@@ -36,6 +36,24 @@
     - 'always'
 
 
+# Without a tag of this role, a missing user does not matter.
+- name: 'Assert that the user pulp exists'
+  ansible.builtin.assert:
+    that:
+      - '__pulp__uid is defined'
+    quiet: true
+    fail_msg: >-
+      The user pulp does not exist, the login role creates it. Run the playbook without tags first.
+  when:
+    - 'not ansible_check_mode'
+  tags:
+    - 'pulp'
+    - 'pulp:configure'
+    - 'pulp:rbac'
+    - 'pulp:repositories'
+    - 'pulp:state'
+
+
 - block:
 
   - name: 'Install pulp-cli python3-pulp-glue'

@@ -22,3 +22,53 @@
       environment:
         ANSIBLE_RETRY_FILES_ENABLED: 'false'
       changed_when: false # reports whether the run succeeded, the run itself changes nothing
+
+    # The validation is tagged 'always' as well, so an invalid inventory aborts before the first
+    # change, without Pulp on the host.
+    - name: 'ansible-playbook linuxfabrik.lfops.setup_pulp --tags apache_httpd # with a mistyped access group'
+      ansible.builtin.command:
+        argv: '{{
+            ["ansible-playbook"]
+            + (ansible_inventory_sources | map("regex_replace", "^", "--inventory=") | list)
+            + [
+              "--limit=" ~ ansible_limit | d("all"), "--tags=apache_httpd",
+              "--extra-vars=" ~ ({
+                "pulp__access_groups__host_var": [item["access_group"]],
+                "pulp__repositories__host_var": [{
+                  "name": "molecule-guarded",
+                  "labels": {"customer": "molecule"},
+                  "remote": {"url": "https://fixtures.pulpproject.org/rpm-unsigned/"},
+                }],
+              } | to_json),
+              "linuxfabrik.lfops.setup_pulp",
+            ]
+          }}'
+      environment:
+        ANSIBLE_RETRY_FILES_ENABLED: 'false'
+      register: '__molecule__invalid_result'
+      changed_when: false
+      failed_when:
+        - '__molecule__invalid_result["rc"] == 0 or item["message"] not in __molecule__invalid_result["stderr"]'
+      loop:
+        - access_group:
+            name: 'mistyped-repository'
+            repositories:
+              - 'molecule-garded'
+          message: 'that are not in pulp__repositories: molecule-garded'
+        - access_group:
+            name: 'mistyped-label'
+            labels:
+              customer: 'molcule'
+          message: 'The access group mistyped-label needs'
+        - access_group:
+            name: 'mistyped-label-with-repository'
+            labels:
+              customer: 'molcule'
+            repositories:
+              - 'molecule-guarded'
+          message: 'The access group mistyped-label-with-repository needs'
+        - access_group:
+            name: 'empty'
+          message: 'The access group empty needs'
+      loop_control:
+        label: '{{ item["access_group"]["name"] }}'
