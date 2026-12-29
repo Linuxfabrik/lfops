@@ -118,6 +118,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:nextcloud**: A fresh installation on Debian and Ubuntu no longer fails at the first `occ` call because the PHP XML extension is missing.
 * **role:blocky**: The role runs on Debian and Ubuntu instead of aborting with `No package matching 'bind-utils' is available`.
 * **role:clamav**: On Debian, clamd is running after the first run; it used to stay down until the second run whenever the signature database was still downloading.
 * **role:moodle**: Installing an older Moodle branch such as 4.5 no longer aborts with `Could not find the latest Moodle version`.

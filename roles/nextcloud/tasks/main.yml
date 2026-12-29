@@ -248,6 +248,23 @@
     when:
       - 'ansible_facts["selinux"]["status"] != "disabled"'
 
+  # The home of the web server user belongs to root (/usr/share/httpd on RHEL, /var/www on Debian),
+  # so the modules run as that user below cannot create their remote_tmp there and Ansible warns
+  # "Unable to use ~/.ansible/tmp as temporary directory, failing back to system". Verified with
+  # ansible-core 2.16 on Rocky 10.
+  - name: 'getent passwd {{ __shared__apache_httpd_user }}'
+    ansible.builtin.getent:
+      database: 'passwd'
+      key: '{{ __shared__apache_httpd_user }}'
+
+  - name: 'mkdir -p ~{{ __shared__apache_httpd_user }}/.ansible/tmp'
+    ansible.builtin.file:
+      path: '{{ ansible_facts["getent_passwd"][__shared__apache_httpd_user][4] }}/.ansible/tmp'
+      state: 'directory'
+      owner: '{{ __shared__apache_httpd_user }}'
+      group: '{{ __shared__apache_httpd_user }}'
+      mode: 0o700
+
   # Asked instead of checking for config.php, which Nextcloud writes at the start of the
   # installation, so a failed attempt would otherwise make every later run skip the installer.
   - name: 'php occ status --output=json'
