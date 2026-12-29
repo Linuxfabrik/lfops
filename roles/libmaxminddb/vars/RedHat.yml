@@ -2,4 +2,7 @@ __libmaxminddb__build_packages:
   - 'gcc'
   - 'httpd-devel'
   - 'make'
+  # `make check` runs Perl tests that need FindBin, a package of its own since RHEL 9 and
+  # missing on a minimal RHEL 10. Verified on Rocky 8.10, 9.8 and 10.3.
+  - 'perl(FindBin)'
   - 'tar'
