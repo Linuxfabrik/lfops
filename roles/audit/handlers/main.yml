@@ -1,0 +1,11 @@
+# auditd refuses a manual stop (`RefuseManualStop=yes`), so a restart is no option, and its
+# unit has no reload job on RHEL 9. `auditctl --signal reload` makes the running daemon read
+# auditd.conf again. Skipped if the service was just started, as it then read the new file, or
+# if it should not run at all.
+# Verified with audit 3.1.2 on Rocky 8, 3.1.5 on Rocky 9 and 4.2.1 on Rocky 10.
+- name: 'audit: reload auditd'
+  ansible.builtin.command: 'auditctl --signal reload'
+  changed_when: true
+  when:
+    - 'audit__service_enabled | bool'
+    - '__audit__service_result is not defined or __audit__service_result is not changed'

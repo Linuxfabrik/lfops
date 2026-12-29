@@ -1,0 +1,8 @@
+# Thresholds no disk can meet, so auditd finds itself below both of them with its first event
+# and takes its space_left_action and its admin_space_left_action, which verify.yml then looks
+# for. audit__admin_space_left_action stays at the default of the role.
+audit__admin_space_left: '98%'
+audit__space_left: '99%'
+# Not the default `ROTATE`: below space_left, audit 3 rotates with every event, and the events
+# Ansible itself causes would push the one verify.yml looks for out of the kept files.
+audit__space_left_action: 'SYSLOG'

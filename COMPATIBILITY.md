@@ -17,7 +17,7 @@ Which Ansible role is proven to run on which OS?
 | apache_tomcat                         |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | apps                                  |  (x)   |  (x)   |   x    |   x    |    x    |    (x)    |    (x)    |    (x)    |                                              |
 | at                                    |   x    |   x    |   x    |   x    |    x    |     x     |     x     |     x     | Fedora 35                                    |
-| audit                                 |        |        |   x    |   x    |   (x)   |           |           |           |                                              |
+| audit                                 |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | bind                                  |        |        |   x    |   x    |    x    |           |           |           |                                              |
 | bitwarden_server                      |   -    |   x    |   -    |   -    |    x    |     -     |     -     |     x     | systemd 256+                                 |
 | blocky                                |        |        |   x    |   x    |   (x)   |           |           |           |                                              |

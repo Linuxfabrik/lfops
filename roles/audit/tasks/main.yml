@@ -35,6 +35,7 @@
       owner: 'root'
       group: 'root'
       mode: 0o640
+    notify: 'audit: reload auditd'
 
   - name: 'Remove rpmnew / rpmsave (and Debian equivalents)'
     ansible.builtin.include_role:
@@ -63,6 +64,7 @@
       name: 'auditd.service'
       enabled: '{{ audit__service_enabled }}'
       state: '{{ audit__service_enabled | bool | ternary("started", "stopped") }}'
+    register: '__audit__service_result'
 
   tags:
     - 'audit'

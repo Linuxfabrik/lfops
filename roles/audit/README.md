@@ -11,7 +11,7 @@ This role installs and configures [audit](http://people.redhat.com/sgrubb/audit/
 `audit`
 
 * Installs and configures audit.
-* Triggers: none.
+* Triggers: auditd.service reload.
 
 `audit:state`
 

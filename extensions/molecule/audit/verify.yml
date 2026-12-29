@@ -1,0 +1,59 @@
+- name: 'Verify the audit role configured auditd'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+  tasks:
+
+    - name: 'Gather the service facts'
+      ansible.builtin.service_facts:  # yamllint disable-line rule:empty-values
+
+    - name: 'Assert that the auditd service is running and enabled'
+      ansible.builtin.assert:
+        that:
+          - 'ansible_facts["services"]["auditd.service"]["state"] == "running"'
+          - 'ansible_facts["services"]["auditd.service"]["status"] == "enabled"'
+        fail_msg: '{{ ansible_facts["services"]["auditd.service"] | to_json }}'
+
+    # A marker of its own per verify run, so the second run does not pass on the events of the
+    # first.
+    - name: 'date +%s%N'
+      ansible.builtin.command: 'date +%s%N'
+      changed_when: false
+      register: '__molecule__audit_marker_result'
+
+    # auditd compares the free space with its thresholds when it writes an event. The first
+    # event therefore makes it take its actions, the second shows what it does afterwards.
+    - name: 'auditctl -m lfops-molecule-...'
+      ansible.builtin.command: 'auditctl -m lfops-molecule-{{ __molecule__audit_marker_result["stdout"] }}-{{ item }}'
+      changed_when: false
+      loop:
+        - 'first'
+        - 'second'
+      loop_control:
+        pause: 2
+
+    - name: 'grep --recursive --files-with-matches lfops-molecule-...-second /var/log/audit'
+      ansible.builtin.command: 'grep --recursive --files-with-matches lfops-molecule-{{ __molecule__audit_marker_result["stdout"] }}-second /var/log/audit'
+      changed_when: false
+      failed_when: false
+      register: '__molecule__audit_log_result'
+      # auditd writes the event a moment after auditctl returns
+      until: '__molecule__audit_log_result["stdout_lines"] | length >= 1'
+      retries: 5
+      delay: 2
+
+    - name: 'journalctl --identifier auditd --boot'
+      ansible.builtin.command: 'journalctl --identifier auditd --boot --no-pager --output cat'
+      changed_when: false
+      register: '__molecule__auditd_journal_result'
+
+    # With audit__admin_space_left_action at its default `EMAIL`, auditd reports the shortage and
+    # keeps writing. If the template lost the variable, auditd would fall back to `SUSPEND`, say
+    # so in the journal and drop the second event.
+    - name: 'Assert that auditd reports the shortage and keeps logging'
+      ansible.builtin.assert:
+        that:
+          - '"very low on disk space for logging" in __molecule__auditd_journal_result["stdout"]'
+          - '"suspending logging" not in __molecule__auditd_journal_result["stdout"]'
+          - '__molecule__audit_log_result["stdout_lines"] | length >= 1'
+        fail_msg: 'files with the event: {{ __molecule__audit_log_result["stdout_lines"] }}, {{ __molecule__auditd_journal_result["stdout_lines"] | select("search", "disk space|suspend") | list }}'
