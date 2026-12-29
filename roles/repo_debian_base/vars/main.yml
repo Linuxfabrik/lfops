@@ -1,0 +1,22 @@
+# Which file holds the base repositories, by distribution and major version. Ubuntu switched to
+# the deb822 file /etc/apt/sources.list.d/ubuntu.sources with 24.04 and leaves
+# /etc/apt/sources.list empty there, so writing the classic file as well would configure every
+# suite twice. Verified against Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04.
+__repo_debian_base__files:
+  Debian12:
+    dest: '/etc/apt/sources.list'
+    src: 'etc/apt/Debian12-sources.list.j2'
+  Debian13:
+    dest: '/etc/apt/sources.list'
+    src: 'etc/apt/Debian13-sources.list.j2'
+  Ubuntu22:
+    dest: '/etc/apt/sources.list'
+    src: 'etc/apt/Ubuntu22-sources.list.j2'
+  Ubuntu24:
+    dest: '/etc/apt/sources.list.d/ubuntu.sources'
+    src: 'etc/apt/sources.list.d/ubuntu.sources.j2'
+  Ubuntu26:
+    dest: '/etc/apt/sources.list.d/ubuntu.sources'
+    src: 'etc/apt/sources.list.d/ubuntu.sources.j2'
+
+__repo_debian_base__file: '{{ __repo_debian_base__files[ansible_facts["distribution"] ~ ansible_facts["distribution_major_version"]] }}'
