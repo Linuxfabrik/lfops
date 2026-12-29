@@ -828,3 +828,56 @@
       loop: '{{ __molecule__nextcloud_smtp_result["results"] }}'
       loop_control:
         label: '{{ item["item"] }}'
+
+
+# An app update that stops half way leaves Nextcloud answering 503 until `occ upgrade` has run.
+# Nextcloud is in that state as soon as an enabled app is installed in an older version than its
+# code (lib/private/legacy/OC_Util.php, needUpgrade()), so the test sets the installed version of
+# an app back and expects nextcloud-app-update to bring the instance back into service.
+- name: 'Verify nextcloud-app-update finishes an upgrade that is pending'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  become: true
+  tasks:
+
+    - name: 'php occ config:app:set twofactor_totp installed_version --value=0.0.1 (as the web server user)'
+      ansible.builtin.command: 'php /var/www/html/nextcloud/occ config:app:set twofactor_totp installed_version --value=0.0.1'
+      args:
+        chdir: '/var/www/html/nextcloud/'
+      become: true
+      become_user: 'apache'
+      changed_when: true
+
+    - name: 'php occ status --output=json (as the web server user)'
+      ansible.builtin.command: 'php /var/www/html/nextcloud/occ status --output=json'
+      args:
+        chdir: '/var/www/html/nextcloud/'
+      become: true
+      become_user: 'apache'
+      register: '__molecule__nextcloud_pending_status_result'
+      changed_when: false
+
+    - name: 'Assert Nextcloud requires an upgrade, so the test exercises what it is meant to'
+      ansible.builtin.assert:
+        that:
+          - '(__molecule__nextcloud_pending_status_result["stdout"] | from_json)["needsDbUpgrade"] | bool'
+        fail_msg: 'Nextcloud does not require an upgrade. occ status: {{ __molecule__nextcloud_pending_status_result["stdout"] }}'
+
+    - name: 'systemctl start nextcloud-app-update.service' # noqa command-instead-of-module (starts the oneshot update and waits for it to finish)
+      ansible.builtin.command: 'systemctl start nextcloud-app-update.service'
+      changed_when: false
+
+    - name: 'GET status.php through Apache and PHP-FPM (Host: {{ nextcloud__fqdn }})'
+      ansible.builtin.uri:
+        url: 'http://localhost/status.php'
+        headers:
+          Host: '{{ nextcloud__fqdn }}'
+        return_content: true
+      register: '__molecule__nextcloud_pending_statusphp_result'
+
+    - name: 'Assert Nextcloud is back in service'
+      ansible.builtin.assert:
+        that:
+          - 'not ((__molecule__nextcloud_pending_statusphp_result["content"] | from_json)["needsDbUpgrade"] | bool)'
+          - 'not ((__molecule__nextcloud_pending_statusphp_result["content"] | from_json)["maintenance"] | bool)'
+        fail_msg: 'Nextcloud still requires an upgrade or is in maintenance mode. status.php: {{ __molecule__nextcloud_pending_statusphp_result["content"] | d("") }}'

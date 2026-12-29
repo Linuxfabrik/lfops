@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # {{ ansible_managed }}
-# 2026060701
+# 2026122901
 #
 # Automatic Nextcloud app update.
 #
@@ -8,6 +8,11 @@
 # is actually pending. When everything is up to date the instance keeps running
 # untouched. After updating, the recommended (lazily added) database migrations
 # are applied.
+#
+# An app update that stops half way leaves the new code of the app on disk while
+# the database still holds its old version. Nextcloud then answers every request
+# with "503 Service Unavailable" until `occ upgrade` has run, so this script runs
+# it, before it looks for updates and after it installed them.
 
 set -euo pipefail
 
@@ -16,6 +21,22 @@ NC_DIR="/var/www/html/nextcloud"
 occ() {
     php "${NC_DIR}/occ" "$@"
 }
+
+# `occ app:update` replaces the code of an app and migrates it in the same PHP
+# process, and catches exceptions only: an error PHP raises while it loads the new
+# code ends the process with the migration outstanding. `occ upgrade` finishes it
+# in a fresh process and leaves the maintenance mode as it finds it. Verified
+# with Nextcloud 35.
+finish_pending_upgrade() {
+    if occ status --output=json | grep --quiet '"needsDbUpgrade":true'; then
+        echo 'Nextcloud requires an upgrade, running occ upgrade.'
+        occ upgrade --no-interaction
+    fi
+}
+
+# While an upgrade is pending, occ offers a few commands only, and `app:update`
+# is not among them.
+finish_pending_upgrade
 
 # Detect pending app updates without touching maintenance mode (read-only).
 # `app:update --showonly` exits 0 in both cases, so gate on the output marker.
@@ -35,7 +56,9 @@ occ maintenance:mode --on
 trap 'occ maintenance:mode --off || true' EXIT
 
 echo 'Updating all apps.'
-occ app:update --all --no-interaction
+app_update_rc=0
+occ app:update --all --no-interaction || app_update_rc=$?
+finish_pending_upgrade
 
 # App updates run their own schema migrations during `app:update`. The commands
 # below add indices, columns and primary keys that apps recommend but Nextcloud
@@ -45,5 +68,10 @@ echo 'Applying recommended database migrations.'
 occ db:add-missing-indices
 occ db:add-missing-columns
 occ db:add-missing-primary-keys
+
+if [ "${app_update_rc}" -ne 0 ]; then
+    echo "occ app:update failed with exit code ${app_update_rc}, see above." >&2
+    exit "${app_update_rc}"
+fi
 
 echo 'App update finished.'
