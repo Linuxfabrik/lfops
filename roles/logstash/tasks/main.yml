@@ -44,6 +44,18 @@
       group: 'logstash'
       mode: 0o755
 
+  # /usr/share/logstash, the home of logstash, belongs to root, so the config test the handler
+  # runs as logstash cannot create its remote_tmp there and Ansible warns "Unable to use
+  # ~/.ansible/tmp as temporary directory, failing back to system". Verified with ansible-core
+  # 2.16 on Rocky 8.
+  - name: 'mkdir -p /usr/share/logstash/.ansible/tmp'
+    ansible.builtin.file:
+      path: '/usr/share/logstash/.ansible/tmp'
+      state: 'directory'
+      owner: 'logstash'
+      group: 'logstash'
+      mode: 0o700
+
   - name: 'mkdir -p /etc/systemd/system/logstash.service.d/'
     ansible.builtin.file:
       path: '/etc/systemd/system/logstash.service.d/'

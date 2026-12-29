@@ -50,3 +50,33 @@ __grav__admin_plugins_installed: '{{
       | list
   }}'
 __grav__end_of_play_message: 'grav: {{ grav__install_dir }} still has the plugins {{ __grav__admin_plugins_installed | join(", ") }}. The role no longer supports the Admin Panel, which cannot save anything since the configuration belongs to root. Remove them with `grav-gpm {{ grav__install_dir }} uninstall {{ __grav__admin_plugins_installed | join(" ") }}`.'
+
+# PHP modules installed by the linuxfabrik.lfops.php role. In vars/main.yml because the php role
+# runs earlier in the play, see "OS-specific Dependent Variables" in
+# docs/developer-guide/variables.md.
+# Debian and Ubuntu name every extension per PHP version. The unversioned php-<module>
+# metapackages resolve to the default of the configured repo, which under Sury is not the version
+# the php role manages, so Composer then misses ext-dom and ext-gd. xml provides ext-dom; Debian
+# and Ubuntu do not install it along with PHP, and without it Composer falls back to Grav 1.5
+# without an error. Verified against Composer 2.8 and PHP 8.4 on Debian 13, and Composer 2.5 and
+# PHP 8.3 from Sury on Debian 12.
+__grav__php__modules__dependent_var:
+  Debian:
+    - name: 'php{{ __php__installed_version }}-gd'
+      state: 'present'
+    - name: 'php{{ __php__installed_version }}-xml'
+      state: 'present'
+  RedHat:
+    - name: 'php-gd'
+      state: 'present'
+    - name: 'php-xml'
+      state: 'present'
+
+# `__php__installed_version` is discovered by the php role at runtime, but its argument_specs
+# validation templates this variable at role entry, before that discovery. Publishing an empty
+# list until the version is known is safe: the value is re-templated on every use.
+grav__php__modules__dependent_var: '{{
+    (__grav__php__modules__dependent_var
+      | linuxfabrik.lfops.platform_select(ansible_facts))
+    if __php__installed_version is defined else []
+  }}'

@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **role:moodle**: The role installs Moosh 2 instead of Moosh 1, whose download no longer exists, so a run with the defaults aborted. Moosh 2 needs PHP 8.3 or later and has a different command syntax: rewrite the entries of `moodle__moosh_commands` (for example `user:list` instead of `user-list`, `cache:create` instead of `cache-add-redis-store`) and append `--run` to every command that changes something. Remove `moodle__moosh_download_url` from the inventory if it still points to a moodle.org zip file. Moosh is now called as `php /opt/moosh/moosh.phar`.
 * **role:sshd**: sshd refuses the eleventh connection that has not authenticated yet from one IPv4 /24 or IPv6 /64 (`PerSourceMaxStartups 10`, `PerSourceNetBlockSize 24:64`), and no longer refuses them at random from 10 on (`MaxStartups 100:30:100` instead of `10:30:60`), so that a scan from a few networks no longer locks out every other client. On a host that many clients from one network log in to at the same moment, such as a jump host or a Git server with CI jobs, raise `sshd__per_source_max_startups` or set it to `none`. RHEL 8 is unchanged.
 * **role:fail2ban**: The `apache-badbots` jail template is gone; its list of user agents is from 2013 and no longer maintained by fail2ban. An entry with `template: 'apache-badbots'` and `state: 'present'` in `fail2ban__jails__host_var` or `fail2ban__jails__group_var` now fails the role. Where the jail is deployed, set the entry to `state: 'absent'`, run the role once, then remove the entry.
 * **role:fail2ban**: On Apache hosts that clients reach directly, the role enables the `apache-4xx` jail, which bans a client for 8 hours after 20 responses with a status code of 400, 401, 403, 404 or 429 within 10 minutes, for example a scanner that sends plain HTTP to the HTTPS port or probes for paths. This also hits legitimate clients that collect that many, such as package managers on a download server (404) or clients with HTTP Basic authentication (401). On such hosts raise `fail2ban__jail_apache_4xx_maxretry`, reduce `fail2ban__filter_apache_4xx_codes`, or exclude paths or authenticated users with `fail2ban__filter_apache_4xx_ignoreregex`. To keep the jail off, add `z10-apache-4xx` with `state: 'absent'` to `fail2ban__jails__host_var` or `fail2ban__jails__group_var`.
@@ -117,6 +118,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:hapi_fhir**, **role:open_integration_engine**: Both roles install on Ubuntu 24.04, where `/usr/local/libexec` does not exist by default.
+* **role:repo_proxysql**: The repository verifies on Ubuntu 26.04; apt ignored the signing key there.
+* **role:graylog_datanode**: The Graylog playbooks no longer abort on Ubuntu 24.04 and later while verifying the kernel settings; `vm.max_map_count` is set to 1048576 instead of 262144 on all systems.
+* **role:kvm_host**: Installs on Ubuntu 26.04, which has no `qemu-kvm` package.
+* **role:repo_debian_base**: Supports Ubuntu 22.04, 24.04 and 26.04.
+* **role:fail2ban**: fail2ban starts on Debian 12 hosts without rsyslog; the sshd jail reads the journal instead of the missing `/var/log/auth.log`.
+* **role:freeipa_client**: The role enrolls Ubuntu 26.04 hosts, and no longer fails with `'freeipa_server__ipa_admin_password' is undefined` on hosts that set `freeipa_client__ipa_admin_user` themselves.
+* **role:repo_redis**: Deploys the signing key Redis has used since 2026-12-16; the role failed with `HTTP Error 403` since Redis revoked the old one. Rerun it on existing Debian and Ubuntu hosts, otherwise `apt update` rejects the repository.
+* **role:nextcloud**: A fresh installation on Debian and Ubuntu no longer fails at the first `occ` call because the PHP XML extension is missing.
+* **role:icingaweb2**: On Debian with the Sury repository and a pinned `php__version`, Icinga Web no longer aborts with `Class "Pdo\Mysql" not found`; the role installs the PHP extensions for the pinned version.
+* **role:php**: On Debian and Ubuntu, PHP 8.5 installs instead of aborting with `No package matching 'php8.5-opcache' is available`.
+* **role:grav**: On Debian and Ubuntu, the role installs the current Grav instead of Grav 1.5 and no longer aborts with `Undefined constant "GRAV_SCHEMA"`.
+* **role:blocky**: The role runs on Debian and Ubuntu instead of aborting with `No package matching 'bind-utils' is available`.
+* **role:grafana**: A first run no longer aborts now and then at `set the password for admin` with `Executing migration failed`; the role waits until Grafana has finished starting.
+* **role:mod_maxminddb**: On Debian and Ubuntu, the role no longer aborts with `Failed to set module maxminddb to enabled` on a host whose Apache was set up by the `apache_httpd` role.
+* **role:unattended_upgrades**: The role no longer aborts on a host without `/etc/apt/apt.conf.d/20auto-upgrades`, such as a minimal Debian 13 installation.
+* **role:repo_debian_base**: The role runs on Debian 13 instead of aborting because of a missing template.
+* **playbook:setup_icinga2_master**: Skipping the Grafana dashboards role no longer aborts the run with `can only concatenate list (not "str") to list`.
+* **role:fangfrisch**: On RHEL 8, the role installs Fangfrisch into a Python 3.11 virtual environment instead of aborting with `No matching distribution found for fangfrisch`, and on Debian it no longer aborts with `failed to look up user clamupdate`.
+* **role:clamav**: On Debian, clamd is running after the first run; it used to stay down until the second run whenever the signature database was still downloading.
+* **role:squid**: On RHEL 8, Squid starts instead of failing with `ACL not found: CONNECT`.
+* **role:mastodon**: The first start of the containers no longer times out on hosts where pulling the images takes longer than 90 seconds.
+* **role:moodle**: Installing an older Moodle branch such as 4.5 no longer aborts with `Could not find the latest Moodle version`.
+* **playbook:setup_moodle**: On RHEL 10, the playbook no longer aborts with `No package python3-passlib available`.
+* **role:clamav**: The ClamAV logs are rotated again; logrotate rejected the deployed configuration.
+* **role:clamav**: On RHEL 10, the role no longer aborts with `SELinux boolean antivirus_can_scan_system is not defined in persistent policy`, and `clamav-freshclam` starts on a host without a `/var/log/freshclam.log`.
+* **role:github_project_createrepo**: On minimal installations, the run no longer aborts because `getfacl` is missing.
+* **role:glpi_agent**: On RHEL 10, the agent starts instead of failing with `Can't locate lib.pm`; the role installs the Perl modules it needs.
+* **role:blocky**: A run without `blocky__config_yml` deploys the sample configuration instead of aborting with an undefined variable.
+* **role:libmaxminddb**: On RHEL 10, the build no longer fails with `Can't locate FindBin.pm`.
+* **playbook:haveged**: The playbook enables EPEL on RHEL, without which haveged could not be installed.
 * **role:fail2ban**: `apache-404`, `apache-dos`, `grafana-login` and `wordpress-login` missed requests of users with a space in their name.
 * **role:nextcloud**: notify_push no longer runs without listening after a reboot; systemd restarts it until its port is open.
 * **role:nextcloud**: An app update that stops half way no longer leaves Nextcloud answering 503 until someone runs `occ upgrade`.

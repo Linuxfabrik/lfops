@@ -156,11 +156,17 @@
 
 - block:
 
-  # waiting prevents errors like `msg="Executing migration failed" id="Add column has_acl in dashboard" error="duplicate column name: has_acl"` during `reset-admin-password`
-  - name: 'wait 10 seconds for grafana to start'
-    ansible.builtin.pause:
-      seconds: 10
-    when: '__grafana__service_state_result["changed"] | bool' # noqa no-handler (the wait has to happen before the API calls that follow)
+  # `grafana cli` runs the database migrations itself. Against a server that is still busy with
+  # them, mostly on its first start, it fails with "database is locked" and "Executing migration
+  # failed". Grafana only opens its port once the migrations are done, so wait for that; a fixed
+  # pause of 10 seconds was too short. Verified against Grafana 13.4.1 on Debian 13.
+  - name: 'Wait for Grafana to listen on port 3000'
+    ansible.builtin.wait_for:
+      host: '127.0.0.1'
+      port: 3000
+      timeout: 300
+    when:
+      - 'grafana__service_state == "started"'
 
   - name: 'set the password for admin'
     ansible.builtin.command: "grafana cli admin reset-admin-password '{{ grafana__admin_login[\"password\"] }}'"

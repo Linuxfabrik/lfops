@@ -1,9 +1,15 @@
 - block:
 
-  - name: 'curl https://packages.redis.io/gpg --output /tmp/ansible.redis.gpg'
+  # Redis revoked the key formerly served at https://packages.redis.io/gpg (that URL answers 403)
+  # and signs the repository with the key below, fingerprint
+  # 7D18B3118601AE8E7164060C1DAFBC586C45B649. Verified against the InRelease files for Debian 12
+  # and 13 and Ubuntu 22.04 and 24.04 on 2026-12-29. The copy task below replaces the old key on
+  # existing hosts.
+  - name: 'curl https://packages.redis.io/keys/deb --output /tmp/ansible.redis.gpg'
     ansible.builtin.get_url:
-      url: 'https://packages.redis.io/gpg'
+      url: 'https://packages.redis.io/keys/deb'
       dest: '/tmp/ansible.redis.gpg'
+      force: true # a controller may still hold the revoked key from an earlier run
       mode: 0o644
     retries: 3 # ride out a brief outage of the download source
     delay: 10

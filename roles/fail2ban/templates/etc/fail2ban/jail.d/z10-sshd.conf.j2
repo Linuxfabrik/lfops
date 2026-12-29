@@ -1,7 +1,11 @@
 # {{ ansible_managed }}
-# 2026111801
+# 2026122901
 
 [sshd]
+# sshd logs to the journal everywhere. Debian 12 defaults to the log file backend and has no
+# /var/log/auth.log without rsyslog, so fail2ban did not start there ("Have not found any log
+# file for sshd jail"). Verified with fail2ban 1.0.2 on Debian 12 and Ubuntu 24.04.
+backend  = systemd
 bantime  = {{ fail2ban__jail_sshd_bantime }}
 enabled  = true
 findtime = 15m

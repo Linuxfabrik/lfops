@@ -5,6 +5,13 @@
       dest: '/etc/apt/apt.conf.d/20auto-upgrades'
       regexp: '{{ item.regexp }}'
       line: '{{ item.line }}'
+      # the file only exists where the package unattended-upgrades was configured, which a
+      # minimal Debian 13 installation does not do; creating it keeps a later installation of
+      # the package switched off as well
+      create: true
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
     loop:
       - {regexp: '^APT::Periodic::Update-Package-Lists', line: 'APT::Periodic::Update-Package-Lists "0";'}
       - {regexp: '^APT::Periodic::Unattended-Upgrade', line: 'APT::Periodic::Unattended-Upgrade "0";'}

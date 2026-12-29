@@ -1,0 +1,21 @@
+# The `antivirus` SELinux module and its booleans only exist on RHEL 8 and 9. RHEL 10 ships no
+# policy for ClamAV, it runs unconfined there, and setting the booleans fails with "is not
+# defined in persistent policy". Verified against selinux-policy 40.13 and 42.1 on Rocky 10.0,
+# 10.1 and 10.3.
+__clamav__selinux__booleans__dependent_var:
+  RedHat8:
+    - key: 'antivirus_can_scan_system'
+      value: 'on'
+    - key: 'antivirus_use_jit'
+      value: 'on'
+  RedHat9:
+    - key: 'antivirus_can_scan_system'
+      value: 'on'
+    - key: 'antivirus_use_jit'
+      value: 'on'
+# `default=[]`: consumers template this variable even where clamav does not run (see
+# "OS-specific Dependent Variables" in docs/developer-guide/variables.md).
+clamav__selinux__booleans__dependent_var: '{{
+    __clamav__selinux__booleans__dependent_var
+    | linuxfabrik.lfops.platform_select(ansible_facts, default=[])
+  }}'

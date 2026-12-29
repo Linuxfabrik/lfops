@@ -25,7 +25,7 @@ For Maxmind, depending on your needs, you normally run three playbooks in this p
 * The Tarball is fetched on the Ansible controller (`delegate_to: 'localhost'`), then copied to the target. The controller therefore needs Internet access to GitHub; the target does not.
 * `./configure && make` is executed in `~/mod_maxminddb-<version>/`, then `src/.libs/mod_maxminddb.so` is copied to the module path listed above. `make install` is deliberately not used: its `apxs -i -a` also edits the Apache config (a second `LoadModule` in `httpd.conf` on Red Hat-family, a rewritten `maxminddb.load` plus a `.bak~` file on Debian / Ubuntu).
 * The `LoadModule` directive is written to `mod_maxminddb__apache_conf_modules_d` (default is OS-specific, see variable below) and points to the OS-specific module path listed above.
-* On Debian / Ubuntu the role additionally runs the equivalent of `a2enmod maxminddb` (via `community.general.apache2_module`) so the freshly placed `.load` file gets symlinked into `/etc/apache2/mods-enabled/`. On Red Hat-family hosts the module is picked up automatically because it lives in `/etc/httpd/conf.modules.d/`.
+* On Debian / Ubuntu the role additionally links the `.load` file into `/etc/apache2/mods-enabled/`, which is what `a2enmod maxminddb` does. An Apache with the configuration of its distribution picks the module up from there, on Red Hat-family hosts from `/etc/httpd/conf.modules.d/`. An Apache set up by the [apache_httpd](https://github.com/Linuxfabrik/lfops/tree/main/roles/apache_httpd) role reads neither directory: enable the module there through `apache_httpd__mods__host_var` (`filename: 'maxminddb'`, `enabled: true`).
 
 
 ## Requirements

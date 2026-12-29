@@ -46,7 +46,7 @@ Example:
 icingaweb2_module_vspheredb__database_login:
   username: 'icinga_vspheredb_user'
   password: 'linuxfabrik'
-icingaweb2_module_vspheredb__version: '1.6.0'
+icingaweb2_module_vspheredb__version: 'v1.6.0'
 ```
 
 

@@ -1,5 +1,17 @@
 - block:
 
+  # The modules of the upstream role import the Python module 'packaging', which Ubuntu 26.04
+  # does not install by default ("No module named 'packaging'"). Verified with ansible-freeipa
+  # on Ubuntu 26.04.
+  - name: 'Install python3-packaging'
+    ansible.builtin.package:
+      name: 'python3-packaging'
+      state: 'present'
+    retries: 3 # ride out a brief outage of the package repository
+    delay: 10
+    when:
+      - 'ansible_facts["os_family"] == "Debian"'
+
   - name: 'Use freeipa.ansible_freeipa.ipaclient role to install and configure FreeIPA as a client'
     ansible.builtin.include_role:
       name: 'freeipa.ansible_freeipa.ipaclient'

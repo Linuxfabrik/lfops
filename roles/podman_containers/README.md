@@ -2,6 +2,8 @@
 
 This role installs [Podman](https://podman.io/) and deploys [Quadlets](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html) to configure containers, networks and volumes. The role supports running rootless containers.
 
+Quadlets need Podman 4.4 or later. Debian 12 and Ubuntu 22.04 ship older versions, so the role does not work there.
+
 
 *Available since LFOps `3.0.0`.*
 

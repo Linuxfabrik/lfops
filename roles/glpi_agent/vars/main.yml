@@ -1,0 +1,18 @@
+# Perl modules the agent loads at start or during an inventory, but which the upstream RPM does
+# not declare as dependencies. On a minimal RHEL 10 none of them is installed, and
+# glpi-agent.service fails with "Can't locate lib.pm in @INC". Given as capabilities, as the
+# providing packages differ per release (`perl(lib)` is perl-interpreter on RHEL 8 and perl-lib
+# since RHEL 9). They come from AppStream, CRB (PowerTools on RHEL 8) and EPEL.
+# Verified against glpi-agent 1.22 on Rocky 8.10, 9.8 and 10.3.
+__glpi_agent__perl_packages:
+  - 'perl(Cpanel::JSON::XS)'
+  - 'perl(Data::UUID)'
+  - 'perl(File::Which)'
+  - 'perl(HTTP::Daemon)'
+  - 'perl(Net::IP)'
+  - 'perl(Net::hostent)'
+  - 'perl(Sys::Syslog)'
+  - 'perl(Text::Template)'
+  - 'perl(Time::HiRes)'
+  - 'perl(UNIVERSAL::require)'
+  - 'perl(lib)'

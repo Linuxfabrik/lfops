@@ -5,5 +5,5 @@ __kvm_host__packages:
   - 'libguestfs-tools'
   - 'libvirt-clients'
   - 'libvirt-daemon-system'
-  - 'qemu-kvm'
+  - 'qemu-system-x86' # 'qemu-kvm' is only a name this package provides, and Ubuntu 26.04 dropped it
   - 'virtinst'

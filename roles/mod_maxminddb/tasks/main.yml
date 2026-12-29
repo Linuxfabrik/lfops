@@ -69,10 +69,15 @@
       remote_src: true
       mode: 0o755
 
-  - name: 'a2enmod maxminddb'
-    community.general.apache2_module:
-      name: 'maxminddb'
-      state: 'present'
+  # Not `community.general.apache2_module`: it fails unless `apache2ctl -M` lists the module
+  # afterwards, and the Apache of the apache_httpd role does not read mods-enabled/*.load; it
+  # loads the module through apache_httpd__mods instead. The link serves an Apache with the
+  # stock Debian configuration. Verified against Apache 2.4.72 on Debian 13.
+  - name: 'ln -s ../mods-available/maxminddb.load /etc/apache2/mods-enabled/maxminddb.load'
+    ansible.builtin.file:
+      src: '../mods-available/maxminddb.load'
+      dest: '/etc/apache2/mods-enabled/maxminddb.load'
+      state: 'link'
     when:
       - 'ansible_facts["os_family"] == "Debian"'
 

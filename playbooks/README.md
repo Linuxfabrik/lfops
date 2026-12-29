@@ -453,6 +453,8 @@ After `podman_containers` has started the container, the playbook runs the `hapi
 
 Calls the following roles (in order):
 
+* [repo_baseos](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_baseos): `haveged__skip_repo_baseos`
+* [repo_epel](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_epel): `haveged__skip_repo_epel`
 * [haveged](https://github.com/Linuxfabrik/lfops/tree/main/roles/haveged)
 
 
@@ -1461,10 +1463,10 @@ Calls the following roles (in order):
 
 * [policycoreutils](https://github.com/Linuxfabrik/lfops/tree/main/roles/policycoreutils): `setup_moodle__skip_policycoreutils`
 * [kernel_settings](https://github.com/Linuxfabrik/lfops/tree/main/roles/kernel_settings): `setup_moodle__skip_kernel_settings`
-* [python](https://github.com/Linuxfabrik/lfops/tree/main/roles/python): `setup_moodle__skip_python`
-* [apps](https://github.com/Linuxfabrik/lfops/tree/main/roles/apps): `setup_moodle__skip_apps`
 * [repo_baseos](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_baseos): `setup_moodle__skip_repo_baseos`
 * [repo_epel](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_epel): `setup_moodle__skip_repo_epel`
+* [python](https://github.com/Linuxfabrik/lfops/tree/main/roles/python): `setup_moodle__skip_python`
+* [apps](https://github.com/Linuxfabrik/lfops/tree/main/roles/apps): `setup_moodle__skip_apps`
 * [repo_linuxfabrik](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_linuxfabrik): `setup_moodle__skip_repo_linuxfabrik` (runs only together with `acme_sh`)
 * [repo_remi](https://github.com/Linuxfabrik/lfops/tree/main/roles/repo_remi): `setup_moodle__skip_repo_remi`
 * [php](https://github.com/Linuxfabrik/lfops/tree/main/roles/php): `setup_moodle__skip_php`

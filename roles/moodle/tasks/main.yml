@@ -8,9 +8,11 @@
       group: 'apache'
       mode: 0o755
 
+  # The API returns 30 tags per page by default, newest first, which does not reach back to an
+  # older LTS branch any more. 100 is the maximum page size.
   - name: 'Get all moodle release versions'
     ansible.builtin.uri:
-      url: 'https://api.github.com/repos/moodle/moodle/tags'
+      url: 'https://api.github.com/repos/moodle/moodle/tags?per_page=100'
     retries: 3 # ride out a brief outage of the download source
     delay: 10
     register: 'moodle__github_release'
@@ -77,6 +79,17 @@
       owner: 'apache'
       group: 'apache'
       mode: 0o755
+
+  # /usr/share/httpd, the home of apache, belongs to root, so the modules run as apache below
+  # cannot create their remote_tmp there and Ansible warns "Unable to use ~/.ansible/tmp as
+  # temporary directory, failing back to system". Verified with ansible-core 2.16 on Rocky 10.
+  - name: 'mkdir -p /usr/share/httpd/.ansible/tmp'
+    ansible.builtin.file:
+      path: '/usr/share/httpd/.ansible/tmp'
+      state: 'directory'
+      owner: 'apache'
+      group: 'apache'
+      mode: 0o700
 
   - name: 'sudo -u apache /usr/bin/php admin/cli/install.php ...'
     ansible.builtin.command: >
@@ -198,14 +211,13 @@
 
 - block:
 
-  # download moosh from moodle.org instead of GiHub, because then we don't have to bother with
-  # `composer install` running as user apache to download additional vendor libraries etc;
-  # the moodle.org file has all batteries included.
-  # Source: https://moodle.org/plugins/view.php?id=522
-  - name: 'curl --location {{ moodle__moosh_download_url }} --output /tmp/moosh.zip'
+  # Moosh 2 ships as a single PHP archive, so there is nothing to unpack and no `composer
+  # install` to run. The release tag is a rolling one, upstream publishes no versioned files.
+  # Verified with moosh 2.4 against Moodle 4.5 and PHP 8.3 on Rocky 9.
+  - name: 'curl --location {{ moodle__moosh_download_url }} --output /tmp/moosh.phar'
     ansible.builtin.get_url:
       url: '{{ moodle__moosh_download_url }}'
-      dest: '/tmp/moosh.zip'
+      dest: '/tmp/moosh.phar'
       mode: 0o644
     retries: 3 # ride out a brief outage of the download source
     delay: 10
@@ -216,6 +228,19 @@
     changed_when: false # not an actual config change on the server
     check_mode: false # run task even if `--check` is specified
 
+  # Moosh 1 was unpacked to /opt/moosh as a source tree, with moosh.php as its entry point.
+  - name: 'stat /opt/moosh/moosh.php'
+    ansible.builtin.stat:
+      path: '/opt/moosh/moosh.php'
+    register: '__moodle__moosh_v1_stat_result'
+
+  - name: 'rm -rf /opt/moosh'
+    ansible.builtin.file:
+      path: '/opt/moosh'
+      state: 'absent'
+    when:
+      - '__moodle__moosh_v1_stat_result["stat"]["exists"]'
+
   - name: 'mkdir -p /opt/moosh'
     ansible.builtin.file:
       path: '/opt/moosh'
@@ -224,22 +249,13 @@
       group: 'apache'
       mode: 0o755
 
-  - name: 'Copy /tmp/moosh.zip to {{ inventory_hostname }}:/tmp/moosh.zip'
+  - name: 'Copy /tmp/moosh.phar to {{ inventory_hostname }}:/opt/moosh/moosh.phar'
     ansible.builtin.copy:
-      src: '/tmp/moosh.zip'
-      dest: '/tmp/moosh.zip'
-      mode: 0o644
-
-  - name: 'cd /opt/moosh && unzip /tmp/moosh.zip'
-    ansible.builtin.unarchive:
-      src: '/tmp/moosh.zip'
-      dest: '/opt'
-      remote_src: true
-
-  - name: 'find /opt/moosh -type f -exec chmod --changes 0440 {} \;'
-    ansible.builtin.command: 'find /opt/moosh -type f -exec chmod --changes 0440 {} \;'
-    register: 'moodle__chmod_files_result'
-    changed_when: 'moodle__chmod_files_result["stdout"] | length > 0'
+      src: '/tmp/moosh.phar'
+      dest: '/opt/moosh/moosh.phar'
+      owner: 'apache'
+      group: 'apache'
+      mode: 0o440
 
   tags:
     - 'moodle'
@@ -270,11 +286,12 @@
 
   - name: 'Configure Redis via Moosh'
     ansible.builtin.command: >
-      php /opt/moosh/moosh.php --user={{ moodle__admin["username"] }}
+      php /opt/moosh/moosh.phar --user={{ moodle__admin["username"] }}
       {{ item }}
     loop:
-      - 'cache-add-redis-store redis 127.0.0.1:6379'
-      - 'cache-edit-mappings --application=redis --session=redis'
+      # without `--run`, Moosh only shows what it would do
+      - 'cache:create redis redis --server=127.0.0.1:6379 --run'
+      - 'cache:mod --application=redis --session=redis --run'
     args:
       chdir: '{{ moodle__install_dir }}'
     become: true
@@ -294,7 +311,7 @@
 
   - name: 'Run Moosh commands...'
     ansible.builtin.command: >
-      php /opt/moosh/moosh.php --user={{ moodle__admin["username"] }}
+      php /opt/moosh/moosh.phar --user={{ moodle__admin["username"] }}
       {{ item }}
     loop: '{{ moodle__moosh_commands }}'
     args:

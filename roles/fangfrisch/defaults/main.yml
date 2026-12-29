@@ -1,10 +1,1 @@
 fangfrisch__timer_enabled: true
-
-# -----------------------------------------------------------------------------
-
-fangfrisch__python_venv__venvs__dependent_var:
-  - name: 'clamav-fangfrisch'
-    packages:
-      - 'fangfrisch'
-    exposed_binaries:
-      - 'fangfrisch'

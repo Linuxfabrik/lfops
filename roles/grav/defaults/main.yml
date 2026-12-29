@@ -49,9 +49,6 @@ grav__apps__apps__dependent_var:
     state: 'present'
   - name: 'unzip'
     state: 'present'
-grav__php__modules__dependent_var:
-  - name: 'php-gd'
-    state: 'present'
 # Grav touches cache/compiled/{blueprints,config,languages}/filelist-*.php after validating them,
 # on nearly every request (ConfigServiceProvider::loadCachedFileList(), since Grav 2.0.7, commit
 # b8942d177). OPcache recompiles a touched file and keeps the old copy as wasted memory, so the

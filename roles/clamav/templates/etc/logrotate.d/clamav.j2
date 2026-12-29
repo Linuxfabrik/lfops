@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026060601
+# 2026122901
 
 {{ __clamav__clamd_log }}
 {
@@ -8,8 +8,9 @@
     copytruncate
     dateext
     missingok
+{# using `/usr/bin/systemctl kill --signal=SIGHUP 'clamd@*.service'` is prevented by selinux, would need a custom policy. The comment sits on a line of its own: Jinja drops the newline after it, which put `endscript` on the command line. #}
     postrotate
-        /bin/kill --signal SIGHUP $(cat {{ __clamav__clamd_pid }}) {# using `/usr/bin/systemctl kill --signal=SIGHUP 'clamd@*.service'` is prevented by selinux, would need a custom policy #}
+        /bin/kill --signal SIGHUP $(cat {{ __clamav__clamd_pid }})
     endscript
 }
 

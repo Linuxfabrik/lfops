@@ -40,6 +40,17 @@
       content: '{{ lookup("ansible.builtin.template", "etc/credstore/hapi-fhir-database-login.yaml.j2") }}'
     notify: 'hapi_fhir: systemctl restart hapi-fhir-container.service'
 
+  # /usr/local/libexec is missing on Debian before trixie and Ubuntu before 26.04, and the
+  # deployment below fails with "Destination directory /usr/local/libexec does not exist".
+  # Verified on Ubuntu 24.04.
+  - name: 'mkdir -p /usr/local/libexec'
+    ansible.builtin.file:
+      path: '/usr/local/libexec'
+      state: 'directory'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+
   - name: 'Deploy /usr/local/libexec/hapi-fhir-database-login'
     ansible.builtin.template:
       backup: true

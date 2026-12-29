@@ -4,8 +4,8 @@
     ansible.builtin.file:
       path: '/var/lib/fangfrisch'
       state: 'directory'
-      owner: 'clamupdate'
-      group: 'clamupdate'
+      owner: '{{ __fangfrisch__user }}'
+      group: '{{ __fangfrisch__user }}'
       mode: 0o700
 
   - name: 'Deploy /etc/fangfrisch.conf'
@@ -13,12 +13,12 @@
       backup: true
       src: 'etc/fangfrisch.conf.j2'
       dest: '/etc/fangfrisch.conf'
-      owner: 'clamupdate'
-      group: 'clamupdate'
+      owner: '{{ __fangfrisch__user }}'
+      group: '{{ __fangfrisch__user }}'
       mode: 0o640
 
-  - name: 'sudo --user=clamupdate -- /opt/python-venv/clamav-fangfrisch/bin/fangfrisch --conf /etc/fangfrisch.conf initdb'
-    ansible.builtin.command: 'sudo --user=clamupdate -- /opt/python-venv/clamav-fangfrisch/bin/fangfrisch --conf /etc/fangfrisch.conf initdb'
+  - name: 'sudo --user={{ __fangfrisch__user }} -- /opt/python-venv/clamav-fangfrisch/bin/fangfrisch --conf /etc/fangfrisch.conf initdb'
+    ansible.builtin.command: 'sudo --user={{ __fangfrisch__user }} -- /opt/python-venv/clamav-fangfrisch/bin/fangfrisch --conf /etc/fangfrisch.conf initdb'
     args:
       creates: '/var/lib/fangfrisch/db.sqlite'
 

@@ -93,6 +93,9 @@ __nextcloud__php__modules__dependent_var:
   #   * php-opcache  dropped: php<version>-opcache is pulled in by the php base package already
   #   * php-process  dropped: the posix extension is built into the Debian php-cli/-common packages
   #   * php-json     dropped: JSON is compiled into PHP 8 core (php-json is only a transitional dummy)
+  #   * xml          added: dom, SimpleXML, XMLReader and XMLWriter are a package of their own on
+  #                  Debian, and occ aborts without them (verified against PHP 8.4 on Debian 13);
+  #                  on RedHat the php package pulls php-xml in
   # imap is core on <= 8.3 and PECL on >= 8.4, but Sury names the versioned package uniformly, so
   # no version branch is needed here.
   Debian:
@@ -121,6 +124,8 @@ __nextcloud__php__modules__dependent_var:
     - name: 'php{{ __php__installed_version }}-redis'
       state: 'present'
     - name: 'php{{ __php__installed_version }}-smbclient'
+      state: 'present'
+    - name: 'php{{ __php__installed_version }}-xml'
       state: 'present'
     - name: 'php{{ __php__installed_version }}-zip'
       state: 'present'

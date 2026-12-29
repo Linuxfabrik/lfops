@@ -1,9 +1,16 @@
+- name: 'Set platform/version specific variables'
+  ansible.builtin.import_role:
+    name: 'shared'
+    tasks_from: 'platform-variables.yml'
+  tags:
+    - 'always'
+
+
 - block:
 
-  - name: 'Install bind-utils'
+  - name: 'Install {{ __blocky__packages | join(" ") }}'
     ansible.builtin.package:
-      name:
-        - 'bind-utils'
+      name: '{{ __blocky__packages }}'
       state: 'present'
     retries: 3 # ride out a brief outage of the package repository
     delay: 10
@@ -158,6 +165,9 @@
       group: 'blocky'
       mode: 0o440
       backup: true
+    when:
+      - 'blocky__config_yml is defined'
+      - 'blocky__config_yml | length > 0'
     notify: 'blocky: validate config & restart blocky.service'
 
   tags:
