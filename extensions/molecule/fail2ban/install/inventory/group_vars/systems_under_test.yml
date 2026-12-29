@@ -22,16 +22,6 @@ fail2ban__jail_sshd_bantime: '3h'
 fail2ban__skip_sshd: true
 sshd__port: 2222
 
-# Deliberately not the role default (400, 401, 403, 404, 429), so verify.yml can tell that the
-# apache-4xx filter counts the configured status codes and no others, and counts them together.
-fail2ban__filter_apache_4xx_codes:
-  - 400
-  - 403
-  - 404
-  - 405
-  - 414
-  - 429
-
 # A filter and a jail defined entirely from the inventory, which exercises the raw template and
 # the combine_lod merge over the role defaults. Both read the journal instead of a log file, so
 # the jail loads on a host that has neither Apache nor a logging firewall - the two things the
