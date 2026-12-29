@@ -608,6 +608,7 @@ LFOps also ships a small set of custom modules for resource types that are not c
 * **`ipa*`** (`ipagroup`, `ipahbacrule`, `ipasudorule`, ...) - FreeIPA resource management.
 * **`lvm_pv`**: manage LVM physical volumes.
 * **`nextcloud_occ_app`**, **`nextcloud_occ_app_config`**, **`nextcloud_occ_system_config`**: drive Nextcloud `occ` from a playbook.
+* **`pulp_rbac_content_guard`**: manage the content guards of Pulp and who may download through them.
 * **`sqlite_query`**: run SQLite queries.
 * **`uptimerobot_*`**: manage UptimeRobot monitors, maintenance windows, public status pages and alert contacts via the [UptimeRobot API v2](https://uptimerobot.com/api/legacy/), with full idempotency, `--check`, `--diff` and a parallel set of `*_info` modules for read-only inspection. See the [`uptimerobot` role README](roles/uptimerobot/) for the full reference.
 

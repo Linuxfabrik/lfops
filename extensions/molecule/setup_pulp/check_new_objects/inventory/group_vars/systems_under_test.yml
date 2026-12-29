@@ -1,0 +1,52 @@
+# prepare.yml installs 'molecule-customer', 'molecule-guarded' and 'molecule-consumer'. The
+# entries named 'molecule-new*' are what `check` previews: an access group, a user in it, and a
+# repository the new group guards.
+
+postgresql_server__version: '18'
+
+apache_httpd__conf_server_admin: 'webmaster@example.com'
+
+pulp__admin_login:
+  username: 'admin'
+  password: 'linuxfabrik'
+pulp__database_fields_key: 'bGludXhmYWJyaWstbGludXhmYWJyaWstbGludXhmYWI='  # gitleaks:allow (base64 of the placeholder linuxfabrik-linuxfabrik-linuxfab)
+pulp__database_login:
+  username: 'pulp'
+  password: 'linuxfabrik'
+pulp__domain: 'pulp.example.com'
+pulp__secret_key: 'insecure-molecule-only-dc93kKUz7Xq2mL8vR4pN1sT6yW0bH5jF3gA9eC'
+pulp__version: '3.126'
+
+pulp__api_workers: 1
+pulp__content_workers: 1
+pulp__workers: 1
+
+pulp__access_groups__group_var:
+  - name: 'molecule-customer'
+    labels:
+      customer: 'molecule'
+  - name: 'molecule-new'
+    labels:
+      customer: 'new'
+
+pulp__repositories__group_var:
+  - name: 'molecule-guarded'
+    labels:
+      customer: 'molecule'
+    remote:
+      url: 'https://fixtures.pulpproject.org/rpm-unsigned/'
+  - name: 'molecule-new-repository'
+    labels:
+      customer: 'new'
+    remote:
+      url: 'https://fixtures.pulpproject.org/rpm-unsigned/'
+
+pulp__users__group_var:
+  - username: 'molecule-consumer'
+    password: 'linuxfabrik'
+    groups:
+      - 'molecule-customer'
+  - username: 'molecule-new-consumer'
+    password: 'linuxfabrik'
+    groups:
+      - 'molecule-new'

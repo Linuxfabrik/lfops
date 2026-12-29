@@ -13,6 +13,7 @@ exclude = [
     '.vulture_whitelist.py',
     'plugins/module_utils/gnupg.py',
     'plugins/modules/ipa*.py',
+    'plugins/modules/pulp_rbac_content_guard.py',
 ]
 
 [tool.ruff.lint]

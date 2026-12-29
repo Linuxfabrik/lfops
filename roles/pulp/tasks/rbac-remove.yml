@@ -1,0 +1,64 @@
+# Pulp clears the content guard of every distribution that references a removed one, which makes
+# their repositories public. So this runs after tasks/repositories.yml has given the repositories
+# their new guard, or none.
+
+- module_defaults:
+    group/pulp.squeezer.squeezer: &pulp__connection
+      pulp_url: 'http://127.0.0.1:24817'
+      username: '{{ pulp__admin_login["username"] }}'
+      password: '{{ pulp__admin_login["password"] }}'
+    linuxfabrik.lfops.pulp_rbac_content_guard: *pulp__connection
+  block:
+
+  - name: 'Read the distributions'
+    pulp.squeezer.rpm_distribution: # yamllint disable-line rule:empty-values
+    register: '__pulp__distributions_result'
+
+  # Fails if tasks/repositories.yml did not run (`--tags pulp:rbac`), or for a repository that is
+  # no longer in the inventory. Not under --check, where the distributions keep their old guard.
+  - name: 'Assert that no repository uses the content guards to remove'
+    ansible.builtin.assert:
+      that:
+        - '__pulp__still_guarded | length == 0'
+      quiet: true
+      fail_msg: >-
+        These repositories still use an access group that is to be removed, and would become
+        public: {{ __pulp__still_guarded | join(", ") }}. Run the playbook with
+        `--tags pulp:rbac,pulp:repositories`. Add repositories that are missing in the inventory
+        to pulp__repositories, with `state: 'absent'` to remove them.
+    vars:
+      __pulp__guards_to_remove: '{{
+          __pulp__existing_guards_result["content_guards"]
+          | selectattr("name", "in", __pulp__access_groups_absent | map(attribute="name") | list)
+          | map(attribute="pulp_href") | list
+        }}'
+      __pulp__still_guarded: '{{
+          __pulp__distributions_result["distributions"]
+          | selectattr("content_guard", "in", __pulp__guards_to_remove)
+          | map(attribute="name") | list
+        }}'
+    when:
+      - 'not ansible_check_mode'
+
+  - name: 'Remove the content guards'
+    linuxfabrik.lfops.pulp_rbac_content_guard:
+      name: '{{ item["name"] }}'
+      state: 'absent'
+    loop: '{{ __pulp__access_groups_absent }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+
+  - name: 'Remove the Pulp groups'
+    pulp.squeezer.group:
+      group:
+        name: '{{ item["name"] }}'
+      state: 'absent'
+    loop: '{{ __pulp__access_groups_absent }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+
+  when:
+    - '__pulp__access_groups_absent | length > 0'
+  tags:
+    - 'pulp'
+    - 'pulp:rbac'

@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+# 2026121501
+
+[cli]
+base_url = "http://127.0.0.1:24817"
+username = {{ pulp__admin_login["username"] | to_json }}
+password = {{ pulp__admin_login["password"] | to_json }}

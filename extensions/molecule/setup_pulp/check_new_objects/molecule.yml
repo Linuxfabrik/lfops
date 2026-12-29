@@ -1,0 +1,18 @@
+# Molecule scenario marker for the 'check_new_objects' sub-scenario, run with
+# `molecule test --scenario-name setup_pulp/check_new_objects`.
+#
+# A dry run with `--check` against an installed Pulp whose inventory adds an access group, a
+# user in it and a repository. squeezer only pretends to create objects under `--check`, so the
+# tasks that reference them have to skip instead of failing. prepare.yml installs the starting
+# point; there is no converge, since it would create the new objects.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'
+scenario:
+  test_sequence:
+    - 'dependency' # must stay in the list so requirements.yml is installed (see config.yml)
+    - 'create'
+    - 'prepare'
+    - 'check'
+    - 'verify'
+    - 'destroy'

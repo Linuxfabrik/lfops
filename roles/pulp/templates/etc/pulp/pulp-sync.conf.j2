@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+# 2026121501
+#
+# Sourced by /usr/local/sbin/pulp-sync: the sync policy of each repository that has a remote.
+
+declare -A PULP_SYNC_POLICY=(
+{% for repository in __pulp__repositories_present | sort(attribute='name') %}
+    [{{ repository['name'] | quote }}]={{ repository['sync_policy'] | d('mirror_complete') | quote }}
+{% endfor %}
+)

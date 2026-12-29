@@ -1,0 +1,188 @@
+argument_specs:
+  main:
+    options:
+
+      pulp__access_groups__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Access groups granting download access to guarded repositories. Dependent-role injection.'
+
+      pulp__access_groups__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Access groups granting download access to guarded repositories. Group-level override.'
+
+      pulp__access_groups__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Access groups granting download access to guarded repositories. Host-level override.'
+
+      pulp__admin_login:
+        type: 'dict'
+        required: true
+        description: 'Login of the Pulp admin user, with the keys `username` and `password`. The role manages Pulp through it.'
+
+      pulp__api_workers:
+        type: 'int'
+        required: false
+        default: 2
+        description: 'Number of gunicorn workers in the API container.'
+
+      pulp__auto_update_on_calendar:
+        type: 'str'
+        required: false
+        description: 'When podman-auto-update.timer of the service user pulls the image tag again, in systemd calendar format.'
+
+      pulp__container_enabled:
+        type: 'bool'
+        required: false
+        default: true
+        description: 'Whether the containers start at boot.'
+
+      pulp__container_state:
+        type: 'str'
+        required: false
+        default: 'started'
+        choices:
+          - 'started'
+          - 'stopped'
+        description: 'State of the containers.'
+
+      pulp__content_workers:
+        type: 'int'
+        required: false
+        default: 2
+        description: 'Number of gunicorn workers in the content container.'
+
+      pulp__database_fields_key:
+        type: 'str'
+        required: true
+        description: 'Key Pulp encrypts the credentials of the remotes with in the database: 32 random bytes encoded with base64 (`openssl rand -base64 32`).'
+
+      pulp__database_login:
+        type: 'dict'
+        required: true
+        description: 'Login of the PostgreSQL user owning the Pulp database, with the keys `username` and `password`.'
+
+      pulp__database_name:
+        type: 'str'
+        required: false
+        default: 'pulp'
+        description: 'Name of the PostgreSQL database.'
+
+      pulp__domain:
+        type: 'str'
+        required: true
+        description: 'Domain the mirror is reachable at, e.g. `mirror.example.com`.'
+
+      pulp__repositories__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'RPM repositories to mirror. Dependent-role injection.'
+
+      pulp__repositories__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'RPM repositories to mirror. Group-level override.'
+
+      pulp__repositories__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'RPM repositories to mirror. Host-level override.'
+
+      pulp__s3_bucket_name:
+        type: 'str'
+        required: false
+        description: 'Bucket of the object storage. Mandatory with `pulp__storage_backend: s3`.'
+
+      pulp__s3_endpoint_url:
+        type: 'str'
+        required: false
+        description: 'URL of the object storage, e.g. `https://fsn1.your-objectstorage.com`. Mandatory with `pulp__storage_backend: s3`.'
+
+      pulp__s3_login:
+        type: 'dict'
+        required: false
+        default: {}
+        description: 'Access key (`username`) and secret key (`password`) of the object storage. Mandatory with `pulp__storage_backend: s3`.'
+
+      pulp__s3_region_name:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'Region of the object storage.'
+
+      pulp__secret_key:
+        type: 'str'
+        required: true
+        description: 'Django SECRET_KEY of Pulp, at least 50 characters.'
+
+      pulp__storage_backend:
+        type: 'str'
+        required: false
+        default: 'local'
+        choices:
+          - 'local'
+          - 's3'
+        description: 'Where Pulp stores the artifacts.'
+
+      pulp__sync_on_calendar:
+        type: 'str'
+        required: false
+        description: 'When a repository is synchronized, in systemd calendar format, unless the repository sets its own `sync_on_calendar`.'
+
+      pulp__user_home_directory:
+        type: 'str'
+        required: false
+        default: '/opt/pulp'
+        description: 'Home directory of the service user pulp, which also holds the local storage.'
+
+      pulp__users__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Pulp users that download from guarded repositories. Dependent-role injection.'
+
+      pulp__users__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Pulp users that download from guarded repositories. Group-level override.'
+
+      pulp__users__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Pulp users that download from guarded repositories. Host-level override.'
+
+      pulp__vhost_virtualhost_port:
+        type: 'int'
+        required: false
+        default: 80
+        description: 'Port of the Apache vHost of the mirror.'
+
+      pulp__version:
+        type: 'str'
+        required: true
+        description: 'Tag of the `ghcr.io/pulp/pulp-minimal` image, e.g. `3.126`.'
+
+      pulp__workers:
+        type: 'int'
+        required: false
+        default: 2
+        description: 'Number of Pulp worker containers, each running one task at a time.'

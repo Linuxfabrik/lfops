@@ -43,6 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+* **role:pulp, playbook:setup_pulp**: A Pulp 3 mirror for RPM repositories that keeps the upstream signatures.
 * **role:repo_proxysql, role:proxysql**: Add support for ProxySQL 3.1.
 * **plugin:uptimerobot_monitor, role:uptimerobot**: Monitors take `regions`, the regions they are checked from, and six more options such as `response_time_threshold` and `ip_version`.
 * **role:freeradius, playbook:freeradius**: FreeRADIUS for logins to network devices against LDAP / Active Directory and for network access by EAP-TLS client certificate or MAC address, each with an allowlist.
@@ -84,6 +85,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* LFOps requires the `pulp.squeezer` collection 0.4.x, which `ansible-galaxy collection install linuxfabrik.lfops` pulls in, while a manually maintained collection list has to add it. Without it, `setup_pulp` and `all` abort. If you run LFOps in the Execution Environment, pull the current image.
 * **role:duplicity**: `duba` ends a duplicity process that hangs (15 minutes without I/O and CPU usage) and goes on, instead of blocking all later backups.
 * **playbook:proxysql**: No longer deploys the EPEL and CRB repositories, which ProxySQL 3.1 does not need. `proxysql__skip_repo_baseos` and `proxysql__skip_repo_epel` are no longer evaluated.
 * **role:gitlab_ce**: The dump unit and timer have their own tag `gitlab_ce:dump` and are no longer deployed by `gitlab_ce:configure`.
