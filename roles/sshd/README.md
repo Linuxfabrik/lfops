@@ -14,13 +14,17 @@ The option descriptions below are condensed from `sshd_config(5)`.
 
 ## How the Role Behaves
 
-The role ships hardened defaults for several options that differ from the OpenSSH (or distribution) defaults: root may not log in, `X11Forwarding`, agent forwarding and TCP keepalives are off, `MaxAuthTries`, `MaxStartups` and `ClientAliveCountMax` are stricter, an unresponsive client is disconnected after `ClientAliveInterval` × `ClientAliveCountMax` seconds (30 by default), and `LogLevel` is `VERBOSE` (which logs the key fingerprint used for each login). These follow the CIS Benchmarks. Each is overridable via the variables below.
+The role ships hardened defaults for several options that differ from the OpenSSH (or distribution) defaults: root may not log in, `X11Forwarding`, agent forwarding and TCP keepalives are off, `MaxAuthTries` and `ClientAliveCountMax` are stricter, connections that have not authenticated yet are limited per source network, an unresponsive client is disconnected after `ClientAliveInterval` × `ClientAliveCountMax` seconds (30 by default), and `LogLevel` is `VERBOSE` (which logs the key fingerprint used for each login). These follow the CIS Benchmarks, except for `MaxStartups` (see below). Each is overridable via the variables below.
 
 `PermitRootLogin` defaults to `no`. Before it deploys `sshd_config`, the role checks which user Ansible logs in as over SSH. If that is root and `sshd__permit_root_login` does not admit root logins with a key, the run aborts before anything is changed, since the reload would lock Ansible out of the host. Log in as an unprivileged user with sudo, or set `sshd__permit_root_login: 'prohibit-password'` for hosts that Ansible has to reach as root. On a host that only has root so far, such as a fresh cloud VM, create the user first by running the [login](https://github.com/Linuxfabrik/lfops/tree/main/roles/login) role as root, for example with `linuxfabrik.lfops.setup_basic --tags login`.
 
 `MaxAuthTries` defaults to `3`. Every public key an SSH agent offers counts as one attempt, so a client with more than three keys loaded in its agent may be rejected before the matching key is tried. In that case use `IdentitiesOnly yes` / an explicit `IdentityFile` on the client, or raise `sshd__max_auth_tries`.
 
-`MaxStartups` defaults to `10:30:60`. It limits the connections that have not authenticated yet, across all clients: from 10 such connections on, sshd refuses every new one with a probability of 30%, rising to 100% at 60. A host that many clients log in to at the same moment, such as a Git server with CI jobs, reaches this limit with legitimate logins, which then fail before authentication (`Connection closed by remote host` or `Not allowed at this time` on the client, `drop connection ... past MaxStartups` in the log of sshd). Raise `sshd__max_startups__host_var` / `sshd__max_startups__group_var` on such hosts. sshd uses the first value it reads, so a `MaxStartups` in `sshd__raw` has no effect.
+sshd limits the connections that have not authenticated yet in two ways. `PerSourceMaxStartups` (default `10`) is the limit per source network, and `PerSourceNetBlockSize` (default `24:64`) makes an IPv4 /24 or an IPv6 /64 one network: sshd refuses the eleventh such connection from it. `MaxStartups` (default `100:30:100`) is the limit across all clients: sshd refuses every such connection beyond 100, which is as many as OpenSSH allows by default. Together they keep a scan from a few networks, whose addresses each open only one or two connections, from using up the connections every other client needs. A refused login fails before authentication (`Connection closed by remote host` or `Not allowed at this time` on the client). sshd logs `drop connection ... past MaxStartups` for both limits.
+
+All clients behind one NAT address are one source. Ten Ansible runs that start against one host at the same moment from one address stay below the default. A host that many clients from one network log in to at the same moment, such as a jump host or a Git server with CI jobs, reaches it with legitimate logins: raise `sshd__per_source_max_startups` there or set it to `none`, and raise `sshd__max_startups__host_var` / `sshd__max_startups__group_var` if needed. sshd uses the first value it reads, so one of these options in `sshd__raw` has no effect.
+
+The sshd of RHEL 8 has no limit per source network. There the role does not set one, ignores both variables and keeps `MaxStartups` at `10:30:60`.
 
 On Debian and Ubuntu the SSH daemon unit is `ssh.service` and OpenSSH ships socket activation (`ssh.socket`) enabled by default. The role manages the daemon through its service unit like on Red Hat, so on these systems it disables and stops `ssh.socket` and enables `ssh.service` instead. Red Hat-family systems for which no version-specific template exists (in particular Fedora) fall back to the generic `RedHat` template.
 
@@ -104,16 +108,30 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 
 `sshd__max_startups__host_var` / `sshd__max_startups__group_var`
 
-* Maximum number of concurrent connections that have not authenticated yet, as `start:rate:full`: from `start` such connections on, sshd refuses a new one with a probability of `rate` percent, which rises linearly to 100% at `full`. A single number refuses every connection above it. See "How the Role Behaves".
+* Maximum number of concurrent connections that have not authenticated yet, as `start:rate:full`: from `start` such connections on, sshd refuses a new one with a probability of `rate` percent, which rises linearly to 100% at `full`. Always give all three values: a single number sets `start` and `full` on most systems, but only `full` on RHEL 10 and Ubuntu 26.04, where `start` then stays at 10. See "How the Role Behaves".
 * Type: String.
-* Default: `'10:30:60'`
-* Deviates from the upstream default `10:30:100`: fewer pending logins can keep sshd busy before it turns new ones away. The CIS Benchmarks require `10:30:60` or stricter.
+* Default: `'100:30:100'`, on RHEL 8 `'10:30:60'`
+* Deviates from the upstream default `10:30:100`, and from the `10:30:60` or stricter the CIS Benchmarks ask for: sshd no longer refuses connections at random from 10 on, which is what a scan from several networks uses to keep other clients out. The limit per source network takes over, and the total stays at the 100 of OpenSSH. RHEL 8 has no limit per source network and keeps `10:30:60`.
 
 `sshd__password_authentication`
 
 * Specifies whether password authentication is allowed.
 * Type: Bool.
 * Default: `false`
+
+`sshd__per_source_max_startups`
+
+* Maximum number of concurrent connections from one source network that have not authenticated yet. sshd refuses every further one from that network. `none` disables the limit. Ignored on RHEL 8. See "How the Role Behaves".
+* Type: Number, or the string `none`.
+* Default: `10`
+* Deviates from the upstream default `none`: without it, one network can use up all connections `MaxStartups` allows.
+
+`sshd__per_source_net_block_size`
+
+* The size of a source network for `sshd__per_source_max_startups`, as IPv4 prefix length, optionally followed by `:` and the IPv6 prefix length. Ignored on RHEL 8.
+* Type: String.
+* Default: `'24:64'`
+* Deviates from the upstream default `32:128`: a scan spreads over the addresses of its network, and each single address stays below any limit.
 
 `sshd__permit_root_login`
 
@@ -183,8 +201,10 @@ sshd__gssapi_authentication: false
 sshd__log_level__host_var: 'VERBOSE'
 sshd__max_auth_tries: 3
 sshd__max_sessions: 10
-sshd__max_startups__host_var: '100:30:200'
+sshd__max_startups__host_var: '200:30:400'
 sshd__password_authentication: false
+sshd__per_source_max_startups: 50
+sshd__per_source_net_block_size: '24:64'
 sshd__permit_root_login: 'prohibit-password'
 sshd__port: 22
 sshd__raw: |-

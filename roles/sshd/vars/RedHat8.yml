@@ -1,0 +1,2 @@
+# OpenSSH 8.0 has no PerSourceMaxStartups, so MaxStartups is the only limit there.
+__sshd__max_startups: '10:30:60'

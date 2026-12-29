@@ -1,2 +1,3 @@
+__sshd__max_startups: '100:30:100'
 __sshd__service_name: 'sshd'
 __sshd__sftp_subsystem: '/usr/libexec/openssh/sftp-server'

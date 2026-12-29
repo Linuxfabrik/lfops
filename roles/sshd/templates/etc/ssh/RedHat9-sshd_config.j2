@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026111301
+# 2026122901
 
 #	$OpenBSD: sshd_config,v 1.104 2021/07/02 05:11:21 dtucker Exp $
 
@@ -115,6 +115,8 @@ ClientAliveCountMax {{ sshd__client_alive_count_max }}
 UseDNS {{ sshd__use_dns | bool | ternary("yes", "no") }}
 #PidFile /var/run/sshd.pid
 MaxStartups {{ sshd__max_startups__combined_var }}
+PerSourceMaxStartups {{ sshd__per_source_max_startups }}
+PerSourceNetBlockSize {{ sshd__per_source_net_block_size }}
 #PermitTunnel no
 #ChrootDirectory none
 #VersionAddendum none

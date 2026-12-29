@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026122801
+# 2026122901
 
 # This is the sshd server system-wide configuration file.  See
 # sshd_config(5) for more information.
@@ -120,6 +120,8 @@ ClientAliveCountMax {{ sshd__client_alive_count_max }}
 UseDNS {{ sshd__use_dns | bool | ternary("yes", "no") }}
 #PidFile /run/sshd.pid
 MaxStartups {{ sshd__max_startups__combined_var }}
+PerSourceMaxStartups {{ sshd__per_source_max_startups }}
+PerSourceNetBlockSize {{ sshd__per_source_net_block_size }}
 #PermitTunnel no
 #ChrootDirectory none
 #VersionAddendum none

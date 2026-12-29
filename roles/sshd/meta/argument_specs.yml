@@ -127,6 +127,22 @@ argument_specs:
         description: >-
           Whether password authentication is allowed.
 
+      sshd__per_source_max_startups:
+        type: 'raw'
+        required: false
+        default: 10
+        description: >-
+          Maximum number of concurrent connections from one source network
+          that have not authenticated yet, or `none`.
+
+      sshd__per_source_net_block_size:
+        type: 'str'
+        required: false
+        default: '24:64'
+        description: >-
+          IPv4 and IPv6 prefix length of the source networks that
+          `sshd__per_source_max_startups` counts together.
+
       sshd__permit_root_login:
         type: 'str'
         required: false
