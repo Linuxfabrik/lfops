@@ -381,6 +381,37 @@
   last_result: >
     Unchanged: issue open.
 
+- id: 'proxysql-series-promotion'
+  what: >
+    repo_proxysql only accepts the one series ProxySQL maintains for the community
+    (`__repo_proxysql__supported_versions`). When ProxySQL promotes the next series, the
+    current one only gets fixes for its paying customers.
+  where:
+    - 'COMPATIBILITY.md'
+    - 'extensions/molecule/proxysql'
+    - 'roles/repo_proxysql/README.md'
+    - 'roles/repo_proxysql/vars/main.yml'
+  done_when: >
+    The ProxySQL release policy lists another series than the newest one in
+    `__repo_proxysql__supported_versions` as "Current stable".
+  check: >
+    The table on https://proxysql.com/documentation/release-policy;
+    gh release list --repo sysown/proxysql --limit 12 (the series of the release marked
+    "Latest", and whether its releases are still marked "Pre-release"); and whether the
+    series has an RPM repository:
+    curl --silent --output /dev/null --write-out '%{http_code}'
+    https://repo.proxysql.com/ProxySQL/proxysql-<series>.x/centos/9/repodata/repomd.xml
+  action: >
+    Set the new series in the inventory of the `proxysql` scenario and run it on Rocky 8,
+    9 and 10, check which build (CentOS or AlmaLinux) each release gets in the repository
+    template, then add the series to `__repo_proxysql__supported_versions`, remove the
+    one that became legacy (a breaking change) and update the README.
+  interval: 'monthly'
+  last_checked: '2026-12-29'
+  last_result: >
+    Unchanged: 3.1.x is the current stable series (promoted on 2026-12-19), 4.0.x is a
+    prerelease without an RPM repository (404).
+
 - id: 'regula-repo-rhel9-only'
   what: >
     repo_regula uses the Regula repository for RHEL 9 on every release of the Red Hat
