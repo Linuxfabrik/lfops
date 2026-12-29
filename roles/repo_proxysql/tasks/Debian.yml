@@ -18,10 +18,18 @@
   - name: 'copy /tmp/ansible.proxysql.pgp to remote host'
     ansible.builtin.copy:
       src: '/tmp/ansible.proxysql.pgp'
-      dest: '/etc/apt/keyrings/proxysql.pgp'
+      dest: '/etc/apt/keyrings/proxysql.asc' # asc for ASCII-armored keys
       owner: 'root'
       group: 'root'
       mode: 0o644
+
+  # The key is ASCII-armored. apt on Ubuntu 26.04 goes by the file extension and ignores an
+  # armored key in a .pgp file ("unsupported filetype"), so the repository failed to verify there.
+  # Verified with apt 3.2 on Ubuntu 26.04.
+  - name: 'rm -f /etc/apt/keyrings/proxysql.pgp'
+    ansible.builtin.file:
+      path: '/etc/apt/keyrings/proxysql.pgp'
+      state: 'absent'
 
   - name: 'deploy the repo file (mirror: {{ repo_proxysql__mirror_url | d("") }})'
     ansible.builtin.template:
