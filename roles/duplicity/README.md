@@ -12,6 +12,7 @@ Note that this role does not support running with `--check`, as it first creates
 
 * The role ships `duba`, a Linuxfabrik Python wrapper for duplicity. It runs a massively parallel backup to a Swift storage backend, using `min(processor count, 6) + 1` duplicity processes. Fewer backups run at the same time if the temp dir (`TMPDIR`, default `/tmp`) lacks the space duplicity requires to start each of them (860 MB, 660 MB with duplicity 3.0.0, 460 MB before), and `duba` logs that it throttled itself. Its configuration file is `/etc/duba/duba.json`.
 * After each successful backup of a source, `duba` updates the modification time of an empty file in `/var/lib/duba/last-success/`, named like the log file of the backup (e.g. `var-www` for `/var/www`, one file per entry for a source with `divide: true`). Monitor the age of these files, e.g. with the [file-age](https://github.com/Linuxfabrik/monitoring-plugins/tree/main/check-plugins/file-age) check on `/var/lib/duba/last-success/*`: unlike the failed state of `duba.service`, they survive a reboot. A source gets its file on the first run of `duba` that sees it, dated to that run, so a backup that never succeeds is reported once the file is older than the thresholds. The file of a source that is gone is removed.
+* `duba` ends a duplicity process that hangs: one that, together with its child processes, reads and writes nothing and uses next to no CPU time for `duplicity__idle_timeout` minutes. It logs the processes and their state, goes on with the remaining sources, skips the cleanup of the affected one and ends with an error, so `duba.service` fails. A hanging process would otherwise block every backup after it until someone ends it by hand.
 * To start a backup, call `duba` (or `duba --config=/etc/duba/duba.json --command=backup`). See `duba --help` for details.
 * The password of the backend (`duplicity__swift_login["password"]` or `duplicity__sftp_password`) is not in `/etc/duba/duba.json`, but stored as the systemd credential `duba-login.json`. With systemd 251 and newer (RHEL 9 and newer, Debian 12 and newer, Ubuntu 24.04 and newer), it is encrypted in `/etc/credstore.encrypted/` with the host key `/var/lib/systemd/credential.secret`, which the default backup does not include, and `duba.service` decrypts it to `/run/credentials/duba.service/` while it runs. On RHEL 8 and Ubuntu 22.04, it stays in plain text in `/etc/credstore/`, readable by root only. Started by hand, `duba` decrypts the credential itself, so it has to run as root. The password does not show up in the process list.
 * On a host with a TPM2 chip, the encrypted password is also bound to the Secure Boot state. After a firmware or Secure Boot update, `duba` fails until the role runs again.
@@ -205,6 +206,12 @@ duplicity__swift_login:
 * Type: List of strings.
 * Default: `['**/*.git*', '**/*.svn*', '**/*.temp', '**/*.tmp', '**/.cache', '**/cache', '**/log']`
 
+`duplicity__idle_timeout`
+
+* The minutes after which `duba` ends a duplicity process that does no I/O and uses next to no CPU time. A working duplicity does not stay that quiet: the longest it waits by itself is 3 minutes, between two attempts on a backend that reports overload, and it logs every attempt. `0` never ends a process.
+* Type: Number.
+* Default: `15`
+
 `duplicity__loglevel`
 
 * Set the loglevel. Possible options: `error`, `warning`, `notice`, `info`, `debug`.
@@ -288,6 +295,7 @@ duplicity__backup_sources__host_var:
     state: 'present'
   - path: '/backup'
     state: 'absent'
+duplicity__idle_timeout: 15
 duplicity__loglevel: 'notice'
 duplicity__logrotate: 7
 duplicity__on_calendar: '*-*-* {{ duplicity__on_calendar_hour }}:{{ 45 | random(seed=inventory_hostname) }}'

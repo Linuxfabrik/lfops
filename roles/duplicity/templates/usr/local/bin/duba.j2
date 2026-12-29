@@ -24,7 +24,7 @@ import time  # pylint: disable=C0413
 from traceback import format_exc  # pylint: disable=C0413
 
 __author__ = 'Linuxfabrik GmbH, Zurich/Switzerland'
-__version__ = '2026122001'
+__version__ = '2026122901'
 
 DESCRIPTION = 'Do a massive parallel backup to a Swift storage backend with duplicity.'
 
@@ -70,6 +70,21 @@ VOLUME_REGEX = re.compile(
 
 # The number of volumes a duplicity 3.x backup builds and uploads at the same time.
 BACKUP_CONCURRENCY = 2
+
+# duba ends a duplicity that hangs: one that, with all its child processes, neither reads nor
+# writes a byte nor uses a noteworthy amount of CPU time for `idle_timeout` minutes (config
+# file), see check_idle(). It looks at the counters every WATCHDOG_INTERVAL seconds. Below
+# WATCHDOG_MIN_CPU_SHARE of one CPU core a process counts as waiting, which still covers a
+# hang that wakes up now and then to poll. A duplicity that walks a large unchanged tree does
+# little I/O, but keeps a core busy. The longest a working duplicity waits by itself is
+# 3 * --backend-retry-delay (180 seconds) between two attempts on a backend that reports
+# overload, plus the socket timeout of 30 seconds, and it logs every attempt, which is I/O
+# (retry() in duplicity/backend.py, duplicity 3.2.3).
+WATCHDOG_INTERVAL = 60
+WATCHDOG_MIN_CPU_SHARE = 0.02
+
+# The time a duplicity gets to end after SIGTERM before duba sends SIGKILL, in seconds.
+TERM_GRACE = 30
 
 # duba keeps one empty file per backup below STATE_DIR/last-success, named like the log file
 # of the backup. Its modification time is the end of the last successful backup, for a check
@@ -514,6 +529,11 @@ class Duba:
             sys.exit(207)
         # the path this process backs up, for reap_finished_procs(). None for a cleanup.
         proc.duba_path = path
+        # the state of the watchdog, see check_idle()
+        proc.duba_sampled_at = time.monotonic()
+        proc.duba_activity = self.activity(proc.pid)[:2]
+        proc.duba_idle_seconds = 0
+        proc.duba_terminated_at = None
         running_procs.append(proc)
 
         # don't start more than max_procs processes
@@ -539,6 +559,7 @@ class Duba:
         for proc in list(running_procs):
             retc = proc.poll()
             if retc is None:
+                self.check_idle(proc)
                 continue
             running_procs.remove(proc)
             self.logger.debug('Process terminated')
@@ -551,6 +572,111 @@ class Duba:
                 failed_retcs.append(retc)
                 if failed_paths is not None:
                     failed_paths.add(proc.duba_path)
+
+
+    def activity(self, pid):
+        """Return what the process `pid` and all its descendants have done so far, as
+           (bytes read and written, CPU seconds, [(pid, command, state), ...]).
+
+           The bytes are rchar and wchar of /proc/<pid>/io, which count every read() and
+           write(), on files, pipes and sockets alike, also if the page cache serves them
+           (add_rchar() and add_wchar() in fs/read_write.c, Linux 7.3). duplicity runs gpg as a child process, so the
+           children count as well. A process that ends takes its counters with it, so the
+           sums may go down; check_idle() only looks for a change.
+        """
+        stats = {}
+        for name in os.listdir('/proc'):
+            if not name.isdigit():
+                continue
+            try:
+                with open(f'/proc/{name}/stat', 'r') as f:
+                    stat = f.read()
+            except OSError:
+                # gone since listdir()
+                continue
+            # pid (comm) state ppid ... utime stime; comm may contain spaces and brackets
+            comm = stat[stat.index('(') + 1:stat.rindex(')')]
+            fields = stat[stat.rindex(')') + 2:].split()
+            stats[int(name)] = (comm, fields[0], int(fields[1]), int(fields[11]) + int(fields[12]))
+
+        tree = [pid]
+        for parent in tree:
+            tree += [child for child, stat in stats.items() if stat[2] == parent]
+
+        io_bytes = 0
+        cpu_ticks = 0
+        processes = []
+        for member in tree:
+            if member not in stats:
+                continue
+            comm, state, _, ticks = stats[member]
+            cpu_ticks += ticks
+            processes.append((member, comm, state))
+            try:
+                with open(f'/proc/{member}/io', 'r') as f:
+                    for line in f:
+                        key, _, value = line.partition(':')
+                        if key in ('rchar', 'wchar'):
+                            io_bytes += int(value)
+            except OSError:
+                pass
+        return io_bytes, cpu_ticks / os.sysconf('SC_CLK_TCK'), processes
+
+
+    def check_idle(self, proc):
+        """End the running duplicity `proc` if it hangs, so that it does not block the
+           backups after it until someone notices. reap_finished_procs() then reports its
+           exit code like any other failure, and the run goes on and fails at its end.
+        """
+        timeout = float(self.config.get('idle_timeout', 0)) * 60
+        if timeout <= 0:
+            return
+        now = time.monotonic()
+
+        if proc.duba_terminated_at is not None:
+            if now - proc.duba_terminated_at >= TERM_GRACE:
+                self.logger.error(f'Still running {TERM_GRACE} seconds after SIGTERM, killing it.')
+                self.signal_tree(proc, signal.SIGKILL)
+                # do not send it again on every poll
+                proc.duba_terminated_at = now
+            return
+
+        elapsed = now - proc.duba_sampled_at
+        if elapsed < min(WATCHDOG_INTERVAL, timeout / 3):
+            return
+        io_bytes, cpu_seconds, processes = self.activity(proc.pid)
+        last_io_bytes, last_cpu_seconds = proc.duba_activity
+        proc.duba_sampled_at = now
+        proc.duba_activity = (io_bytes, cpu_seconds)
+        if (
+            io_bytes != last_io_bytes
+            or cpu_seconds - last_cpu_seconds >= WATCHDOG_MIN_CPU_SHARE * elapsed
+        ):
+            proc.duba_idle_seconds = 0
+            return
+        proc.duba_idle_seconds += elapsed
+        if proc.duba_idle_seconds < timeout:
+            return
+
+        self.logger.error(
+            f'No I/O and no CPU usage for {timeout / 60:g} minutes, ending'
+            f" the process: {' '.join(proc.args)}"
+        )
+        # what it was waiting in, to find the cause of the hang
+        for pid, comm, state in processes:
+            self.logger.error(f'Process {pid} ({comm}) is in state {state}')
+        proc.duba_terminated_at = now
+        self.signal_tree(proc, signal.SIGTERM)
+
+
+    def signal_tree(self, proc, signum):
+        # the children first, so that duplicity cannot start another one in between
+        for pid, _, _ in reversed(self.activity(proc.pid)[2]):
+            try:
+                os.kill(pid, signum)
+            except OSError:
+                # gone in the meantime
+                pass
 
 
     def divide_source_dir(self, src_path):
