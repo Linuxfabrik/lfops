@@ -1,19 +1,18 @@
 # {{ ansible_managed }}
-# 2023122901
+# 2026122901
 
-{% if repo_icinga__mirror_url is defined and repo_icinga__mirror_url | length %}
-  {% set repo_icinga__baseurl = repo_icinga__mirror_url ~ '/icinga' %}
+{% if repo_icinga__mirror_url is defined and repo_icinga__mirror_url | length > 0 and ansible_facts["distribution"] != "Fedora" %}
+  {% set repo_icinga__baseurl = repo_icinga__mirror_url ~ '/el/' ~ ansible_facts["distribution_major_version"] ~ '/$basearch/icinga-stable-release/' %}
 {% else %}
-  {% set repo_icinga__baseurl = 'https://packages.icinga.com' %}
+  {% if repo_icinga__mirror_url is defined and repo_icinga__mirror_url | length > 0 %}
+    {% set repo_icinga__baseurl = repo_icinga__mirror_url ~ '/icinga/fedora' %}
+  {% elif ansible_facts["distribution"] == "Fedora" %}
+    {% set repo_icinga__baseurl = 'https://packages.icinga.com/fedora' %}
+  {% else %}
+    {% set repo_icinga__baseurl = 'https://packages.icinga.com/subscription/rhel' %}
+  {% endif %}
+  {% set repo_icinga__baseurl = repo_icinga__baseurl ~ '/$releasever/release/' %}
 {% endif %}
-
-{% if ansible_facts["distribution"] == "Fedora" %}
-  {% set repo_icinga__baseurl = repo_icinga__baseurl ~ '/fedora' %}
-{% elif ansible_facts["os_family"] == "RedHat" %}
-    {% set repo_icinga__baseurl = repo_icinga__baseurl ~ '/subscription/rhel' %}
-{% endif %}
-
-{% set repo_icinga__baseurl = repo_icinga__baseurl ~ '/$releasever/release/' %}
 
 [icinga-stable-release]
 name=ICINGA (stable release)

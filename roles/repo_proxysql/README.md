@@ -51,7 +51,7 @@ repo_proxysql__version__host_var: '3.1'
 
 `repo_proxysql__mirror_url`
 
-* Set the URL to a custom mirror server providing the repository below the same path as repo.proxysql.com, for example `<mirror>/ProxySQL/proxysql-3.1.x/centos/9/`. Defaults to `lfops__repo_mirror_url` to allow easily setting the same URL for all `repo_*` roles. If `lfops__repo_mirror_url` is not set, the default mirrors of the repo are used.
+* Set the URL to a custom mirror server providing the repository at `<mirror URL>/el/<major version>/<architecture>/proxysql-<version>/`, for example `el/9/x86_64/proxysql-3.1/`. Defaults to `lfops__repo_mirror_url` to allow easily setting the same URL for all `repo_*` roles. If `lfops__repo_mirror_url` is not set, the default mirrors of the repo are used.
 * Type: String.
 * Default: `'{{ lfops__repo_mirror_url | d("") }}'`
 

@@ -11,6 +11,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking Changes
 
+* **all `repo_*` roles except `repo_baseos`**: With a mirror URL (`lfops__repo_mirror_url` or `repo_<name>__mirror_url`), RHEL and compatible hosts expect a repository at `<mirror URL>/el/<major version>/<architecture>/<repository ID>/`, which is where the `pulp` role serves it, and no longer below a path of its own per role. Before the next run, serve the repositories below the new paths or point the mirror URL to a mirror that does, otherwise every dnf transaction on the host fails. The further repositories of a role (testing, debug, source) follow the same rule, see `lfops__repo_mirror_url` in the README. Debian, Ubuntu, Fedora and SUSE hosts are not affected. Examples for RHEL 9:
+
+    | Role | Former path | Path |
+    |---|---|---|
+    | `repo_collabora` | `CollaboraOnline/<version>/customer-rpm-<customer token>` | `el/9/x86_64/CollaboraOnline_<version>_customer/` |
+    | `repo_collabora_code` | `CollaboraOnline/CODE-rpm` (`CODE-centos8` on RHEL 8) | `el/9/x86_64/CollaboraOnline_CODE/` |
+    | `repo_docker` | `docker-ce/linux/centos/9/x86_64/stable` | `el/9/x86_64/docker-ce-stable/` |
+    | `repo_elasticsearch` | `elasticsearch/packages/8.x/yum` | `el/9/x86_64/elasticsearch-8.x/` |
+    | `repo_epel` | `epel/9/Everything/x86_64` | `el/9/x86_64/epel/` |
+    | `repo_gitlab_ce` | `gitlab-ce/el/9/x86_64` | `el/9/x86_64/gitlab_gitlab-ce/` |
+    | `repo_gitlab_runner` | `gitlab-runner/el/9/x86_64` | `el/9/x86_64/runner_gitlab-runner/` |
+    | `repo_grafana` | `grafana` | `el/9/x86_64/grafana/` |
+    | `repo_graylog` | `graylog/repo/el/stable/7.2/x86_64` | `el/9/x86_64/graylog-7.2/` |
+    | `repo_icinga` | `icinga/subscription/rhel/9/release` | `el/9/x86_64/icinga-stable-release/` |
+    | `repo_influxdb` | `influxdb/rhel/9/x86_64/stable` | `el/9/x86_64/influxdb/` |
+    | `repo_linuxfabrik` | `linuxfabrik/el/9/x86_64/linuxfabrik/release` | `el/9/x86_64/linuxfabrik/` |
+    | `repo_mariadb` | `MariaDB/mariadb-11.4/yum/rhel/9/x86_64` | `el/9/x86_64/mariadb-main-11.4/` |
+    | `repo_mongodb` | `mongodb/yum/redhat/9/mongodb-org/8.0/x86_64` | `el/9/x86_64/mongodb-org-8.0/` |
+    | `repo_mydumper` | `mydumper/el/9` | `el/9/x86_64/mydumper/` |
+    | `repo_opensearch` | `opensearch/releases/bundle/opensearch/2.x/yum` | `el/9/x86_64/opensearch-2.x/` |
+    | `repo_openvpn` | `copr/OpenVPN/openvpn-release-2.7/epel-9-x86_64` | `el/9/x86_64/openvpn-release-2.7/` |
+    | `repo_postgresql` | `pgdg/repos/yum/18/redhat/rhel-9-x86_64` | `el/9/x86_64/pgdg18/` |
+    | `repo_proxysql` | `ProxySQL/proxysql-3.1.x/centos/9` | `el/9/x86_64/proxysql-3.1/` |
+    | `repo_regula` | `regula/repo/rhel/9/x86_64/stable` | `el/9/x86_64/RegulaForensics/` |
+    | `repo_remi` | `remi/enterprise/9/safe/x86_64` | `el/9/x86_64/remi-safe/` |
+    | `repo_rpmfusion` | `rpmfusion/free-el-updates-released-9/x86_64` | `el/9/x86_64/rpmfusion-free-updates/` |
+
 * **role:moodle**: The role installs Moosh 2 instead of Moosh 1, whose download no longer exists, so a run with the defaults aborted. Moosh 2 needs PHP 8.3 or later and has a different command syntax: rewrite the entries of `moodle__moosh_commands` (for example `user:list` instead of `user-list`, `cache:create` instead of `cache-add-redis-store`) and append `--run` to every command that changes something. Remove `moodle__moosh_download_url` from the inventory if it still points to a moodle.org zip file. Moosh is now called as `php /opt/moosh/moosh.phar`.
 * **role:sshd**: sshd refuses the eleventh connection that has not authenticated yet from one IPv4 /24 or IPv6 /64 (`PerSourceMaxStartups 10`, `PerSourceNetBlockSize 24:64`), and no longer refuses them at random from 10 on (`MaxStartups 100:30:100` instead of `10:30:60`), so that a scan from a few networks no longer locks out every other client. On a host that many clients from one network log in to at the same moment, such as a jump host or a Git server with CI jobs, raise `sshd__per_source_max_startups` or set it to `none`. RHEL 8 is unchanged.
 * **role:fail2ban**: The `apache-badbots` jail template is gone; its list of user agents is from 2013 and no longer maintained by fail2ban. An entry with `template: 'apache-badbots'` and `state: 'present'` in `fail2ban__jails__host_var` or `fail2ban__jails__group_var` now fails the role. Where the jail is deployed, set the entry to `state: 'absent'`, run the role once, then remove the entry.

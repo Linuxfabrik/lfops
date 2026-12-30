@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026122801
+# 2026122901
 {# taken from the RPM package at https://yum.postgresql.org/repopackages/ #}
 
 #########################################################################
@@ -12,7 +12,7 @@
 [pgdg-common]
 name=PostgreSQL common RPMs for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch
 {% if repo_postgresql__mirror_url is defined and repo_postgresql__mirror_url | length %}
-baseurl={{ repo_postgresql__mirror_url }}/pgdg/repos/yum/common/redhat/rhel-$releasever-$basearch
+baseurl={{ repo_postgresql__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/pgdg-common/
 {% else %}
 baseurl=https://download.postgresql.org/pub/repos/yum/common/redhat/rhel-$releasever-$basearch
 {% endif %}
@@ -31,7 +31,7 @@ password={{ repo_postgresql__basic_auth_login["password"] }}
 [pgdg-rhel-extras]
 name=Extra packages to support some RPMs in the PostgreSQL RPM repo for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch
 {% if repo_postgresql__mirror_url is defined and repo_postgresql__mirror_url | length %}
-baseurl={{ repo_postgresql__mirror_url }}/pgdg/repos/yum/common/pgdg-rhel$releasever-extras/redhat/rhel-$releasever-$basearch
+baseurl={{ repo_postgresql__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/pgdg-rhel-extras/
 {% else %}
 baseurl=https://download.postgresql.org/pub/repos/yum/extras/redhat/rhel-$releasever-$basearch
 {% endif %}
@@ -54,7 +54,7 @@ password={{ repo_postgresql__basic_auth_login["password"] }}
 [pgdg18]
 name=PostgreSQL 18 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch
 {% if repo_postgresql__mirror_url is defined and repo_postgresql__mirror_url | length %}
-baseurl={{ repo_postgresql__mirror_url }}/pgdg/repos/yum/18/redhat/rhel-$releasever-$basearch
+baseurl={{ repo_postgresql__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/pgdg18/
 {% else %}
 baseurl=https://download.postgresql.org/pub/repos/yum/18/redhat/rhel-$releasever-$basearch
 {% endif %}
@@ -71,7 +71,7 @@ password={{ repo_postgresql__basic_auth_login["password"] }}
 [pgdg17]
 name=PostgreSQL 17 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch
 {% if repo_postgresql__mirror_url is defined and repo_postgresql__mirror_url | length %}
-baseurl={{ repo_postgresql__mirror_url }}/pgdg/repos/yum/17/redhat/rhel-$releasever-$basearch
+baseurl={{ repo_postgresql__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/pgdg17/
 {% else %}
 baseurl=https://download.postgresql.org/pub/repos/yum/17/redhat/rhel-$releasever-$basearch
 {% endif %}
@@ -88,7 +88,7 @@ password={{ repo_postgresql__basic_auth_login["password"] }}
 [pgdg16]
 name=PostgreSQL 16 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch
 {% if repo_postgresql__mirror_url is defined and repo_postgresql__mirror_url | length %}
-baseurl={{ repo_postgresql__mirror_url }}/pgdg/repos/yum/16/redhat/rhel-$releasever-$basearch
+baseurl={{ repo_postgresql__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/pgdg16/
 {% else %}
 baseurl=https://download.postgresql.org/pub/repos/yum/16/redhat/rhel-$releasever-$basearch
 {% endif %}
@@ -105,7 +105,7 @@ password={{ repo_postgresql__basic_auth_login["password"] }}
 [pgdg15]
 name=PostgreSQL 15 for RHEL / Rocky Linux / AlmaLinux $releasever - $basearch
 {% if repo_postgresql__mirror_url is defined and repo_postgresql__mirror_url | length %}
-baseurl={{ repo_postgresql__mirror_url }}/pgdg/repos/yum/15/redhat/rhel-$releasever-$basearch
+baseurl={{ repo_postgresql__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/pgdg15/
 {% else %}
 baseurl=https://download.postgresql.org/pub/repos/yum/15/redhat/rhel-$releasever-$basearch
 {% endif %}

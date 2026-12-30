@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026112501
+# 2026123001
 {# Deviates from epel-release, which asks for `epel-$releasever${stream:+s}`: Rocky and
    RHEL set $releasever to 10, and for `epel-10` MirrorManager hands out the EPEL of the
    newest RHEL minor release, whose packages may need packages the host does not have
@@ -21,7 +21,7 @@ name=Extra Packages for Enterprise Linux $releasever - Testing - $basearch
 # It is much more secure to use the metalink, but if you wish to use a local mirror
 # place its address here.
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/testing/10/Everything/x86_64
+baseurl={{ repo_epel__mirror_url }}/el/10/$basearch/epel-testing/
 #metalink=https://mirrors.fedoraproject.org/metalink?repo=testing-epel$releasever&arch=$basearch&infra=$infra&content=$contentdir
 {% else %}
 #baseurl=https://download.example/pub/epel/testing/$releasever_major${releasever_minor:+.}${releasever_minor:-s}/Everything/$basearch/
@@ -43,7 +43,7 @@ name=Extra Packages for Enterprise Linux $releasever - Testing - $basearch - Deb
 # It is much more secure to use the metalink, but if you wish to use a local mirror
 # place its address here.
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/testing/10/Everything/x86_64/debug
+baseurl={{ repo_epel__mirror_url }}/el/10/$basearch/epel-testing-debuginfo/
 #metalink=https://mirrors.fedoraproject.org/metalink?repo=testing-debug-epel$releasever&arch=$basearch&infra=$infra&content=$contentdir
 {% else %}
 #baseurl=https://download.example/pub/epel/testing/$releasever_major${releasever_minor:+.}${releasever_minor:-s}/Everything/$basearch/debug/
@@ -64,7 +64,7 @@ name=Extra Packages for Enterprise Linux $releasever - Testing - $basearch - Sou
 # It is much more secure to use the metalink, but if you wish to use a local mirror
 # place its address here.
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/testing/10/Everything/source/tree/
+baseurl={{ repo_epel__mirror_url }}/el/10/$basearch/epel-testing-source/
 #metalink=https://mirrors.fedoraproject.org/metalink?repo=testing-source-epel$releasever&arch=$basearch&infra=$infra&content=$contentdir
 {% else %}
 #baseurl=https://download.example/pub/epel/testing/$releasever_major${releasever_minor:+.}${releasever_minor:-s}/Everything/source/tree/

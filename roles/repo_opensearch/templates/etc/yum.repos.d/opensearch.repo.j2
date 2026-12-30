@@ -1,10 +1,10 @@
 # {{ ansible_managed }}
-# 2026052201
+# 2026122901
 
 [opensearch-{{ repo_opensearch__version__combined_var }}]
 name=OpenSearch {{ repo_opensearch__version__combined_var }}
 {% if repo_opensearch__mirror_url is defined and repo_opensearch__mirror_url | length %}
-baseurl={{ repo_opensearch__mirror_url }}/opensearch/releases/bundle/opensearch/{{ repo_opensearch__version__combined_var }}/yum
+baseurl={{ repo_opensearch__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/opensearch-{{ repo_opensearch__version__combined_var }}/
 {% else %}
 baseurl=https://artifacts.opensearch.org/releases/bundle/opensearch/{{ repo_opensearch__version__combined_var }}/yum
 {% endif %}

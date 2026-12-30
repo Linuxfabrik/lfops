@@ -1,10 +1,10 @@
 # {{ ansible_managed }}
-# 2026052201
+# 2026122901
 
 [runner_gitlab-runner]
 name=runner_gitlab-runner
 {% if repo_gitlab_runner__mirror_url is defined and repo_gitlab_runner__mirror_url | length %}
-baseurl={{ repo_gitlab_runner__mirror_url }}/gitlab-runner/el/$releasever/$basearch
+baseurl={{ repo_gitlab_runner__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/runner_gitlab-runner/
 {% else %}
 baseurl=https://packages.gitlab.com/runner/gitlab-runner/el/$releasever/$basearch
 {% endif %}
@@ -25,7 +25,7 @@ password={{ repo_gitlab_runner__basic_auth_login["password"] }}
 [runner_gitlab-runner-source]
 name=runner_gitlab-runner-source
 {% if repo_gitlab_runner__mirror_url is defined and repo_gitlab_runner__mirror_url | length %}
-baseurl={{ repo_gitlab_runner__mirror_url }}/gitlab-runner/el/$releasever/SRPMS
+baseurl={{ repo_gitlab_runner__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/runner_gitlab-runner-source/
 {% else %}
 baseurl=https://packages.gitlab.com/runner/gitlab-runner/el/$releasever/SRPMS
 {% endif %}

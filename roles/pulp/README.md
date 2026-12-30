@@ -495,7 +495,7 @@ pulp__repositories__host_var:
     remote:
       url: 'https://dl.rockylinux.org/pub/rocky/10/BaseOS/x86_64/os/'
   - name: 'el10-epel'
-    base_path: 'epel/10/Everything/x86_64'
+    base_path: 'el/10/x86_64/epel'
     remote:
       url: 'https://dl.fedoraproject.org/pub/epel/10/Everything/x86_64/'
     sync_on_calendar: '*-*-* 00/4:30:00'

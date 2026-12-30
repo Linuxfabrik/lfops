@@ -1,10 +1,10 @@
 # {{ ansible_managed }}
-# 2026052201
+# 2026122901
 
 [docker-ce-stable]
 name=Docker CE Stable - $basearch
 {% if repo_docker__mirror_url is defined and repo_docker__mirror_url | length %}
-baseurl={{ repo_docker__mirror_url }}/docker-ce/linux/centos/$releasever/x86_64/stable
+baseurl={{ repo_docker__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/docker-ce-stable/
 {% else %}
 baseurl=https://download.docker.com/linux/centos/$releasever/$basearch/stable
 {% endif %}
@@ -19,7 +19,7 @@ password={{ repo_docker__basic_auth_login["password"] }}
 [docker-ce-stable-debuginfo]
 name=Docker CE Stable - Debuginfo $basearch
 {% if repo_docker__mirror_url is defined and repo_docker__mirror_url | length %}
-baseurl={{ repo_docker__mirror_url }}/docker-ce/linux/centos/$releasever/debug-x86_64/stable
+baseurl={{ repo_docker__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/docker-ce-stable-debuginfo/
 {% else %}
 baseurl=https://download.docker.com/linux/centos/$releasever/debug-$basearch/stable
 {% endif %}
@@ -34,7 +34,7 @@ password={{ repo_docker__basic_auth_login["password"] }}
 [docker-ce-stable-source]
 name=Docker CE Stable - Sources
 {% if repo_docker__mirror_url is defined and repo_docker__mirror_url | length %}
-baseurl={{ repo_docker__mirror_url }}/docker-ce/linux/centos/$releasever/source/stable
+baseurl={{ repo_docker__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/docker-ce-stable-source/
 {% else %}
 baseurl=https://download.docker.com/linux/centos/$releasever/source/stable
 {% endif %}
@@ -49,7 +49,7 @@ password={{ repo_docker__basic_auth_login["password"] }}
 [docker-ce-test]
 name=Docker CE Test - $basearch
 {% if repo_docker__mirror_url is defined and repo_docker__mirror_url | length %}
-baseurl={{ repo_docker__mirror_url }}/docker-ce/linux/centos/$releasever/x86_64/test
+baseurl={{ repo_docker__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/docker-ce-test/
 {% else %}
 baseurl=https://download.docker.com/linux/centos/$releasever/$basearch/test
 {% endif %}
@@ -64,7 +64,7 @@ password={{ repo_docker__basic_auth_login["password"] }}
 [docker-ce-test-debuginfo]
 name=Docker CE Test - Debuginfo $basearch
 {% if repo_docker__mirror_url is defined and repo_docker__mirror_url | length %}
-baseurl={{ repo_docker__mirror_url }}/docker-ce/linux/centos/$releasever/debug-x86_64/test
+baseurl={{ repo_docker__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/docker-ce-test-debuginfo/
 {% else %}
 baseurl=https://download.docker.com/linux/centos/$releasever/debug-$basearch/test
 {% endif %}
@@ -79,7 +79,7 @@ password={{ repo_docker__basic_auth_login["password"] }}
 [docker-ce-test-source]
 name=Docker CE Test - Sources
 {% if repo_docker__mirror_url is defined and repo_docker__mirror_url | length %}
-baseurl={{ repo_docker__mirror_url }}/docker-ce/linux/centos/$releasever/source/test
+baseurl={{ repo_docker__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/docker-ce-test-source/
 {% else %}
 baseurl=https://download.docker.com/linux/centos/$releasever/source/test
 {% endif %}
@@ -94,7 +94,7 @@ password={{ repo_docker__basic_auth_login["password"] }}
 [docker-ce-nightly]
 name=Docker CE Nightly - $basearch
 {% if repo_docker__mirror_url is defined and repo_docker__mirror_url | length %}
-baseurl={{ repo_docker__mirror_url }}/docker-ce/linux/centos/$releasever/x86_64/nightly
+baseurl={{ repo_docker__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/docker-ce-nightly/
 {% else %}
 baseurl=https://download.docker.com/linux/centos/$releasever/$basearch/nightly
 {% endif %}
@@ -109,7 +109,7 @@ password={{ repo_docker__basic_auth_login["password"] }}
 [docker-ce-nightly-debuginfo]
 name=Docker CE Nightly - Debuginfo $basearch
 {% if repo_docker__mirror_url is defined and repo_docker__mirror_url | length %}
-baseurl={{ repo_docker__mirror_url }}/docker-ce/linux/centos/$releasever/debug-x86_64/nightly
+baseurl={{ repo_docker__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/docker-ce-nightly-debuginfo/
 {% else %}
 baseurl=https://download.docker.com/linux/centos/$releasever/debug-$basearch/nightly
 {% endif %}
@@ -124,7 +124,7 @@ password={{ repo_docker__basic_auth_login["password"] }}
 [docker-ce-nightly-source]
 name=Docker CE Nightly - Sources
 {% if repo_docker__mirror_url is defined and repo_docker__mirror_url | length %}
-baseurl={{ repo_docker__mirror_url }}/docker-ce/linux/centos/$releasever/source/nightly
+baseurl={{ repo_docker__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/docker-ce-nightly-source/
 {% else %}
 baseurl=https://download.docker.com/linux/centos/$releasever/source/nightly
 {% endif %}

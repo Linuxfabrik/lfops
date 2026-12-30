@@ -8,7 +8,7 @@ This role deploys the official [Collabora CODE Repository](https://docs.fedorapr
 
 ## How the Role Behaves
 
-* With a mirror URL, the role expects the repository at `<mirror URL>/CollaboraOnline/CODE-rpm` (`CODE-centos8` on RHEL 8) on the Red Hat family and at `<mirror URL>/CollaboraOnline/CODE-deb` on Debian and Ubuntu.
+* With a mirror URL, the role expects the repository at `<mirror URL>/el/<major version>/<architecture>/CollaboraOnline_CODE/` on the Red Hat family and at `<mirror URL>/CollaboraOnline/CODE-deb` on Debian and Ubuntu.
 
 
 ## Known Limitations

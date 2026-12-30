@@ -1,10 +1,10 @@
 # {{ ansible_managed }}
-# 2026052201
+# 2026123001
 
 [epel-cisco-openh264]
 name=Extra Packages for Enterprise Linux $releasever openh264 (From Cisco) - $basearch
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/9/cisco-openh264/x86_64
+baseurl={{ repo_epel__mirror_url }}/el/9/$basearch/epel-cisco-openh264/
 {% else %}
 metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-cisco-openh264-$releasever&arch=$basearch
 {% endif %}
@@ -23,7 +23,7 @@ password={{ repo_epel__basic_auth_login["password"] }}
 [epel-cisco-openh264-debuginfo]
 name=Extra Packages for Enterprise Linux $releasever openh264 (From Cisco) - $basearch - Debug
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/9/cisco-openh264-debug/x86_64
+baseurl={{ repo_epel__mirror_url }}/el/9/$basearch/epel-cisco-openh264-debuginfo/
 {% else %}
 metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-cisco-openh264-debug-$releasever&arch=$basearch
 {% endif %}
@@ -42,7 +42,7 @@ password={{ repo_epel__basic_auth_login["password"] }}
 [epel-cisco-openh264-source]
 name=Extra Packages for Enterprise Linux $releasever openh264 (From Cisco) - $basearch - Source
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/9/cisco-openh264-source/x86_64
+baseurl={{ repo_epel__mirror_url }}/el/9/$basearch/epel-cisco-openh264-source/
 {% else %}
 metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-cisco-openh264-source-$releasever&arch=$basearch
 {% endif %}
