@@ -136,7 +136,7 @@ icingaweb2_module_director__version: 'v1.8.1.2021090901'
 
 * When `icinga-director-housekeeping.timer` runs `icingacli director housekeeping run ALL`, which removes leftovers such as undeployed configurations and unused import data from the Director database and refreshes the host group membership cache. Have a look at [systemd.time(7)](https://www.freedesktop.org/software/systemd/man/systemd.time.html) for the format.
 * Type: String.
-* Default: `'*-*-* 03:{{ 59 | random(seed=inventory_hostname) }}'`
+* Default: `'*-*-* 03:{{ 29 | random(seed=inventory_hostname) }}'`
 
 `icingaweb2_module_director__housekeeping_timer_enabled`
 
