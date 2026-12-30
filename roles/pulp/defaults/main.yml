@@ -11,7 +11,7 @@ pulp__access_groups__host_var: []
 pulp__access_groups__role_var: []
 pulp__api_workers: 2
 # An odd hour, so that the restart does not hit the syncs, which start every even hour.
-pulp__auto_update_on_calendar: '*-*-* 05:{{ 59 | random(seed=inventory_hostname) }}:00'
+pulp__auto_update_on_calendar: '*-*-* 05:40:00'
 pulp__container_enabled: true
 pulp__container_state: 'started'
 pulp__content_workers: 2

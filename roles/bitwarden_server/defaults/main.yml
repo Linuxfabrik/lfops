@@ -29,7 +29,7 @@ bitwarden_server__smtp_login: {}
 bitwarden_server__smtp_port: 587
 bitwarden_server__smtp_ssl: false
 bitwarden_server__smtp_start_tls: true  # upstream default: false
-bitwarden_server__update_on_calendar: '*-*-* 04:{{ 59 | random(seed=inventory_hostname) }}:00'
+bitwarden_server__update_on_calendar: '*-*-* 03:{{ 29 | random(seed=inventory_hostname) }}:00'
 bitwarden_server__update_timer_enabled: true
 bitwarden_server__user_home_directory: '/opt/bitwarden-server'
 bitwarden_server__vhost_virtualhost_port: 80

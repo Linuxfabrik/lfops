@@ -86,6 +86,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:bitwarden_server, role:grav, role:nextcloud**: The application updates run between 03:00 and 03:29, ahead of the nightly system update and reboot, instead of at 04:xx (Bitwarden), 22:xx and 23:xx (Grav) and 06:xx, 18:xx and 23:xx (Nextcloud apps). Nextcloud apps are updated once a day instead of three times.
+* **role:icingaweb2_module_director**: The Director housekeeping runs between 03:00 and 03:28 instead of at any minute of that hour, ahead of the nightly system updates.
+* **role:clamav**: The full scan runs at 22:xx instead of 21:xx, when the database dumps run.
+* **role:gitlab_ce**: The GitLab backup runs at 21:xx like the database dumps instead of at 23:xx, so that it is finished before the nightly backup of the host starts.
+* **role:pulp**: The Pulp image is pulled again at 05:40 instead of at a random minute between 05:00 and 05:58, so that the containers do not restart while hosts fetch their nightly updates.
 * **role:influxdb**: The InfluxDB dump runs at 21:xx like the other database dumps instead of at 05:xx, so that the nightly backup contains the dump of the same day and no longer one from the morning before. `influxdb__dump_on_calendar` sets another time.
 * LFOps requires the `pulp.squeezer` collection 0.4.x, which `ansible-galaxy collection install linuxfabrik.lfops` pulls in, while a manually maintained collection list has to add it. Without it, `setup_pulp` and `all` abort. If you run LFOps in the Execution Environment, pull the current image.
 * **role:duplicity**: `duba` ends a duplicity process that hangs (15 minutes without I/O and CPU usage) and goes on, instead of blocking all later backups.

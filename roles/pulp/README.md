@@ -267,9 +267,9 @@ pulp__version: 'stable'
 
 `pulp__auto_update_on_calendar`
 
-* When `podman-auto-update.timer` of the user `pulp` pulls the image again, in systemd calendar format. By default in an hour without syncs.
+* When `podman-auto-update.timer` of the user `pulp` pulls the image again, in systemd calendar format. By default in an hour without syncs and after the hosts that update at night have fetched their packages.
 * Type: String.
-* Default: `'*-*-* 05:{{ 59 | random(seed=inventory_hostname) }}:00'`
+* Default: `'*-*-* 05:40:00'`
 
 `pulp__container_enabled`
 
