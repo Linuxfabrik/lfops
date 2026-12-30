@@ -55,15 +55,13 @@ pulp__apache_httpd__mods__dependent_var:
     template: 'proxy_http'
 
 # The vHost behind the reverse proxy, which terminates TLS (see "Reverse Proxy in Front of Pulp"
-# in the README). Everything below / is the content app below /pulp/content/, so the base path of
-# a distribution is the path on the mirror. The REST API is not forwarded; it is published on the
-# loopback address of the host only.
+# in the README). Everything below / is the content app, so the base path of a distribution is the
+# path on the mirror. The REST API is not forwarded; it is published on the loopback address of the
+# host only.
 # * ProxyTimeout 600: a file the content app streams from the object storage can take a while to
 #   start on a large package.
 # * RequestHeader unset X-Forwarded-*: see "Reverse Proxy vHost" in the EXAMPLES.md of the
 #   apache_httpd role.
-# * Header edit Location: the content app redirects a directory without a trailing slash to a path
-#   below /pulp/content/ without a host, which ProxyPassReverse does not translate.
 pulp__apache_httpd__vhosts__dependent_var:
   - template: 'proxy'
     by_role: 'pulp'
@@ -78,9 +76,8 @@ pulp__apache_httpd__vhosts__dependent_var:
       RequestHeader unset X-Forwarded-Port
       RequestHeader set X-Forwarded-Proto "https"
 
-      ProxyPass / http://127.0.0.1:24816/pulp/content/
-      ProxyPassReverse / http://127.0.0.1:24816/pulp/content/
-      Header edit Location ^/pulp/content/ /
+      ProxyPass / http://127.0.0.1:24816/
+      ProxyPassReverse / http://127.0.0.1:24816/
 
 # Rootless Podman networking (pasta) needs the tun device, which the kernel_modules role blocks by
 # default.

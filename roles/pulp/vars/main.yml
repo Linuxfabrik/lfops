@@ -88,7 +88,7 @@ __pulp__app_containers:
       ContainerName=pulp-content
       Environment=PULP_CONTENT_WORKERS={{ pulp__content_workers }}
       Exec=pulp-content
-      HealthCmd=readyz.py /pulp/content/
+      HealthCmd=readyz.py /
       PublishPort=127.0.0.1:24816:24816/tcp
       {{ __pulp__quadlet_container }}
     raw_service: '{{ __pulp__quadlet_service }}'

@@ -124,9 +124,8 @@ apache_httpd__vhosts__host_var:
       RequestHeader unset X-Forwarded-Port
       RequestHeader set X-Forwarded-Proto "https"
 
-      ProxyPass / http://127.0.0.1:24816/pulp/content/
-      ProxyPassReverse / http://127.0.0.1:24816/pulp/content/
-      Header edit Location ^/pulp/content/ /
+      ProxyPass / http://127.0.0.1:24816/
+      ProxyPassReverse / http://127.0.0.1:24816/
 ```
 
 

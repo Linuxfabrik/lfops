@@ -306,6 +306,13 @@
           - '"molecule-guarded" not in __molecule__listing_root_result["content"]'
         fail_msg: '{{ __molecule__listing_root_result["content"] }}'
 
+    # the path on the mirror, not the default /pulp/content/ of the content app
+    - name: 'Assert the title of the listing shows the path on the mirror'
+      ansible.builtin.assert:
+        that:
+          - '"<title>Index of /</title>" in __molecule__listing_root_result["content"]'
+        fail_msg: '{{ __molecule__listing_root_result["content"] }}'
+
     - name: 'GET {{ __molecule__mirror_url }}/el/10/x86_64/gh-cli/'
       ansible.builtin.uri:
         url: '{{ __molecule__mirror_url }}/el/10/x86_64/gh-cli/'
@@ -318,7 +325,7 @@
           - '"repodata/" in __molecule__listing_repository_result["content"]'
         fail_msg: '{{ __molecule__listing_repository_result["content"] }}'
 
-    # The content app redirects to a path below /pulp/content/, which the vHost has to translate.
+    # The content app redirects to its own path, which has to be the one on the mirror.
     - name: 'GET {{ __molecule__mirror_url }}/el/10/x86_64/gh-cli without the trailing slash'
       ansible.builtin.uri:
         url: '{{ __molecule__mirror_url }}/el/10/x86_64/gh-cli'
