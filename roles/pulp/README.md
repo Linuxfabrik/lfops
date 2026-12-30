@@ -89,6 +89,14 @@ ProxyPassReverse    / http://pulp-host.example.com/
 
 So that the logs and fail2ban on the Pulp host see the clients instead of the proxy, list the proxy in `apache_httpd__mod_remoteip_internal_proxy` there.
 
+Switch off the `apache-4xx` jail of the `fail2ban` role, which is enabled by default, on the host the clients connect to. A client whose `.repo` file points to a repository the mirror does not have, or that lacks the credentials for a guarded one, otherwise collects enough 404 or 403 responses to be banned, and with it every host behind the same address:
+
+```yaml
+fail2ban__jails__host_var:
+  - filename: 'z10-apache-4xx'
+    state: 'absent'
+```
+
 Without a reverse proxy, the vHost terminates TLS itself. An inventory entry with the same `conf_server_name` and `virtualhost_port` is merged into the vHost of the role key by key, so its `raw` replaces the one of the role and repeats it:
 
 ```yaml
