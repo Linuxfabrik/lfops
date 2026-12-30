@@ -153,6 +153,12 @@ influxdb__admin_login:
 * Type: List of dictionaries.
 * Default: `[]`
 
+`influxdb__dump_on_calendar`
+
+* The `OnCalendar` definition for the systemd timer of the dump. Have a look at `man systemd.time(7)` for the format. Let it run before the backup of the host, so that the backup contains the dump of the same day.
+* Type: String.
+* Default: `'*-*-* 21:{{ 59 | random(start=0, seed=inventory_hostname) }}:00'`
+
 `influxdb__dump_timer_enabled`
 
 * Enables or disables the influxdb-dump timer, analogous to `systemctl enable/disable --now`.
@@ -223,11 +229,12 @@ influxdb__conf_https:
   private_key_path: '/etc/ssl/ssl-certificate.key'
 influxdb__conf_log_queries_after: '0s'
 influxdb__conf_logging_level: 'warn'
-influxdb__dump_timer_enabled: true
 influxdb__databases__host_var:
   - name: 'database1'
     state: 'present'
     retention: '216d'
+influxdb__dump_on_calendar: '*-*-* 21:00:00'
+influxdb__dump_timer_enabled: true
 influxdb__users__host_var:
   - name: 'user1'
     password: 'linuxfabrik'
