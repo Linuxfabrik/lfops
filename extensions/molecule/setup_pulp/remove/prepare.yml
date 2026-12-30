@@ -76,7 +76,7 @@
   gather_facts: false
   tasks:
 
-    - name: 'GET /pulp/content/molecule-kept/ without a login'
+    - name: 'GET /molecule-kept/ without a login'
       ansible.builtin.uri:
-        url: 'http://127.0.0.1:24816/pulp/content/molecule-kept/'
+        url: 'http://127.0.0.1:24816/molecule-kept/'
         status_code: 403

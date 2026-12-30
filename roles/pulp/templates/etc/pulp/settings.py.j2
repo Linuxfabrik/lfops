@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026122902
+# 2026123001
 
 # Read by dynaconf, which executes this file as Python (pulpcore DJANGO_SETTINGS_MODULE with
 # PULP_SETTINGS=/etc/pulp/settings.py). Only names in upper case become settings, so `_secrets`
@@ -12,6 +12,10 @@ with open('/run/secrets/pulp-settings.json', encoding='utf-8') as _file:
 
 ANALYTICS = False
 CONTENT_ORIGIN = {{ ('https://' ~ pulp__domain) | to_json }}
+
+# The content app shows its own paths in the title of the directory listing and in redirects. With
+# the same paths as on the mirror, the vHost has nothing to translate. The API has its own port.
+CONTENT_PATH_PREFIX = '/'
 
 # The API only answers on the loopback address of the host, and nothing logs in with a browser,
 # but the cookies would be marked secure in any case.
