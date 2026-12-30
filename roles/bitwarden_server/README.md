@@ -466,7 +466,7 @@ bitwarden_server__version: '2026.11.0'
 
 * When the update service checks for a new Bitwarden release and installs it. See `man systemd.time`.
 * Type: String.
-* Default: `'*-*-* 04:{{ 59 | random(seed=inventory_hostname) }}:00'`
+* Default: `'*-*-* 03:{{ 29 | random(seed=inventory_hostname) }}:00'`
 
 `bitwarden_server__update_timer_enabled`
 

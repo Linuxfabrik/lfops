@@ -514,7 +514,7 @@ nextcloud__version: 'latest-35'
 
 * Time to update the Nextcloud apps. Have a look at [systemd.time(7)](https://www.freedesktop.org/software/systemd/man/systemd.time.html) for the format.
 * Type: String.
-* Default: `'06,18,23:{{ 59 | random(seed=inventory_hostname) }}'`
+* Default: `'03:{{ 29 | random(seed=inventory_hostname) }}'`
 
 `nextcloud__on_calendar_jobs`
 
@@ -665,7 +665,7 @@ nextcloud__jobs_timeout_start_sec: '10m'
 nextcloud__mail_from: '{{ mailto_root__from | d("") }}'
 nextcloud__mail_recipients:
   - 'info@example.com'
-nextcloud__on_calendar_app_update: '06,18,23:{{ 59 | random(seed=inventory_hostname) }}'
+nextcloud__on_calendar_app_update: '03:{{ 29 | random(seed=inventory_hostname) }}'
 nextcloud__on_calendar_jobs: '*:0/5'
 nextcloud__on_calendar_scan_files: '*:50:15'
 nextcloud__skip_apps: true

@@ -123,13 +123,13 @@ grav__url: 'grav.example.com'
 
 * Time to upgrade Grav (systemd timer notation).
 * Type: String.
-* Default: `'22:{{ 59 | random(seed=inventory_hostname) }}'`
+* Default: `'03:{{ 14 | random(seed=inventory_hostname) }}'`
 
 `grav__on_calendar_update`
 
 * Time to update the Grav plugins and themes (systemd timer notation).
 * Type: String.
-* Default: `'23:{{ 59 | random(seed=inventory_hostname) }}'`
+* Default: `'03:{{ 29 | random(start=15, seed=inventory_hostname) }}'`
 
 `grav__timer_selfupgrade_enabled`
 

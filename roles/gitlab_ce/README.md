@@ -76,7 +76,7 @@ gitlab_ce__rb_external_url: 'https://git.example.com'
 
 * The `OnCalendar` definition for the GitLab Backup. Have a look at `man systemd.time(7)` for the format.
 * Type: String.
-* Default: `'*-*-* 23:{{ 59 | random(seed=inventory_hostname) }}'`
+* Default: `'*-*-* 21:{{ 59 | random(seed=inventory_hostname) }}'`
 
 `gitlab_ce__rb_git_data_dirs_default_path`
 
