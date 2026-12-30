@@ -14,6 +14,7 @@ influxdb__databases__dependent_var: []
 influxdb__databases__group_var: []
 influxdb__databases__host_var: []
 influxdb__databases__role_var: []
+influxdb__dump_on_calendar: '*-*-* 21:{{ 59 | random(start=0, seed=inventory_hostname) }}:00'
 influxdb__dump_timer_enabled: true
 influxdb__service_enabled: true
 influxdb__service_state: '{{ influxdb__service_enabled | bool | ternary("started", "stopped") }}'

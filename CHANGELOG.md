@@ -86,6 +86,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:influxdb**: The InfluxDB dump runs at 21:xx like the other database dumps instead of at 05:xx, so that the nightly backup contains the dump of the same day and no longer one from the morning before. `influxdb__dump_on_calendar` sets another time.
 * LFOps requires the `pulp.squeezer` collection 0.4.x, which `ansible-galaxy collection install linuxfabrik.lfops` pulls in, while a manually maintained collection list has to add it. Without it, `setup_pulp` and `all` abort. If you run LFOps in the Execution Environment, pull the current image.
 * **role:duplicity**: `duba` ends a duplicity process that hangs (15 minutes without I/O and CPU usage) and goes on, instead of blocking all later backups.
 * **playbook:proxysql**: No longer deploys the EPEL and CRB repositories, which ProxySQL 3.1 does not need. `proxysql__skip_repo_baseos` and `proxysql__skip_repo_epel` are no longer evaluated.
