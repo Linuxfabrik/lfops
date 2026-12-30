@@ -1,6 +1,8 @@
 # {{ ansible_managed }}
-# 2025111201
+# 2026123001
 
 [Timer]
 OnCalendar=
 OnCalendar={{ __podman_containers__auto_update_on_calendar }}
+# switch off the random delay of up to 15 minutes of the packaged timer, so that the time is exact
+RandomizedDelaySec=0

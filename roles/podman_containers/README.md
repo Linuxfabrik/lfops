@@ -74,7 +74,7 @@ kernel_modules__modules__host_var:
 
     * `on_calendar`:
 
-        * Optional. Schedule for the timer in systemd calendar format (e.g., `daily`, `weekly`, `*-*-* 04:00:00`). The role deploys it as an override file of the timer.
+        * Optional. Schedule for the timer in systemd calendar format (e.g., `daily`, `weekly`, `*-*-* 04:00:00`). The role deploys it as an override file of the timer, which also switches off the random delay of up to 15 minutes of the packaged timer, so that the time is exact.
         * Type: String.
         * Default: `podman_containers__auto_update_on_calendar`
 

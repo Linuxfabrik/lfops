@@ -107,8 +107,8 @@
         fail_msg: '{{ __molecule__rootless_nft_result["stdout"] }}'
 
     # Read back from systemd: the override file says nothing about whether the timer uses it.
-    - name: 'systemctl show podman-auto-update.timer --property=TimersCalendar' # noqa command-instead-of-module (read-only state query)
-      ansible.builtin.command: 'systemctl show podman-auto-update.timer --property=TimersCalendar --property=ActiveState'
+    - name: 'systemctl show podman-auto-update.timer --property=TimersCalendar --property=RandomizedDelayUSec' # noqa command-instead-of-module (read-only state query)
+      ansible.builtin.command: 'systemctl show podman-auto-update.timer --property=TimersCalendar --property=RandomizedDelayUSec --property=ActiveState'
       changed_when: false
       register: '__molecule__system_timer_result'
 
@@ -116,11 +116,12 @@
       ansible.builtin.assert:
         that:
           - '"ActiveState=active" in __molecule__system_timer_result["stdout"]'
+          - '"RandomizedDelayUSec=0" in __molecule__system_timer_result["stdout_lines"]'
           - '__molecule__system_timer_result["stdout"] is search("OnCalendar=\*-\*-\* 03:[0-2][0-9]:00 ")'
         fail_msg: '{{ __molecule__system_timer_result["stdout"] }}'
 
-    - name: 'systemctl --user show podman-auto-update.timer --property=TimersCalendar' # noqa command-instead-of-module (read-only state query)
-      ansible.builtin.command: 'systemctl --user show podman-auto-update.timer --property=TimersCalendar --property=ActiveState'
+    - name: 'systemctl --user show podman-auto-update.timer --property=TimersCalendar --property=RandomizedDelayUSec' # noqa command-instead-of-module (read-only state query)
+      ansible.builtin.command: 'systemctl --user show podman-auto-update.timer --property=TimersCalendar --property=RandomizedDelayUSec --property=ActiveState'
       become: true
       become_user: '{{ __molecule__user }}'
       environment: '{{ __molecule__user_environment }}'
@@ -131,5 +132,6 @@
       ansible.builtin.assert:
         that:
           - '"ActiveState=active" in __molecule__user_timer_result["stdout"]'
+          - '"RandomizedDelayUSec=0" in __molecule__user_timer_result["stdout_lines"]'
           - '"OnCalendar=*-*-* 02:10:00 " in __molecule__user_timer_result["stdout"]'
         fail_msg: '{{ __molecule__user_timer_result["stdout"] }}'
