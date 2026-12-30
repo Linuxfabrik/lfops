@@ -310,7 +310,7 @@
       group: 'root'
       mode: 0o755
     when:
-      - 'podman_containers__auto_update__combined_var | selectattr("user", "equalto", "root") | selectattr("on_calendar", "defined") | length > 0'
+      - 'podman_containers__auto_update__combined_var | selectattr("user", "equalto", "root") | length > 0'
 
   - name: 'mkdir -p ~/.config/systemd/user/podman-auto-update.timer.d/ # user'
     ansible.builtin.file:
@@ -323,7 +323,6 @@
     become_user: '{{ item["user"] }}'
     when:
       - 'item["user"] != "root"'
-      - 'item["on_calendar"] is defined'
     loop: '{{ podman_containers__auto_update__combined_var }}'
     loop_control:
       label: '{{ item["user"] }}'
@@ -337,9 +336,9 @@
       group: 'root'
       mode: 0o644
     vars:
-      __podman_containers__auto_update_on_calendar: '{{ (podman_containers__auto_update__combined_var | selectattr("user", "equalto", "root") | first)["on_calendar"] }}'
+      __podman_containers__auto_update_on_calendar: '{{ (podman_containers__auto_update__combined_var | selectattr("user", "equalto", "root") | first)["on_calendar"] | d(podman_containers__auto_update_on_calendar) }}'
     when:
-      - 'podman_containers__auto_update__combined_var | selectattr("user", "equalto", "root") | selectattr("on_calendar", "defined") | length > 0'
+      - 'podman_containers__auto_update__combined_var | selectattr("user", "equalto", "root") | length > 0'
     register: '__podman_containers__auto_update_system_dropin_result'
     notify: 'podman_containers: systemctl daemon-reload'
 
@@ -361,12 +360,11 @@
       group: '{{ item["user"] }}'
       mode: 0o644
     vars:
-      __podman_containers__auto_update_on_calendar: '{{ item["on_calendar"] }}'
+      __podman_containers__auto_update_on_calendar: '{{ item["on_calendar"] | d(podman_containers__auto_update_on_calendar) }}'
     become: true
     become_user: '{{ item["user"] }}'
     when:
       - 'item["user"] != "root"'
-      - 'item["on_calendar"] is defined'
     loop: '{{ podman_containers__auto_update__combined_var }}'
     loop_control:
       label: '{{ item["user"] }}'

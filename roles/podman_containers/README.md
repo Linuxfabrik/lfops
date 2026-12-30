@@ -74,9 +74,9 @@ kernel_modules__modules__host_var:
 
     * `on_calendar`:
 
-        * Optional. Custom schedule for the timer in systemd calendar format (e.g., `daily`, `weekly`, `*-*-* 04:00:00`). When specified, creates an override file to customize the schedule. Uses systemd default `daily` when unset.
+        * Optional. Schedule for the timer in systemd calendar format (e.g., `daily`, `weekly`, `*-*-* 04:00:00`). The role deploys it as an override file of the timer.
         * Type: String.
-        * Default: unset
+        * Default: `podman_containers__auto_update_on_calendar`
 
     * `state`:
 
@@ -88,6 +88,12 @@ kernel_modules__modules__host_var:
 
         * Mandatory. Username for which to manage the timer. Use `root` for the system-wide timer.
         * Type: String.
+
+`podman_containers__auto_update_on_calendar`
+
+* When `podman-auto-update.timer` runs, unless an entry of `podman_containers__auto_update__*_var` sets its own `on_calendar`, in systemd calendar format. By default ahead of a nightly system update and reboot, instead of the systemd default `daily` (midnight).
+* Type: String.
+* Default: `'*-*-* 03:{{ 29 | random(seed=inventory_hostname) }}:00'`
 
 `podman_containers__containers__host_var` / `podman_containers__containers__group_var`
 
@@ -286,6 +292,7 @@ podman_containers__auto_update__host_var:
   - user: 'rocketuser'
     state: 'present'
     on_calendar: 'weekly'
+podman_containers__auto_update_on_calendar: '*-*-* 03:15:00'
 podman_containers__containers__host_var:
   - name: 'rocketchat'
     raw_container: |
