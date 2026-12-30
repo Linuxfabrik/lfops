@@ -9,6 +9,7 @@ podman_containers__auto_update__dependent_var: []
 podman_containers__auto_update__group_var: []
 podman_containers__auto_update__host_var: []
 podman_containers__auto_update__role_var: []
+podman_containers__auto_update_on_calendar: '*-*-* 03:{{ 29 | random(seed=inventory_hostname) }}:00'
 podman_containers__containers__combined_var: '{{ (
       podman_containers__containers__role_var +
       podman_containers__containers__dependent_var +

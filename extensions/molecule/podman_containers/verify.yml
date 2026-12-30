@@ -1,7 +1,7 @@
 # verify.yml runs after converge and again after the idempotence step. It asserts the observable
 # end state: both containers run and answer on their published ports, and their rules live in
 # nftables, on the host for the rootful one and inside the user's network namespace for the
-# rootless one.
+# rootless one, and the auto-update timers run at the configured times.
 - name: 'Verify the containers'
   hosts: 'systems_under_test'
   gather_facts: true
@@ -105,3 +105,31 @@
         that:
           - '"8080" in __molecule__rootless_nft_result["stdout"]'
         fail_msg: '{{ __molecule__rootless_nft_result["stdout"] }}'
+
+    # Read back from systemd: the override file says nothing about whether the timer uses it.
+    - name: 'systemctl show podman-auto-update.timer --property=TimersCalendar' # noqa command-instead-of-module (read-only state query)
+      ansible.builtin.command: 'systemctl show podman-auto-update.timer --property=TimersCalendar --property=ActiveState'
+      changed_when: false
+      register: '__molecule__system_timer_result'
+
+    - name: 'Assert that the system timer is active and runs at the default time of the role'
+      ansible.builtin.assert:
+        that:
+          - '"ActiveState=active" in __molecule__system_timer_result["stdout"]'
+          - '__molecule__system_timer_result["stdout"] is search("OnCalendar=\*-\*-\* 03:[0-2][0-9]:00 ")'
+        fail_msg: '{{ __molecule__system_timer_result["stdout"] }}'
+
+    - name: 'systemctl --user show podman-auto-update.timer --property=TimersCalendar' # noqa command-instead-of-module (read-only state query)
+      ansible.builtin.command: 'systemctl --user show podman-auto-update.timer --property=TimersCalendar --property=ActiveState'
+      become: true
+      become_user: '{{ __molecule__user }}'
+      environment: '{{ __molecule__user_environment }}'
+      changed_when: false
+      register: '__molecule__user_timer_result'
+
+    - name: 'Assert that the timer of the user is active and runs at its own time'
+      ansible.builtin.assert:
+        that:
+          - '"ActiveState=active" in __molecule__user_timer_result["stdout"]'
+          - '"OnCalendar=*-*-* 02:10:00 " in __molecule__user_timer_result["stdout"]'
+        fail_msg: '{{ __molecule__user_timer_result["stdout"] }}'

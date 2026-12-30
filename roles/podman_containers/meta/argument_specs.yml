@@ -23,6 +23,11 @@ argument_specs:
         default: []
         description: 'Settings for podman-auto-update.timer. Host-level override.'
 
+      podman_containers__auto_update_on_calendar:
+        type: 'str'
+        required: false
+        description: 'When podman-auto-update.timer runs, unless an entry sets its own `on_calendar`, in systemd calendar format.'
+
       podman_containers__containers__dependent_var:
         type: 'list'
         elements: 'dict'

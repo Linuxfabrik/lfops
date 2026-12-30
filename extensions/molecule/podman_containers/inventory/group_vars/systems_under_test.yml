@@ -4,6 +4,12 @@ login__users__host_var:
     state: 'present'
     linger: true
 
+# The system timer takes the default schedule of the role, the one of the user its own.
+podman_containers__auto_update__host_var:
+  - user: 'root'
+  - user: 'podtest'
+    on_calendar: '*-*-* 02:10:00'
+
 # A rootful and a rootless container, each on a network of its own and with a published port, so
 # that netavark has to set up NAT rules on the host and in the user's network namespace.
 podman_containers__containers__host_var:
