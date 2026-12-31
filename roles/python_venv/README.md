@@ -9,6 +9,7 @@ This role creates and manages various [Python 3 virtual environments (venv)](htt
 ## How the Role Behaves
 
 * A venv is rebuilt from scratch when its Python minor release differs from the one of `python_executable`, for example after `python_executable` changed from `python3` (Python 3.6 on RHEL 8) to `python3.11`, or after a distribution upgrade moved `python3` to a new minor release. Packages installed into the venv by hand are lost in the process; the role reinstalls the `packages` of the venv. A patch release update (3.11.9 to 3.11.13) keeps the venv.
+* `/etc/pip.conf` applies to every pip on the host, not only to the venvs of this role.
 
 
 ## Dependent Roles
@@ -41,11 +42,23 @@ Manual steps:
 * Type: String.
 * Default: unset
 
+`python_venv__pip_conf_global_index_url`
+
+* URL of the package index pip uses instead of PyPI, for example a caching mirror, written to `/etc/pip.conf`. Without a login, see `python_venv__pip_index_login`.
+* Type: String.
+* Default: `''`
+
 `python_venv__pip_conf_global_retries`
 
 * Number of times pip retries a failed network operation, written to `/etc/pip.conf`. Raise this on hosts with a flaky connection to the package index.
 * Type: Number.
 * Default: `0`
+
+`python_venv__pip_index_login`
+
+* Login for `python_venv__pip_conf_global_index_url`. It is part of the URL in `/etc/pip.conf`, which is then readable for `root` only: pip run by any other user ignores the file and uses PyPI.
+* Type: Dictionary. Keys `username` and `password`.
+* Default: `{}`
 
 `python_venv__venvs__host_var` / `python_venv__venvs__group_var`
 
@@ -104,7 +117,11 @@ Example:
 ```yaml
 # optional
 python_venv__pip_cert: '/etc/pki/tls/certs/ca-bundle.crt' # system CA bundle on RHEL 8
+python_venv__pip_conf_global_index_url: 'https://mirror.example.com/pypi/cache/simple/'
 python_venv__pip_conf_global_retries: 3
+python_venv__pip_index_login:
+  username: 'customer-a'
+  password: 'linuxfabrik'
 python_venv__venvs__host_var:
   - name: 'clamav-fangfrisch'
     packages:

@@ -3,6 +3,13 @@
 __molecule__python_venv__package_requirements: []
 __molecule__python_venv__python_executable: 'python3'
 
+# PyPI ignores a login, so the installation works with it. The password has the characters that need
+# escaping in a URL.
+python_venv__pip_conf_global_index_url: 'https://pypi.org/simple/'
+python_venv__pip_index_login:
+  username: 'molecule'
+  password: 'linux/fabrik@%'
+
 # cowsay is pure Python and shipped by no distribution, so verify.yml can tell an import from the
 # venv apart from one from the system site-packages.
 python_venv__venvs__group_var:

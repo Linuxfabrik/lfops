@@ -8,6 +8,26 @@
 
 - block:
 
+  - name: 'Check python_venv__pip_conf_global_index_url and python_venv__pip_index_login'
+    ansible.builtin.assert:
+      that:
+        - 'python_venv__pip_conf_global_index_url | length == 0
+            or python_venv__pip_conf_global_index_url is match("^https?://[^@]+$")'
+        - 'python_venv__pip_index_login | length == 0
+            or (python_venv__pip_conf_global_index_url | length > 0
+              and python_venv__pip_index_login["username"] | d("") | length > 0
+              and python_venv__pip_index_login["password"] | d("") | length > 0)'
+      quiet: true
+      fail_msg: >-
+        python_venv__pip_conf_global_index_url has to be a URL without a login.
+        python_venv__pip_index_login needs that URL, and a non-empty "username" and "password".
+
+  tags:
+    - 'always'
+
+
+- block:
+
   - name: 'Combined Packages:'
     ansible.builtin.debug:
       var: '__python_venv__required_packages'
@@ -26,7 +46,9 @@
       dest: '/etc/pip.conf'
       owner: 'root'
       group: 'root'
-      mode: 0o644
+      # with a login in the URL, for root only
+      mode: '{{ (python_venv__pip_index_login | length > 0) | ternary("0600", "0644") }}'
+    diff: '{{ (python_venv__pip_index_login | length > 0) | ternary(false, ansible_diff_mode) }}'
 
   # - name: 'Deploy /etc/systemd/system/python-venv-update.service'
   #   ansible.builtin.template:

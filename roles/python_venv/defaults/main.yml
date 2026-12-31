@@ -1,4 +1,6 @@
+python_venv__pip_conf_global_index_url: ''
 python_venv__pip_conf_global_retries: 0
+python_venv__pip_index_login: {}
 
 python_venv__venvs__combined_var: '{{ (
       python_venv__venvs__role_var +
