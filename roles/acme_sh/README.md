@@ -24,6 +24,8 @@ Certificates are issued with the key type set by `acme_sh__key_length`, which de
 
 The role installs a certificate and runs the reload command only when it just (re)issued that certificate, or when the installed file differs from the one acme.sh issued (self-heal). It does not reinstall and reload on every run. Ongoing renewals are installed and reloaded by acme.sh itself, driven by the `acme-sh` systemd timer, using the paths saved at install time.
 
+A run that installs several certificates reloads the web server once, after the last one, instead of once per certificate. To make that possible, acme.sh stores the default reload command as `[ -n "${LFOPS_ACME_SH_DEFER_RELOAD:-}" ] || systemctl reload httpd` (`apache2` on Debian and Ubuntu): the role sets this variable while it installs, and acme.sh, which runs without it, reloads after each renewal. A command set with `reload_cmd` or `acme_sh__reload_cmd` is stored as given and runs once per certificate, since it may use what acme.sh exports for the certificate at hand (`Le_Domain`, `CERT_PATH`, `CERT_KEY_PATH`, `CA_CERT_PATH`, `CERT_FULLCHAIN_PATH`). The same holds for the reload on `acme_sh__deploy_to_host`.
+
 A vHost that references a certificate before it is issued keeps Apache HTTPd from starting, while acme.sh needs a running web server to answer the HTTP-01 challenge. The `apache_httpd` playbook and the `setup_*` playbooks that contain `apache_httpd` therefore have `apache_httpd` create a self-signed placeholder at every path of `acme_sh__certificates` that does not exist yet, so Apache HTTPd starts, and this role replaces the placeholder at the same path once the certificate is issued. Enable this role in such a playbook with its skip variable (see the [playbooks README](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/README.md)) to get a fresh host up with its certificates in a single run.
 
 Before issuing, the role runs the handlers notified so far in the play, so that a vHost for the ACME challenge that an earlier role just deployed is already served.
@@ -97,7 +99,7 @@ Any [LFOps playbook](https://github.com/Linuxfabrik/lfops/blob/main/playbooks/RE
 
     * `reload_cmd`:
 
-        * Optional. Command to execute after issue/renew to reload the server.
+        * Optional. Command to execute after issue/renew to reload the server. Runs once per certificate, also when the role installs several in one run.
         * Type: String.
         * Default: `'systemctl reload httpd'` (Red Hat family), `'systemctl reload apache2'` (Debian and Ubuntu)
 
@@ -149,7 +151,7 @@ acme_sh__certificates:
 
 `acme_sh__reload_cmd`
 
-* The reload command which should be executed on the local host after the certificates were installed.
+* The reload command which should be executed on the local host after the certificates were installed. Runs once per certificate, also when the role installs several in one run.
 * Type: String.
 * Default: `reload_cmd` subkey of the `acme_sh__certificates` item, or `'systemctl reload httpd'` (Red Hat family), `'systemctl reload apache2'` (Debian and Ubuntu)
 

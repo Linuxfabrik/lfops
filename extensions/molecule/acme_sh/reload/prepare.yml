@@ -1,0 +1,84 @@
+# Wait for the systems under test and gather their facts, exactly as every other scenario does.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../../playbooks/vm-prepare.yml'
+
+
+# Stands in for the web server: a unit with the name the role reloads, whose reload leaves one
+# line per call, so that verify.yml can count the reloads.
+- name: 'Deploy a web server unit that records its reloads'
+  hosts: 'systems_under_test'
+  become: true
+  tasks:
+
+    - name: 'Deploy /etc/systemd/system/<web server>.service'
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          Description=Stand-in for the web server, records its reloads
+
+          [Service]
+          ExecStart=/usr/bin/sleep infinity
+          ExecReload=/bin/sh -c 'date >> /var/tmp/molecule-acme-sh-reloads'
+        dest: '/etc/systemd/system/{{ __molecule__acme_sh_service }}.service'
+        owner: 'root'
+        group: 'root'
+        mode: 0o644
+
+    - name: 'systemctl daemon-reload; systemctl start <web server>'
+      ansible.builtin.systemd:
+        name: '{{ __molecule__acme_sh_service }}'
+        state: 'started'
+        daemon_reload: true
+
+  vars:
+    __molecule__acme_sh_service: '{{ (ansible_facts["os_family"] == "Debian") | ternary("apache2", "httpd") }}'
+
+
+# What acme.sh leaves in its store after issuing an ECDSA P-384 certificate, reduced to what
+# `--list` and `--install-cert` read. The files hold no real certificate, since `--install-cert`
+# copies them byte for byte. The renewal time lies in the year 2100, so acme.sh never tries to
+# renew them.
+- name: 'Put issued certificates into the store of acme.sh'
+  hosts: 'systems_under_test'
+  become: true
+  gather_facts: false
+  tasks:
+
+    - name: 'mkdir -p /etc/acme.sh/certs/<name>_ecc'
+      ansible.builtin.file:
+        path: '/etc/acme.sh/certs/{{ item["name"] }}_ecc'
+        state: 'directory'
+        owner: 'root'
+        group: 'root'
+        mode: 0o755
+      loop: '{{ acme_sh__certificates }}'
+
+    - name: 'Create /etc/acme.sh/certs/<name>_ecc/<name>.conf'
+      ansible.builtin.copy:
+        content: |
+          Le_Domain='{{ item["name"] }}'
+          Le_Alt='no'
+          Le_Webroot='/var/www/html/letsencrypt'
+          Le_API='https://acme-v02.api.letsencrypt.org/directory'
+          Le_Keylength='ec-384'
+          Le_CertCreateTime='1798675200'
+          Le_CertCreateTimeStr='2026-12-31T00:00:00Z'
+          Le_NextRenewTime='4102444800'
+          Le_NextRenewTimeStr='2100-01-01T00:00:00Z'
+        dest: '/etc/acme.sh/certs/{{ item["name"] }}_ecc/{{ item["name"] }}.conf'
+        owner: 'root'
+        group: 'root'
+        mode: 0o600
+      loop: '{{ acme_sh__certificates }}'
+
+    - name: 'Create the certificate, key and chain files in /etc/acme.sh/certs/<name>_ecc'
+      ansible.builtin.copy:
+        content: |
+          {{ item[1] }} of {{ item[0]["name"] }}
+        dest: '/etc/acme.sh/certs/{{ item[0]["name"] }}_ecc/{{ item[1] | replace("NAME", item[0]["name"]) }}'
+        owner: 'root'
+        group: 'root'
+        mode: 0o600
+      loop: '{{ acme_sh__certificates | product(["NAME.cer", "NAME.key", "ca.cer", "fullchain.cer"]) }}'
+      loop_control:
+        label: '{{ item[0]["name"] }}: {{ item[1] }}'

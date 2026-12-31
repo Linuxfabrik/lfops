@@ -1,0 +1,80 @@
+# verify.yml runs after converge and again after the idempotence step. It checks what the web
+# server and the administrator see of a run that installs several certificates: the certificates
+# are in place, the web server was reloaded once for all of them and not again by the second
+# run, and the reload command acme.sh stored still reloads on a renewal.
+- name: 'Verify acme_sh reloads the web server once per run'
+  hosts: 'systems_under_test'
+  gather_facts: true
+  become: true
+  tasks:
+
+    - name: 'stat the installed certificates'
+      ansible.builtin.stat:
+        path: '{{ __molecule__acme_sh_cert_path }}/{{ item["name"] }}.crt'
+      loop: '{{ acme_sh__certificates }}'
+      register: '__molecule__acme_sh_installed_result'
+
+    - name: 'stat the certificates in the store of acme.sh'
+      ansible.builtin.stat:
+        path: '/etc/acme.sh/certs/{{ item["name"] }}_ecc/{{ item["name"] }}.cer'
+      loop: '{{ acme_sh__certificates }}'
+      register: '__molecule__acme_sh_store_result'
+
+    - name: 'Assert that every certificate of the store is installed'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__acme_sh_installed_result["results"] | map(attribute="stat.checksum")
+             == __molecule__acme_sh_store_result["results"] | map(attribute="stat.checksum")'
+
+    - name: 'cat /var/tmp/molecule-acme-sh-reloads'
+      ansible.builtin.command: 'cat /var/tmp/molecule-acme-sh-reloads'
+      register: '__molecule__acme_sh_reloads_result'
+      changed_when: false
+
+    - name: 'Assert that the web server was reloaded once for the three certificates with the default reload command'
+      ansible.builtin.assert:
+        that: '__molecule__acme_sh_reloads_result["stdout_lines"] | length == 1'
+        fail_msg: '{{ __molecule__acme_sh_reloads_result["stdout_lines"] }}'
+
+    - name: 'cat /var/tmp/molecule-acme-sh-custom-reloads'
+      ansible.builtin.command: 'cat /var/tmp/molecule-acme-sh-custom-reloads'
+      register: '__molecule__acme_sh_custom_reloads_result'
+      changed_when: false
+
+    - name: 'Assert that the reload command from the inventory ran for its certificate, with the variables of acme.sh'
+      ansible.builtin.assert:
+        that: '__molecule__acme_sh_custom_reloads_result["stdout_lines"] == ["d.example.com"]'
+        fail_msg: '{{ __molecule__acme_sh_custom_reloads_result["stdout_lines"] }}'
+
+    # On a renewal acme.sh runs the stored command in a shell without the variable the role sets.
+    # Renewing is out of reach of a test VM, so run what acme.sh stored the same way. The line
+    # this adds is removed again for the next verify.
+    - name: 'acme.sh --config-home /etc/acme.sh --info --ecc --domain a.example.com'
+      ansible.builtin.command: 'acme.sh --config-home /etc/acme.sh --info --ecc --domain a.example.com'
+      register: '__molecule__acme_sh_info_result'
+      changed_when: false
+
+    - name: 'sh -c "<Le_ReloadCmd of a.example.com>"'
+      ansible.builtin.command:
+        argv:
+          - 'sh'
+          - '-c'
+          - '{{ __molecule__acme_sh_info_result["stdout"] | regex_search("^Le_ReloadCmd=(.+)$", "\1", multiline=true) | first }}'
+      changed_when: false
+
+    - name: 'wc --lines < /var/tmp/molecule-acme-sh-reloads; sed --in-place "$ d" /var/tmp/molecule-acme-sh-reloads'
+      ansible.builtin.shell:
+        cmd: |
+          wc --lines < /var/tmp/molecule-acme-sh-reloads
+          sed --in-place '$ d' /var/tmp/molecule-acme-sh-reloads
+        executable: '/bin/bash'
+      register: '__molecule__acme_sh_renewal_reloads_result'
+      changed_when: false
+
+    - name: 'Assert that the stored reload command reloads the web server when acme.sh runs it'
+      ansible.builtin.assert:
+        that: '__molecule__acme_sh_renewal_reloads_result["stdout"] | trim == "2"'
+        fail_msg: '{{ __molecule__acme_sh_info_result["stdout"] }}'
+
+  vars:
+    __molecule__acme_sh_cert_path: '{{ (ansible_facts["os_family"] == "Debian") | ternary("/etc/ssl/certs", "/etc/pki/tls/certs") }}'
