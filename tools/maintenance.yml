@@ -414,8 +414,10 @@
 
 - id: 'pulp-patch-s3'
   what: >
-    With S3 storage, the pulp role patches one line in s3.py of pulpcore before each start of a
-    container, since uploaded temporary files otherwise stay open and fill the disk.
+    With S3 storage, the pulp role patches one line each in s3.py and artifact_stages.py of
+    pulpcore before each start of a container. Otherwise, uploaded temporary files stay
+    open, and a sync exceeds SYNC_MAX_IN_FLIGHT_MB once a repository contains files that
+    Pulp already has. Both fill the disk.
   where:
     - 'extensions/molecule/setup_pulp/s3'
     - 'roles/pulp/README.md'
@@ -425,19 +427,23 @@
   upstream:
     - 'https://github.com/jschneier/django-storages/issues/1564'
     - 'https://github.com/pulp/pulpcore/issues/8502'
+    - 'https://github.com/pulp/pulpcore/issues/8503'
   done_when: >
     The pulpcore in the `ghcr.io/pulp/pulp-minimal:stable` image no longer restores the method
-    with `content.close = original_close`.
+    with `content.close = original_close`, and its `ArtifactSaver` releases the budget only
+    for files that `ArtifactDownloader` downloaded. Each patch can go on its own.
   check: >
-    gh issue view 8502 --repo pulp/pulpcore --json state,closedAt; if closed,
+    gh issue view 8502 --repo pulp/pulpcore --json state,closedAt (same for 8503); if closed,
     `podman run --rm ghcr.io/pulp/pulp-minimal:stable grep --recursive original_close
     /usr/local/lib/python3.12/site-packages/pulpcore/vendor/storages` prints nothing, and
-    `_save()` in backends/s3.py uses `del content.close` or closes the file. The warning of
-    pulp-patch-s3 in the journal of a host says the same.
+    `_save()` in backends/s3.py uses `del content.close` or closes the file. For the budget,
+    read the end of `ArtifactSaver.run()` in plugin/stages/artifact_stages.py of the image.
+    The warning of pulp-patch-s3 in the journal of a host says that a line changed.
   action: >
-    Remove the script, its task, the three lines in vars/main.yml, the README entry and the
-    checks in the scenario, and the Icinga service. Hosts that pin an older `pulp__version`
-    still need the patch.
+    Remove the call of `patch_file`, its `Volume=` line in vars/main.yml, the sentence in the
+    README and the check in the scenario. With the last one, remove the script, its task, the
+    other lines in vars/main.yml and the Icinga service. Hosts that pin an older
+    `pulp__version` still need the patch.
   interval: 'monthly'
 
 - id: 'pulp-squeezer-glue-range'
