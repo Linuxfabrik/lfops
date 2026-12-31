@@ -135,8 +135,8 @@ __pulp__app_containers:
 # * ExecStartPre=: systemd 257 cannot load a user-scoped credential with
 #   LoadCredentialEncrypted= in a user unit, see "Secrets for systemd Services" in
 #   docs/developer-guide/systemd.md. RuntimeDirectory= is a tmpfs, removed on stop.
-# * pulp-patch-s3: writes s3.py and s3.env, see the script. The `-` of EnvironmentFile=, since
-#   systemd reads the file for each ExecStartPre= as well, before it exists.
+# * pulp-patch-s3: writes the patched files and patch.env, see the script. The `-` of
+#   EnvironmentFile=, since systemd reads the file for each ExecStartPre= as well, before it exists.
 __pulp__quadlet_container: |-
   AutoUpdate=registry
   DropCapability=all
@@ -152,11 +152,12 @@ __pulp__quadlet_container: |-
   Volume=%t/%N/database_fields.symmetric.key:/run/secrets/database_fields.symmetric.key:ro,Z
   Volume=%t/%N/pulp-settings.json:/run/secrets/pulp-settings.json:ro,Z
   {% if pulp__storage_backend == 's3' %}
+  Volume=%t/%N/artifact_stages.py:${ARTIFACT_STAGES_PY}:ro,Z
   Volume=%t/%N/s3.py:${S3_PY}:ro,Z
   {% endif %}
 __pulp__quadlet_service: |-
   {% if pulp__storage_backend == 's3' %}
-  EnvironmentFile=-%t/%N/s3.env
+  EnvironmentFile=-%t/%N/patch.env
   {% endif %}
   ExecStartPre=/usr/bin/systemd-creds decrypt --user --name=database_fields.symmetric.key %h/.config/credstore.encrypted/database_fields.symmetric.key %t/%N/database_fields.symmetric.key
   ExecStartPre=/usr/bin/systemd-creds decrypt --user --name=pulp-settings.json %h/.config/credstore.encrypted/pulp-settings.json %t/%N/pulp-settings.json

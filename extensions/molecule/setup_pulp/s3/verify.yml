@@ -1,5 +1,5 @@
-# Checks that a sync stores the packages in the bucket, that the mirror serves them from there, and
-# that an uploaded file is closed right away (see pulp-patch-s3).
+# Checks that a sync stores the packages in the bucket, that the mirror serves them from there, that
+# an uploaded file is closed right away, and that a sync keeps to its disk limit (see pulp-patch-s3).
 - name: 'Verify Pulp with S3 storage'
   hosts: 'systems_under_test'
   gather_facts: false
@@ -96,16 +96,95 @@
       loop_control:
         label: '{{ item["item"] }}'
 
-    # Fails once Pulp has fixed it, see the entry `pulp-patch-s3` in tools/maintenance.yml.
+    # Runs the download and upload stages of Pulp over 60 new files, mixed with 60 that Pulp already
+    # has. Only the download, the upload and the progress report are replaced. Prints how many files
+    # were on the disk at most, with a limit of 10.
+    - name: 'podman exec --interactive pulp-worker-1 pulpcore-manager shell # sync with a disk limit'
+      ansible.builtin.command:
+        argv:
+          - 'podman'
+          - 'exec'
+          - '--interactive'
+          - 'pulp-worker-1'
+          - 'pulpcore-manager'
+          - 'shell'
+          - '--command'
+          - 'import sys; exec(sys.stdin.read(), {})'
+        stdin: |
+          import asyncio, time
+          from types import SimpleNamespace
+          from unittest.mock import AsyncMock, MagicMock
+          from pulpcore.plugin.stages import DeclarativeContent, Stage, api, artifact_stages
+
+          on_disk = set()
+          peak = 0
+
+          class File:
+              deferred_download = False
+
+              def __init__(self, number):
+                  self.artifact = SimpleNamespace(
+                      _state=SimpleNamespace(adding=number % 2 == 0),
+                      file=None, sha256=str(number), size=1,
+                  )
+
+              async def download(self):
+                  global peak
+                  on_disk.add(self.artifact.sha256)
+                  peak = max(peak, len(on_disk))
+
+          class FirstStage(Stage):
+              async def run(self):
+                  for number in range(120):
+                      await self.put(DeclarativeContent(content=number + 1, d_artifacts=[File(number)]))
+
+          def upload(artifacts):
+              artifacts = list(artifacts)
+              for artifact in artifacts:
+                  time.sleep(0.01)
+                  on_disk.remove(artifact.sha256)
+              return artifacts
+
+          api.get_domain = lambda: None
+          artifact_stages.Artifact = SimpleNamespace(objects=SimpleNamespace(bulk_get_or_create=upload))
+          artifact_stages.ProgressReport = lambda **kwargs: MagicMock(
+              __aenter__=AsyncMock(return_value=SimpleNamespace(done=0, asave=AsyncMock())),
+          )
+
+          async def sync():
+              budget = artifact_stages.ArtifactResourceBudget(max_bytes=10, max_items=200)
+              await api.create_pipeline([
+                  FirstStage(),
+                  artifact_stages.ArtifactDownloader(resource_budget=budget),
+                  artifact_stages.ArtifactSaver(resource_budget=budget),
+                  api.EndStage(),
+              ])
+
+          asyncio.run(asyncio.wait_for(sync(), 60))
+          print('peak:', peak)
+      become: true
+      become_user: 'pulp'
+      environment:
+        XDG_RUNTIME_DIR: '/run/user/{{ ansible_facts["getent_passwd"]["pulp"][1] }}'
+      changed_when: false
+      register: '__molecule__limit_result'
+
+    - name: 'Assert the sync kept to its disk limit'
+      ansible.builtin.assert:
+        that:
+          - '"peak: 10" in __molecule__limit_result["stdout_lines"]'
+        fail_msg: '{{ __molecule__limit_result["stdout"] }}'
+
+    # Fails once Pulp has fixed one of them, see the entry `pulp-patch-s3` in tools/maintenance.yml.
     - name: 'journalctl --identifier=pulp-patch-s3'
       ansible.builtin.command: 'journalctl --identifier=pulp-patch-s3 --output=json'
       changed_when: false
       register: '__molecule__journal_result'
 
-    - name: 'Assert there was something to patch, for each container'
+    - name: 'Assert there was something to patch, in both files for each container'
       ansible.builtin.assert:
         that:
-          - '__molecule__messages | map(attribute="MESSAGE") | select("match", "patched ") | length >= 3'
+          - '__molecule__messages | map(attribute="MESSAGE") | select("match", "patched ") | length >= 6'
           - '__molecule__messages | selectattr("PRIORITY", "eq", "4") | length == 0'
         fail_msg: '{{ __molecule__messages | map(attribute="MESSAGE") | unique }}'
       vars:
