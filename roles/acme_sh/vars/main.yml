@@ -16,7 +16,7 @@ __acme_sh__key_path: '{{ (__acme_sh__platform | linuxfabrik.lfops.platform_selec
 __acme_sh__reload_cmd: '{{ (__acme_sh__platform | linuxfabrik.lfops.platform_select(ansible_facts, default={}))["reload_cmd"] | d("") }}'
 
 # What acme.sh stores as reload command and runs after each renewal. The role sets the variable
-# while it installs certificates and reloads once itself, see tasks/main.yml.
+# while it installs certificates and reloads once itself, see tasks/main.yml and handlers/main.yml.
 __acme_sh__deferred_reload_cmd: '[ -n "${LFOPS_ACME_SH_DEFER_RELOAD:-}" ] || {{ __acme_sh__reload_cmd }}'
 
 # A self-signed placeholder at every path this role installs a certificate to, so that
