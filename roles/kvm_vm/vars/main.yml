@@ -1,0 +1,6 @@
+# The virt-install --disk options every image of the VM gets. Not for the cloud-init ISO, a
+# read-only CD-ROM. Without a cache mode, libvirt passes none to QEMU
+# (qemuBlockStorageSourceGetBlockdevGetCacheProps() in src/qemu/qemu_block.c), which then opens
+# the images without O_DIRECT. Verified with libvirt 12.0.0 and QEMU 10.2.2 on Fedora 44: flags
+# 02100002 in /proc/<pid>/fdinfo without a cache mode, 02140002 (O_DIRECT) with cache=none.
+__kvm_vm__disk_options: 'bus=virtio{{ (kvm_vm__disk_cache | length > 0) | ternary(",cache=" ~ kvm_vm__disk_cache, "") }}'

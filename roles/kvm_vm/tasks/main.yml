@@ -229,15 +229,15 @@
       --vcpus {{ kvm_vm__vcpus }}
       --memory {{ kvm_vm__memory }},maxmemory={{ kvm_vm__max_memory }}
       {% if kvm_vm__existing_boot_disk is defined and kvm_vm__existing_boot_disk | length %}
-      --disk {{ (kvm_vm__pool_info_result["pools"][kvm_vm__pool]["path"] ~ '/' ~ kvm_vm__existing_boot_disk ~ ',bus=virtio') | quote }}
+      --disk {{ (kvm_vm__pool_info_result["pools"][kvm_vm__pool]["path"] ~ '/' ~ kvm_vm__existing_boot_disk ~ ',' ~ __kvm_vm__disk_options) | quote }}
       {% else %}
-      --disk {{ (kvm_vm__pool_info_result["pools"][kvm_vm__pool]["path"] ~ '/' ~ kvm_vm__name ~ '-boot.qcow2,bus=virtio') | quote }}
+      --disk {{ (kvm_vm__pool_info_result["pools"][kvm_vm__pool]["path"] ~ '/' ~ kvm_vm__name ~ '-boot.qcow2,' ~ __kvm_vm__disk_options) | quote }}
       {% endif %}
       {% for item in kvm_vm__additional_disks %}
-      --disk {{ (kvm_vm__pool_info_result["pools"][item["pool"] | d(kvm_vm__pool)]["path"] ~ "/" ~ kvm_vm__name ~ "-" ~ item["name"] ~ ".qcow2,bus=virtio") | quote }}
+      --disk {{ (kvm_vm__pool_info_result["pools"][item["pool"] | d(kvm_vm__pool)]["path"] ~ "/" ~ kvm_vm__name ~ "-" ~ item["name"] ~ ".qcow2," ~ __kvm_vm__disk_options) | quote }}
       {% endfor %}
       {% for item in kvm_vm__existing_additional_disks %}
-      --disk {{ (kvm_vm__pool_info_result["pools"][kvm_vm__pool]["path"] ~ "/" ~ item ~ ",bus=virtio") | quote }}
+      --disk {{ (kvm_vm__pool_info_result["pools"][kvm_vm__pool]["path"] ~ "/" ~ item ~ "," ~ __kvm_vm__disk_options) | quote }}
       {% endfor %}
       {% if __kvm_vm__boot_disk_created and not kvm_vm__skip_cloud_init %}
       --disk {{ kvm_vm__pool_info_result["pools"][kvm_vm__pool]["path"] }}/{{ kvm_vm__name }}-cloud-init.iso,device=cdrom,bus=scsi,format=iso
@@ -274,17 +274,17 @@
       --memory {{ kvm_vm__memory }},maxmemory={{ kvm_vm__max_memory }}
 
       {% if kvm_vm__existing_boot_disk is defined and kvm_vm__existing_boot_disk | length %}
-      --disk {{ (kvm_vm__pool_info_result["pools"][kvm_vm__pool]["path"] ~ '/' ~ kvm_vm__existing_boot_disk ~ ',bus=virtio') | quote }}
+      --disk {{ (kvm_vm__pool_info_result["pools"][kvm_vm__pool]["path"] ~ '/' ~ kvm_vm__existing_boot_disk ~ ',' ~ __kvm_vm__disk_options) | quote }}
       {% else %}
-      --disk {{ (kvm_vm__pool_info_result["pools"][kvm_vm__pool]["path"] ~ '/' ~ kvm_vm__name ~ '-boot.qcow2,bus=virtio') | quote }}
+      --disk {{ (kvm_vm__pool_info_result["pools"][kvm_vm__pool]["path"] ~ '/' ~ kvm_vm__name ~ '-boot.qcow2,' ~ __kvm_vm__disk_options) | quote }}
       {% endif %}
 
       {% for item in kvm_vm__additional_disks %}
-      --disk {{ (kvm_vm__pool_info_result["pools"][item["pool"] | d(kvm_vm__pool)]["path"] ~ "/" ~ kvm_vm__name ~ "-" ~ item["name"] ~ ".qcow2,bus=virtio") | quote }}
+      --disk {{ (kvm_vm__pool_info_result["pools"][item["pool"] | d(kvm_vm__pool)]["path"] ~ "/" ~ kvm_vm__name ~ "-" ~ item["name"] ~ ".qcow2," ~ __kvm_vm__disk_options) | quote }}
       {% endfor %}
 
       {% for item in kvm_vm__existing_additional_disks %}
-      --disk {{ (kvm_vm__pool_info_result["pools"][kvm_vm__pool]["path"] ~ "/" ~ item ~ ",bus=virtio") | quote }}
+      --disk {{ (kvm_vm__pool_info_result["pools"][kvm_vm__pool]["path"] ~ "/" ~ item ~ "," ~ __kvm_vm__disk_options) | quote }}
       {% endfor %}
 
       {% if __kvm_vm__boot_disk_created and not kvm_vm__skip_cloud_init %}
