@@ -371,6 +371,15 @@ argument_specs:
         description: >-
           Minimum number of idle threads (`MinSpareThreads`).
 
+      apache_httpd__mpm_event_server_limit:
+        type: 'int'
+        required: false
+        description: >-
+          Maximum number of child processes, including those that are
+          stopping but still serve a connection (`ServerLimit`). Defaults
+          to twice `apache_httpd__mpm_event_max_request_workers` divided
+          by `apache_httpd__mpm_event_threads_per_child`.
+
       apache_httpd__mpm_event_start_servers:
         type: 'int'
         required: false

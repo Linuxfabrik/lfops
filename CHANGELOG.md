@@ -125,6 +125,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+* **role:apache_httpd**: Reloads in quick succession no longer leave Apache unresponsive with `AH03490: scoreboard is full`; the next run restarts Apache once to apply the higher `ServerLimit`.
 * **role:acme_sh**: A run that installs several certificates reloads the web server once instead of once per certificate.
 * **role:hapi_fhir**, **role:open_integration_engine**: Both roles install on Ubuntu 24.04, where `/usr/local/libexec` does not exist by default.
 * **role:repo_proxysql**: The repository verifies on Ubuntu 26.04; apt ignored the signing key there.
