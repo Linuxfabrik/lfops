@@ -48,8 +48,9 @@ apache_solr__apps__apps__dependent_var:
   - name: 'tar'
 
 # https://solr.apache.org/guide/solr/latest/deployment-guide/taking-solr-to-production.html#avoid-swapping-nix-operating-systems
-# the kernel honours vm.swappiness continuously, so solr.service needs no
-# z00-after-tuned.conf (see "systemd Drop-ins and Service Ordering" in docs/developer-guide/systemd.md)
+# the kernel reads vm.swappiness on every reclaim, so solr.service needs no z00-after-tuned.conf
+# (see "systemd Drop-ins and Service Ordering" in docs/developer-guide/systemd.md). On RHEL 8
+# that only holds with vm.force_cgroup_v2_swappiness, see roles/kernel_settings/vars/RedHat8.yml.
 apache_solr__kernel_settings__sysctl__dependent_var:
   - name: 'vm.swappiness'
     value: 1

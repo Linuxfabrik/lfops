@@ -12,6 +12,28 @@
         that: '__molecule__sysctl_vm_overcommit_memory_result["content"] | ansible.builtin.b64decode | int == 1'
 
 
+# On cgroup v1 (RHEL 8) every memory cgroup has a swappiness of its own, and the file shows the
+# value the kernel reclaims with. On cgroup v2 the file does not exist and vm.swappiness applies.
+- name: 'Verify vm.swappiness reaches the services'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  tasks:
+    - name: 'cat /proc/sys/vm/swappiness /sys/fs/cgroup/memory/system.slice/sshd.service/memory.swappiness'
+      ansible.builtin.command: >-
+        cat /proc/sys/vm/swappiness
+        /sys/fs/cgroup/memory/system.slice/sshd.service/memory.swappiness
+      register: '__molecule__swappiness_result'
+      changed_when: false # read-only command, never changes anything
+      failed_when: false # the second file only exists on cgroup v1
+
+    - name: 'Assert that vm.swappiness is 1, for sshd.service as well'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__swappiness_result["stdout_lines"] | length > 0'
+          - '__molecule__swappiness_result["stdout_lines"] | unique == ["1"]'
+        fail_msg: '{{ __molecule__swappiness_result["stdout_lines"] }}'
+
+
 - name: 'Verify transparent_hugepages is set'
   hosts: 'systems_under_test'
   gather_facts: false

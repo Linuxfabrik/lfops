@@ -1,0 +1,12 @@
+# RHEL 8 runs the memory controller on cgroup v1, where every memory cgroup has a swappiness of
+# its own, copied from its parent when it is created (mem_cgroup_alloc() in mm/memcontrol.c).
+# vm.swappiness only sets the value of the root cgroup, and TuneD writes it after systemd created
+# its slices, so every service keeps reclaiming with the kernel default of 60, whatever
+# vm.swappiness says. With vm.force_cgroup_v2_swappiness = 1, a RHEL-only sysctl,
+# mem_cgroup_swappiness() in include/linux/swap.h returns vm.swappiness for every cgroup, as on
+# cgroup v2. Verified with kernel 4.18.0-553.el8_10 on Rocky 8.10: with vm.swappiness = 1,
+# system.slice and all services below it showed memory.swappiness = 60 before and after a
+# reboot, and 1 with this sysctl.
+__kernel_settings__sysctl__platform:
+  - name: 'vm.force_cgroup_v2_swappiness'
+    value: 1
