@@ -1,0 +1,44 @@
+# Replaces the shared vm-prepare.yml for this sub-scenario (see molecule.yml), so it imports it
+# first and only adds the S3 server on top.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../../playbooks/vm-prepare.yml'
+
+
+# Versity S3 Gateway, which stores a bucket as a directory. On the loopback address, which the
+# containers of Pulp reach as 169.254.1.3 (see --map-host-loopback in roles/pulp/vars/main.yml).
+- name: 'Start an S3 server with an empty bucket'
+  hosts: 'systems_under_test'
+  gather_facts: false
+  tasks:
+
+    - name: 'Install podman'
+      ansible.builtin.package:
+        name: 'podman'
+        state: 'present'
+      retries: 3
+      delay: 10
+
+    - name: 'mkdir -p /srv/s3/pulp'
+      ansible.builtin.file:
+        path: '/srv/s3/pulp'
+        state: 'directory'
+        owner: 'root'
+        group: 'root'
+        mode: 0o700
+
+    - name: 'podman run --name s3 docker.io/versity/versitygw'
+      ansible.builtin.command:
+        argv:
+          - 'podman'
+          - 'run'
+          - '--detach'
+          - '--env=ROOT_ACCESS_KEY=linuxfabrik'
+          - '--env=ROOT_SECRET_KEY=linuxfabrik'
+          - '--name=s3'
+          - '--network=host'
+          - '--volume=/srv/s3:/srv/s3:Z'
+          - 'docker.io/versity/versitygw:v1.12.0'
+          - '--port=127.0.0.1:7070'
+          - 'posix'
+          - '/srv/s3'
+      changed_when: true

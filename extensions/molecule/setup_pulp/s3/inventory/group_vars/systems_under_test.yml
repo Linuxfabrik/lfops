@@ -1,0 +1,36 @@
+# One small public repository (the GitHub CLI, 4 packages, about 60 MB), stored on the S3 server
+# that prepare.yml starts.
+
+postgresql_server__version: '18'
+
+apache_httpd__conf_server_admin: 'webmaster@example.com'
+
+pulp__admin_login:
+  username: 'admin'
+  password: 'linuxfabrik'
+pulp__database_fields_key: 'bGludXhmYWJyaWstbGludXhmYWJyaWstbGludXhmYWI='  # gitleaks:allow (base64 of the placeholder linuxfabrik-linuxfabrik-linuxfab)
+pulp__database_login:
+  username: 'pulp'
+  password: 'linuxfabrik'
+pulp__domain: 'pulp.example.com'
+pulp__secret_key: 'insecure-molecule-only-dc93kKUz7Xq2mL8vR4pN1sT6yW0bH5jF3gA9eC'
+pulp__version: '3.126'
+
+# The VM has no work to parallelize, and every worker is another container to start.
+pulp__api_workers: 1
+pulp__content_workers: 1
+pulp__workers: 1
+
+pulp__storage_backend: 's3'
+pulp__s3_bucket_name: 'pulp'
+pulp__s3_endpoint_url: 'http://169.254.1.3:7070'
+pulp__s3_login:
+  username: 'linuxfabrik'
+  password: 'linuxfabrik'
+pulp__s3_region_name: 'us-east-1'
+
+pulp__repositories__group_var:
+  - name: 'molecule-gh'
+    base_path: 'el/10/x86_64/gh-cli'
+    remote:
+      url: 'https://cli.github.com/packages/rpm/'

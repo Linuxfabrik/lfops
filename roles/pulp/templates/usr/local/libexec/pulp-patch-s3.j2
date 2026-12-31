@@ -1,0 +1,45 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# 2026123101
+#
+# Called by the units of the Pulp containers before each start, as the user pulp:
+# pulp-patch-s3 <image> <runtime directory>
+#
+# After an upload to the object storage, pulpcore restores the close() method of the file in a way
+# that makes the object refer to itself. The file then stays open until the garbage collector of
+# Python runs, and the space of the deleted temporary file is not freed: a sync fills the disk.
+# django-storages, where the code comes from, fixed it: https://github.com/jschneier/django-storages/issues/1564
+# Verified with pulpcore 3.126.0.
+#
+# The container cannot change its own files, so this patches a copy of s3.py from the image, which
+# the unit mounts over the original. The path contains the version of Python and goes to s3.env.
+
+set -o errexit
+set -o nounset
+set -o pipefail
+
+IMAGE="${1}"
+RUNTIME_DIR="${2}"
+
+in_image() {
+    podman run --rm --cap-drop=all --log-driver=none --network=none --read-only --sdnotify=ignore \
+        "${IMAGE}" "$@"
+}
+
+# Podman names the journal entries of the unit after the container, the monitoring looks for this
+# identifier instead.
+log() {
+    systemd-cat --identifier=pulp-patch-s3 --priority="${1}" echo "${2}"
+}
+
+path="$(in_image python3 -c 'from importlib.util import find_spec; print(find_spec("pulpcore").submodule_search_locations[0])')"
+path="${path}/vendor/storages/backends/s3.py"
+in_image cat "${path}" > "${RUNTIME_DIR}/s3.py"
+echo "S3_PY=${path}" > "${RUNTIME_DIR}/s3.env"
+
+if grep --quiet 'content\.close = original_close$' "${RUNTIME_DIR}/s3.py"; then
+    sed --in-place 's/content\.close = original_close$/del content.close/' "${RUNTIME_DIR}/s3.py"
+    log info "patched ${path}"
+else
+    log warning "nothing to patch in ${path}: either Pulp fixed the leak of open files, or the code changed"
+fi
