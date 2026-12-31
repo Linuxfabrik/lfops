@@ -1111,6 +1111,13 @@ Best for PHP-FPM. Default.
 * Type: Number.
 * Default: `75`
 
+`apache_httpd__mpm_event_server_limit`
+
+* See [ServerLimit](https://httpd.apache.org/docs/2.4/mod/mpm_common.html#serverlimit). Apache ignores a changed value on a reload, so the role restarts Apache when the value changes.
+* Type: Number.
+* Default: twice `apache_httpd__mpm_event_max_request_workers` divided by `apache_httpd__mpm_event_threads_per_child`
+* Deviates from the upstream default `16`: a reload stops all child processes at once, each keeps its slot until its last connection closes, and without spare slots Apache cannot start their replacements, logs `AH03490: scoreboard is full, not at MaxRequestWorkers` and stops answering.
+
 `apache_httpd__mpm_event_start_servers`
 
 * See [StartServers](https://httpd.apache.org/docs/2.4/mod/mpm_common.html#startservers).
@@ -1137,6 +1144,7 @@ apache_httpd__mpm_event_max_connections_per_child: 0
 apache_httpd__mpm_event_max_request_workers: 400
 apache_httpd__mpm_event_max_spare_threads: 250
 apache_httpd__mpm_event_min_spare_threads: 75
+apache_httpd__mpm_event_server_limit: 32
 apache_httpd__mpm_event_start_servers: 3
 apache_httpd__mpm_event_thread_limit: 64
 apache_httpd__mpm_event_threads_per_child: 25

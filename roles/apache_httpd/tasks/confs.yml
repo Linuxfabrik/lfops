@@ -88,6 +88,36 @@
     - 'apache_httpd__mod_ssl_ssl_openssl_conf_cmd_groups == "secp384r1"'
 
 
+# httpd ignores a changed ServerLimit on a reload and keeps the value it started with (AH00501
+# "changing ServerLimit to 32 from original value of 16 not allowed during restart"), so a new
+# value needs a restart. Verified against httpd 2.4.37 on Rocky 8, 2.4.62 on Rocky 9 and 2.4.63
+# on Rocky 10. This compares with the file that is still deployed, ahead of the template task.
+# 0: the value is deployed, 1: another one or none is, 2: no such file.
+- name: 'grep "^ServerLimit +{{ apache_httpd__mpm_event_server_limit }}$" {{ __apache_httpd__config_path }}/{{ __apache_httpd__config_prefix }}conf-available/mpm_event.conf'
+  ansible.builtin.command:
+    argv:
+      - 'grep'
+      - '--extended-regexp'
+      - '--quiet'
+      - '^ServerLimit +{{ apache_httpd__mpm_event_server_limit }}$'
+      - '{{ __apache_httpd__config_path }}/{{ __apache_httpd__config_prefix }}conf-available/mpm_event.conf'
+  register: '__apache_httpd__mpm_event_server_limit_result'
+  changed_when: false
+  check_mode: false # run task even if `--check` is specified
+  failed_when: '__apache_httpd__mpm_event_server_limit_result["rc"] not in [0, 1, 2]'
+  when:
+    - '__apache_httpd__mpm_event_deployed | bool'
+
+- name: 'Request a restart of {{ __apache_httpd__service_name }}, which runs with another ServerLimit'
+  ansible.builtin.debug:
+    msg: 'ServerLimit changes to {{ apache_httpd__mpm_event_server_limit }}, so {{ __apache_httpd__service_name }} is restarted instead of reloaded'
+  changed_when: true # notify the restart handler
+  notify:
+    - 'apache_httpd: httpd -t; systemctl restart httpd'
+  when:
+    - '__apache_httpd__mpm_event_deployed | bool'
+    - '__apache_httpd__mpm_event_server_limit_result["rc"] != 0'
+
 - name: 'Create conf-available configs'
   ansible.builtin.template:
     backup: true

@@ -17,6 +17,15 @@ __apache_httpd__mod_security_coreruleset_sha256:
   '4.29.0': 'cedd55533de917b6e397352a67a31993da4c07816f1fefcc94eacf542fc86337'
   '4.30.0': 'a4bb3688ef6205b64471a9ccbf0d7b024eb8edf39b97c6f6c0006e7a948f8550'
 
+# the event MPM configuration is deployed and enabled, see tasks/confs.yml
+__apache_httpd__mpm_event_deployed: '{{
+    apache_httpd__conf__combined_var
+    | selectattr("filename", "eq", "mpm_event")
+    | selectattr("enabled", "eq", true)
+    | selectattr("state", "ne", "absent")
+    | list | length > 0
+  }}'
+
 __apache_httpd__restart_for_hybrid_groups_message: 'apache_httpd: {{ __apache_httpd__service_name }} still runs with the OpenSSL from before its last update, so it only offers P-384 for the key exchange. To offer the post-quantum hybrids as well, run `systemctl restart {{ __apache_httpd__service_name }}`, then run the role again.'
 
 # printed inline and at the end of the play, see tasks/unmanaged.yml
