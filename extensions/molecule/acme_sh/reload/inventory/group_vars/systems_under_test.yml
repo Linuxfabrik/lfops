@@ -1,0 +1,13 @@
+acme_sh__account_email: 'info@example.com'
+# prepare.yml puts a certificate for each of these names into the store of acme.sh. The first
+# three use the default reload command, which verify.yml expects to run once for all of them.
+# The last one brings its own, which has to run for this certificate, with the variables
+# acme.sh exports.
+acme_sh__certificates:
+  - name: 'a.example.com'
+  - name: 'b.example.com'
+  - name: 'c.example.com'
+  - name: 'd.example.com'
+    reload_cmd: 'echo "$Le_Domain" >> /var/tmp/molecule-acme-sh-custom-reloads'
+# The scenario runs against repo.linuxfabrik.ch, not against a mirror.
+repo_linuxfabrik__mirror_url: ''

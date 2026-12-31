@@ -1,0 +1,14 @@
+# Molecule scenario marker for the 'reload' sub-scenario, run with
+# `molecule test --scenario-name acme_sh/reload`.
+#
+# Covers a run that installs several certificates at once: the web server is reloaded once, a
+# reload command from the inventory runs per certificate, and the command acme.sh stores still
+# reloads when acme.sh runs it on a renewal.
+#
+# Issuing is out of reach of a test VM, so prepare.yml puts certificates into the store of
+# acme.sh that are not installed yet, which the role then installs (self-heal). There is no
+# `check` step as in the 'install' sub-scenario: under `--check` the package is not installed,
+# the role cannot list the store and would try to issue.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'

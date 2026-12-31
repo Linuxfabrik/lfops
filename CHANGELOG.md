@@ -86,6 +86,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* **role:acme_sh**: A run that installs several certificates reloads the web server once instead of once per certificate. A `reload_cmd` from the inventory still runs per certificate.
 * **role:podman_containers**: `podman-auto-update.timer` runs between 03:00 and 03:28, ahead of the nightly system update and reboot, instead of at midnight, unless the entry sets its own `on_calendar`, and no longer up to 15 minutes after the configured time. The time is `podman_containers__auto_update_on_calendar`.
 * **role:bitwarden_server, role:grav, role:nextcloud**: The application updates run between 03:00 and 03:29, ahead of the nightly system update and reboot, instead of at 04:xx (Bitwarden), 22:xx and 23:xx (Grav) and 06:xx, 18:xx and 23:xx (Nextcloud apps). Nextcloud apps are updated once a day instead of three times.
 * **role:icingaweb2_module_director**: The Director housekeeping runs between 03:00 and 03:28 instead of at any minute of that hour, ahead of the nightly system updates.

@@ -1,0 +1,2 @@
+- name: 'Converge acme_sh playbook'
+  ansible.builtin.import_playbook: 'linuxfabrik.lfops.acme_sh'
