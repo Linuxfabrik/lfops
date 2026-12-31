@@ -256,7 +256,7 @@
   # acme.sh runs the reload command on every `--install-cert` (`_installcert()`) and has no way
   # to store it without running it, so a run that installs 30 certificates would reload the
   # web server 30 times within seconds. The default command is therefore stored with a guard that
-  # skips it while this variable is set, and the next task reloads once. acme.sh itself runs
+  # skips it while this variable is set, and the handler reloads once. acme.sh itself runs
   # without the variable and reloads on every renewal. A command from the inventory is stored
   # and run as given, since it may use what acme.sh exports per certificate (`Le_Domain`,
   # `CERT_PATH`, `CERT_KEY_PATH`, `CA_CERT_PATH`, `CERT_FULLCHAIN_PATH`).
@@ -284,19 +284,7 @@
               != __acme_sh__store_stat_result["results"][__acme_sh__index]["stat"]["checksum"])
     register: '__acme_sh__install_cert_result'
     changed_when: true
-
-  # not a handler: the certificates are only served after this reload, and a run with
-  # `--tags acme_sh:certificates` has to end with it as well
-  - name: '{{ __acme_sh__reload_cmd }}'
-    ansible.builtin.command: '{{ __acme_sh__reload_cmd }}'
-    when:
-      - 'acme_sh__reload_cmd is not defined'
-      - '__acme_sh__install_cert_result["results"]
-         | selectattr("changed")
-         | map(attribute="item.reload_cmd", default="")
-         | select("eq", "")
-         | list | length > 0'
-    changed_when: true # at least one certificate was installed above
+    notify: 'acme_sh: systemctl reload httpd'
 
   - name: 'acme.sh --config-home /etc/acme.sh --deploy ...'
     ansible.builtin.command: |-

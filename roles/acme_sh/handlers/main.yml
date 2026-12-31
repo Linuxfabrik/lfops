@@ -1,3 +1,16 @@
 - name: 'acme_sh: systemctl daemon-reload'
   ansible.builtin.systemd:
     daemon_reload: true
+
+# runs the command acme.sh would have run per certificate, once, and only if a certificate
+# with the default reload command was installed, see tasks/main.yml
+- name: 'acme_sh: systemctl reload httpd'
+  ansible.builtin.command: '{{ __acme_sh__reload_cmd }}'
+  when:
+    - 'acme_sh__reload_cmd is not defined'
+    - '__acme_sh__install_cert_result["results"]
+       | selectattr("changed")
+       | map(attribute="item.reload_cmd", default="")
+       | select("eq", "")
+       | list | length > 0'
+  changed_when: true # at least one certificate was installed
