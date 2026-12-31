@@ -87,6 +87,36 @@
         {{ repository["name"] }}{{ loop.last | ternary("", ",") }}
         {% endfor %}.
 
+  # The name is part of the URL, and of the configuration of the vHost.
+  - name: 'Check pulp__python_indexes'
+    ansible.builtin.assert:
+      that:
+        - '__pulp__python_indexes_present
+            | map(attribute="name", default="")
+            | reject("match", "^[a-z0-9][a-z0-9._-]*$") | length == 0'
+        - '__pulp__python_indexes_present
+            | map(attribute="url", default="https://")
+            | reject("match", "^https?://") | length == 0'
+      quiet: true
+      fail_msg: >-
+        Every entry of pulp__python_indexes needs a "name" of lower case letters, digits, ".", "_"
+        and "-", and its "url", if set, has to be a URL.
+
+  # Pulp refuses the second remote and distribution of the same name, whatever their type.
+  - name: 'Check that no Python index has the name of a repository'
+    ansible.builtin.assert:
+      that:
+        - '__pulp__duplicate_names | length == 0'
+      quiet: true
+      fail_msg: >-
+        pulp__python_indexes and pulp__repositories both contain:
+        {{ __pulp__duplicate_names | join(", ") }}. The names have to be unique across both.
+    vars:
+      __pulp__duplicate_names: '{{
+          pulp__python_indexes__combined_var | map(attribute="name") | list
+          | intersect(pulp__repositories__combined_var | map(attribute="name") | list)
+        }}'
+
   # A misspelled name or label would leave the repositories it means public, here and in the next
   # check.
   - name: 'Check the repositories of pulp__access_groups'
@@ -95,12 +125,15 @@
         - '__pulp__unknown_repositories | length == 0'
       quiet: true
       fail_msg: >-
-        pulp__access_groups selects repositories that are not in pulp__repositories:
+        pulp__access_groups selects repositories that are not in pulp__repositories or
+        pulp__python_indexes:
         {{ __pulp__unknown_repositories | join(", ") }}.
     vars:
       __pulp__unknown_repositories: '{{
           __pulp__access_groups_present | map(attribute="repositories", default=[]) | flatten
-          | difference(pulp__repositories__combined_var | map(attribute="name") | list)
+          | difference(
+            (pulp__repositories__combined_var + pulp__python_indexes__combined_var)
+            | map(attribute="name") | list)
         }}'
 
   # Against the repositories with `state: 'absent'` as well, so that an access group may outlive its
@@ -115,21 +148,23 @@
       quiet: true
       fail_msg: >-
         The access group {{ item["name"] }} needs "labels" or "repositories", and its "labels" have
-        to match a repository in pulp__repositories. Set it to `state: 'absent'` to remove it.
+        to match an entry of pulp__repositories or pulp__python_indexes. Set it to
+        `state: 'absent'` to remove it.
     loop: '{{ __pulp__access_groups_present }}'
     loop_control:
       label: '{{ item["name"] }}'
     vars:
       __pulp__group_labels: '{{ item["labels"] | d({}) | dictsort | map("join", "=") | list }}'
       __pulp__repository_labels: '{{
-          pulp__repositories__combined_var | map(attribute="labels", default={})
+          (pulp__repositories__combined_var + pulp__python_indexes__combined_var)
+          | map(attribute="labels", default={})
           | map("dictsort") | map("map", "join", "=") | map("list") | list
         }}'
 
   # A distribution carries exactly one content guard, so a repository can belong to one access group
-  # only. Matching by name and by label is resolved here, once, and tasks/repositories.yml reads the
-  # result. An empty match clears the guard, which is what makes removing a repository from an access
-  # group take effect.
+  # only. Matching by name and by label is resolved here, once, and tasks/repositories.yml and
+  # tasks/python-indexes.yml read the result. An empty match clears the guard, which is what makes
+  # removing a repository from an access group take effect.
   - name: 'Map the repositories to their access group'
     ansible.builtin.set_fact:
       __pulp__repository_access_groups: '{{
@@ -138,7 +173,7 @@
               | union([item[1]["name"]])
           })
         }}'
-    loop: '{{ __pulp__repositories_without_remote | product(__pulp__access_groups_present) | list }}'
+    loop: '{{ __pulp__guardable | product(__pulp__access_groups_present) | list }}'
     loop_control:
       label: '{{ item[0]["name"] }} -> {{ item[1]["name"] }}'
     when:

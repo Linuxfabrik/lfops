@@ -2,7 +2,8 @@
 # subkeys stay as they are: an admin who retires a repository flips its state and leaves the rest
 # of the entry alone. Pulp itself stays installed, the role needs its API to remove anything.
 #
-# molecule-kept stays, and its access group molecule-old is replaced by molecule-new.
+# molecule-kept and molecule-kept-index stay, and their access group molecule-old is replaced by
+# molecule-new.
 
 postgresql_server__version: '18'
 
@@ -22,6 +23,11 @@ pulp__version: '3.126'
 pulp__api_workers: 1
 pulp__content_workers: 1
 pulp__workers: 1
+
+pulp__python_indexes__group_var:
+  - name: 'molecule-index'
+    state: 'absent'
+  - name: 'molecule-kept-index'
 
 pulp__repositories__group_var:
   - name: 'molecule-guarded'
@@ -46,6 +52,7 @@ pulp__access_groups__group_var:
   - name: 'molecule-new'
     repositories:
       - 'molecule-kept'
+      - 'molecule-kept-index'
 
 pulp__users__group_var:
   - username: 'molecule-consumer'

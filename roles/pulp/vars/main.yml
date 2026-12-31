@@ -8,6 +8,18 @@ __pulp__access_groups_present: '{{
       | selectattr("state", "defined") | selectattr("state", "ne", "absent") | list) +
     (pulp__access_groups__combined_var | selectattr("state", "undefined") | list)
   }}'
+# Everything that carries a content guard. `repositories` and `labels` of an access group select from
+# both, and Pulp wants the names of all distributions to be unique.
+__pulp__guardable: '{{ __pulp__repositories_without_remote + __pulp__python_indexes_present }}'
+__pulp__python_indexes_absent: '{{
+    pulp__python_indexes__combined_var
+    | selectattr("state", "defined") | selectattr("state", "eq", "absent") | list
+  }}'
+__pulp__python_indexes_present: '{{
+    (pulp__python_indexes__combined_var
+      | selectattr("state", "defined") | selectattr("state", "ne", "absent") | list) +
+    (pulp__python_indexes__combined_var | selectattr("state", "undefined") | list)
+  }}'
 __pulp__repositories_absent: '{{
     pulp__repositories__combined_var
     | selectattr("state", "defined") | selectattr("state", "eq", "absent") | list
@@ -68,8 +80,8 @@ __pulp__sync_timer_units: '{{
 __pulp__sync_timers: '{{ __pulp__sync_timer_units | zip(__pulp__sync_timer_schedules) | list }}'
 
 # The containers that exist once. The workers are in __pulp__worker_containers. The API and the
-# content app are published on the loopback address only. Apache forwards to the content app,
-# nothing forwards to the API.
+# content app are published on the loopback address only. Apache forwards to the content app, and
+# only the package lists of the Python indexes to the API.
 __pulp__app_containers:
   - name: 'pulp-api'
     raw_container: |-

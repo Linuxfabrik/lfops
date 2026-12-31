@@ -1,0 +1,45 @@
+# Replaces the shared vm-prepare.yml for this sub-scenario (see molecule.yml), so it imports it
+# first and only adds the precondition on top.
+- name: 'Prepare VMs for Ansible'
+  ansible.builtin.import_playbook: '../../playbooks/vm-prepare.yml'
+
+
+# For the vHost in group_vars that stands in for the reverse proxy.
+- name: 'Create the certificate of the reverse proxy'
+  hosts: 'systems_under_test'
+  become: true
+  tasks:
+
+    # the mirror name, as the reverse proxy and the clients resolve it
+    - name: 'echo "127.0.0.1 pulp.example.com" >> /etc/hosts'
+      ansible.builtin.lineinfile:
+        path: '/etc/hosts'
+        line: '127.0.0.1 pulp.example.com'
+
+    - name: 'Install openssl'
+      ansible.builtin.package:
+        name: 'openssl'
+        state: 'present'
+      retries: 3
+      delay: 10
+
+    - name: 'openssl req -x509 ... pulp.example.com'
+      ansible.builtin.command:
+        argv:
+          - 'openssl'
+          - 'req'
+          - '-x509'
+          - '-newkey'
+          - 'rsa:2048'
+          - '-noenc'
+          - '-days'
+          - '30'
+          - '-subj'
+          - '/CN=pulp.example.com'
+          - '-addext'
+          - 'subjectAltName=DNS:pulp.example.com'
+          - '-keyout'
+          - '/etc/pki/tls/private/pulp.example.com.key'
+          - '-out'
+          - '/etc/pki/tls/certs/pulp.example.com.crt'
+        creates: '/etc/pki/tls/certs/pulp.example.com.crt'

@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+# 2026123001
+
+[Unit]
+Description=Remove the temporary files Pulp leaves behind
+
+[Timer]
+OnCalendar=hourly
+
+[Install]
+WantedBy=timers.target

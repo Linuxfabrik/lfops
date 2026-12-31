@@ -79,15 +79,37 @@
       label: '{{ item[0] }}'
     register: '__pulp__sync_timers_result'
 
+  - name: 'Deploy /etc/systemd/system/pulp-tmp-cleanup.service'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/systemd/system/pulp-tmp-cleanup.service.j2'
+      dest: '/etc/systemd/system/pulp-tmp-cleanup.service'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+    register: '__pulp__tmp_cleanup_service_result'
+
+  - name: 'Deploy /etc/systemd/system/pulp-tmp-cleanup.timer'
+    ansible.builtin.template:
+      backup: true
+      src: 'etc/systemd/system/pulp-tmp-cleanup.timer.j2'
+      dest: '/etc/systemd/system/pulp-tmp-cleanup.timer'
+      owner: 'root'
+      group: 'root'
+      mode: 0o644
+    register: '__pulp__tmp_cleanup_timer_result'
+
   - name: 'Reload systemd for the changed timers'
     ansible.builtin.include_role:
       name: 'shared'
       tasks_from: 'reload-changed-timers.yml'
     vars:
       shared__reload_changed_timers: '{{
-          __pulp__sync_timers_result["results"] | d([])
-          | selectattr("changed", "defined") | selectattr("changed")
-          | map(attribute="item") | map("first") | list
+          (__pulp__sync_timers_result["results"] | d([])
+            | selectattr("changed", "defined") | selectattr("changed")
+            | map(attribute="item") | map("first") | list)
+          + ((__pulp__tmp_cleanup_timer_result is changed)
+            | ternary(["pulp-tmp-cleanup.timer"], []))
         }}'
 
   - name: 'find /etc/systemd/system -name "pulp-sync@*.timer"'
@@ -122,6 +144,7 @@
       daemon_reload: true
     when:
       - '__pulp__sync_service_result is changed
+        or __pulp__tmp_cleanup_service_result is changed
         or __pulp__stale_sync_timers_result is changed'
 
   tags:
@@ -133,32 +156,33 @@
     __pulp__timer_files: '{{
         __pulp__timer_files_result["files"] | d([]) | map(attribute="path") | map("basename") | list
       }}'
+    __pulp__timer_units: '{{ __pulp__sync_timer_units + ["pulp-tmp-cleanup.timer"] }}'
     __pulp__timers_active: '{{ pulp__container_state == "started" }}'
   block:
 
   # Under --check, the timer of a new repository is not deployed, and systemd does not know it.
-  - name: 'find /etc/systemd/system -name "pulp-sync@*.timer"'
+  - name: 'find /etc/systemd/system -name "pulp-*.timer"'
     ansible.builtin.find:
       paths: '/etc/systemd/system'
-      patterns: 'pulp-sync@*.timer'
+      patterns: 'pulp-*.timer'
     register: '__pulp__timer_files_result'
     when:
       - 'ansible_check_mode'
 
   # Without running containers, every sync would fail.
-  - name: 'systemctl {{ __pulp__timers_active | bool | ternary("enable", "disable") }} pulp-sync@*.timer'
+  - name: 'systemctl {{ __pulp__timers_active | bool | ternary("enable", "disable") }} pulp-*.timer'
     ansible.builtin.service:
       name: '{{ item }}'
       enabled: '{{ __pulp__timers_active | bool }}'
-    loop: '{{ __pulp__sync_timer_units }}'
+    loop: '{{ __pulp__timer_units }}'
     when:
       - 'not ansible_check_mode or item in __pulp__timer_files'
 
-  - name: 'systemctl {{ __pulp__timers_active | bool | ternary("start", "stop") }} pulp-sync@*.timer'
+  - name: 'systemctl {{ __pulp__timers_active | bool | ternary("start", "stop") }} pulp-*.timer'
     ansible.builtin.service:
       name: '{{ item }}'
       state: '{{ __pulp__timers_active | bool | ternary("started", "stopped") }}'
-    loop: '{{ __pulp__sync_timer_units }}'
+    loop: '{{ __pulp__timer_units }}'
     when:
       - 'not ansible_check_mode or item in __pulp__timer_files'
 

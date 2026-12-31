@@ -75,6 +75,7 @@
     - 'not (ansible_check_mode and __pulp__uid is not defined)'
   tags:
     - 'pulp'
+    - 'pulp:python_indexes'
     - 'pulp:rbac'
     - 'pulp:repositories'
 
@@ -86,6 +87,12 @@
 
 
 - ansible.builtin.import_tasks: 'repositories.yml'
+  when:
+    - 'pulp__container_state == "started"'
+    - 'not (ansible_check_mode and __pulp__uid is not defined)'
+
+
+- ansible.builtin.import_tasks: 'python-indexes.yml'
   when:
     - 'pulp__container_state == "started"'
     - 'not (ansible_check_mode and __pulp__uid is not defined)'

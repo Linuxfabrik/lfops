@@ -1,6 +1,6 @@
 # Ansible Role linuxfabrik.lfops.pulp
 
-This role installs [Pulp 3](https://pulpproject.org/) as a mirror for RPM repositories: rootless Podman containers of the `ghcr.io/pulp/pulp-minimal` image (API, content app and workers), PostgreSQL on the host, and an Apache vHost for a reverse proxy in front that terminates TLS. It mirrors the upstream repositories with their original, signed metadata, so clients only change the URL, keeps them in sync with one systemd timer per repository, and protects selected repositories with HTTP basic authentication.
+This role installs [Pulp 3](https://pulpproject.org/) as a mirror for RPM repositories and as a caching proxy for Python package indexes such as PyPI: rootless Podman containers of the `ghcr.io/pulp/pulp-minimal` image (API, content app and workers), PostgreSQL on the host, and an Apache vHost for a reverse proxy in front that terminates TLS. It mirrors the upstream repositories with their original, signed metadata, so clients only change the URL, keeps them in sync with one systemd timer per repository, and protects selected repositories and indexes with HTTP basic authentication.
 
 
 *Available in the next LFOps release.*
@@ -12,6 +12,14 @@ This role installs [Pulp 3](https://pulpproject.org/) as a mirror for RPM reposi
 * Every package is downloaded during the sync (download policy `immediate`), and a repository keeps one version only. There is no rollback to an earlier repository version: sync against another upstream instead.
 * Each repository gets a `pulp-sync@<name>.timer`, every 2 hours by default. A sync runs `pulp-sync <name>`, which waits for the Pulp task, so the syncs of one repository never overlap. A failed sync fails its unit, where `systemctl --failed` and the monitoring pick it up. Pulp skips a sync if the upstream `repomd.xml` did not change. The timer also runs the first sync, so a repository added to the inventory stays empty until then; `systemctl start 'pulp-sync@<name>.service'` or `pulp-sync <name>` syncs it right away. Pulp itself removes once a day what no repository has referenced for 24 hours, which the mirror syncs leave behind, and deletes finished tasks after 30 to 60 days.
 * URL layout: the Apache vHost forwards everything below `/` to the content app, so the `base_path` of a repository is its path on the mirror (e.g. `https://mirror.example.com/rocky/10/BaseOS/x86_64/os/`). If the path follows the layout of the upstream, clients only change the start of their URL. The content app lists the repositories and their directories, but leaves out the guarded ones. The REST API is published on `127.0.0.1:24817` only and not forwarded.
+* Python indexes: an entry of `pulp__python_indexes__*_var` is a pull-through cache at `https://mirror.example.com/pypi/<name>/simple/`. The package lists always come from the upstream index, so new releases are available immediately, releases removed there disappear, and nothing can be installed while the upstream is down. A file is downloaded when the first client asks for it, and removed from the cache one to two days later, however often it was used in between. There is no sync. Pulp leaves a temporary file behind for each request of a package list, so `pulp-tmp-cleanup.timer` removes the files in `/opt/pulp/storage/tmp` that are older than an hour.
+* Access to a Python index: an access group protects the files, while everybody may read the package lists. Without one, anybody can download all of the upstream index through the mirror and fill its storage. pip takes the login from the URL of the index, in `/etc/pip.conf` (see `python_venv__pip_index_login` of the [python_venv](https://github.com/Linuxfabrik/lfops/tree/main/roles/python_venv) role), `~/.config/pip/pip.conf` or on the command line. Special characters in it have to be percent-encoded:
+
+    ```ini
+    [global]
+    index-url = https://customer-a:linuxfabrik@mirror.example.com/pypi/cache/simple/
+    ```
+
 * Access: a repository that no access group selects is public. One that an access group selects requires HTTP basic authentication from a member of the group, see `pulp__access_groups__host_var`. An access group that names a repository that is not in the inventory, or whose labels match none, aborts the run, so that a typo does not leave a repository public. The content app answers with 403 without a `WWW-Authenticate` header, so clients have to send the credentials right away, as dnf does with `username=` and `password=` in the `.repo` file:
 
     ```ini
@@ -37,7 +45,7 @@ This role installs [Pulp 3](https://pulpproject.org/) as a mirror for RPM reposi
 ## Known Limitations
 
 * RHEL 10 and its clones only: pulp-cli comes from EPEL, the SELinux setup is written for the Red Hat family, and only RHEL 10 is tested.
-* RPM repositories only.
+* RPM repositories and Python indexes only. A Python index is always a cache, a complete copy of selected projects is not supported.
 * A repository belongs to at most one access group, since a distribution carries one content guard. A repository that two access groups select aborts the run.
 * Pulp does not return the login and the client key of a remote, and the passwords of its users. The role sets them when it creates the remote or the user; use `update_credentials` or `update_password` to change them.
 
@@ -125,6 +133,13 @@ apache_httpd__vhosts__host_var:
       RequestHeader unset X-Forwarded-Port
       RequestHeader set X-Forwarded-Proto "https"
 
+      # for each entry of pulp__python_indexes, here `cache`
+      <Location "/pypi/cache/simple/">
+          RequestHeader unset Authorization
+      </Location>
+      ProxyPass /pypi/cache/simple/ http://127.0.0.1:24817/pypi/pypi/cache/simple/
+      ProxyPassReverse /pypi/cache/simple/ /pypi/pypi/cache/simple/
+
       ProxyPass / http://127.0.0.1:24816/
       ProxyPassReverse / http://127.0.0.1:24816/
 ```
@@ -134,7 +149,7 @@ apache_httpd__vhosts__host_var:
 
 `pulp`
 
-* Installs pulp-cli, deploys `/etc/pulp/settings.py` and the secrets, sets the password of the Pulp admin, and manages the access groups, users, repositories and sync timers. Removes surplus workers after `pulp__workers` was lowered.
+* Installs pulp-cli, deploys `/etc/pulp/settings.py` and the secrets, sets the password of the Pulp admin, and manages the access groups, users, repositories, Python indexes and sync timers. Removes surplus workers after `pulp__workers` was lowered.
 * The containers themselves are deployed by the `podman_containers` tag, and have to exist.
 * Triggers: restart of the containers.
 
@@ -143,9 +158,14 @@ apache_httpd__vhosts__host_var:
 * Deploys `/etc/pulp/settings.py`, the secrets of the containers, `pulp-admin`, `pulp-patch-s3`, `pulp-sync` and the units of the timers.
 * Triggers: restart of the containers.
 
+`pulp:python_indexes`
+
+* Sets the password of the Pulp admin, and manages the Python indexes. The vHost, which forwards to them, is deployed by the `apache_httpd` tag.
+* Triggers: none.
+
 `pulp:rbac`
 
-* Sets the password of the Pulp admin, and manages the access groups, their content guards, and the users. `pulp:repositories` assigns the content guards to the repositories, so run both tags after a change to the access groups. Removing an access group that a repository still uses aborts the run.
+* Sets the password of the Pulp admin, and manages the access groups, their content guards, and the users. `pulp:repositories` and `pulp:python_indexes` assign the content guards, so run all three tags after a change to the access groups. Removing an access group that a repository still uses aborts the run.
 * Triggers: none.
 
 `pulp:repositories`
@@ -155,7 +175,7 @@ apache_httpd__vhosts__host_var:
 
 `pulp:state`
 
-* Enables or disables the sync timers.
+* Enables or disables the timers.
 * Triggers: none.
 
 
@@ -226,7 +246,7 @@ pulp__version: 'stable'
 
 `pulp__access_groups__host_var` / `pulp__access_groups__group_var`
 
-* Access groups. Each one becomes a Pulp group and an `RBACContentGuard` of the same name, the repositories it selects get that guard, and the members of the group may download from them. A repository that no access group selects is public. An access group needs `labels` or `repositories`.
+* Access groups. Each one becomes a Pulp group and an `RBACContentGuard` of the same name, the repositories and Python indexes it selects get that guard, and the members of the group may download from them. What no access group selects is public. An access group needs `labels` or `repositories`.
 * Type: List of dictionaries.
 * Default: `[]`
 * Subkeys:
@@ -244,13 +264,13 @@ pulp__version: 'stable'
 
     * `labels`:
 
-        * Optional. Selects the repositories whose `labels` contain all of these. They have to match at least one entry of `pulp__repositories__*_var`. Combined with `repositories`, both select.
+        * Optional. Selects the repositories and Python indexes whose `labels` contain all of these. They have to match at least one entry of `pulp__repositories__*_var` or `pulp__python_indexes__*_var`. Combined with `repositories`, both select.
         * Type: Dictionary.
         * Default: `{}`
 
     * `repositories`:
 
-        * Optional. Selects these repositories by name. They have to be in `pulp__repositories__*_var`.
+        * Optional. Selects these repositories and Python indexes by name. They have to be in `pulp__repositories__*_var` or `pulp__python_indexes__*_var`.
         * Type: List of strings.
         * Default: `[]`
 
@@ -295,6 +315,47 @@ pulp__version: 'stable'
 * Name of the PostgreSQL database.
 * Type: String.
 * Default: `'pulp'`
+
+`pulp__python_indexes__host_var` / `pulp__python_indexes__group_var`
+
+* Python package indexes. Each entry is a pull-through cache of an upstream index such as PyPI, the only kind the role supports, see "How the Role Behaves". Creates a remote and a distribution of the same name in Pulp.
+* Type: List of dictionaries.
+* Default: `[]`
+* Subkeys:
+
+    * `name`:
+
+        * Mandatory. Name of the index, the `<name>` in `/pypi/<name>/simple/`. Lower case letters, digits, `.`, `_` and `-`. No repository in `pulp__repositories__*_var` may have the same name.
+        * Type: String.
+
+    * `excludes`:
+
+        * Optional. Projects the index does not offer, optionally with a version specifier, e.g. `django<4`.
+        * Type: List of strings.
+        * Default: `[]`
+
+    * `includes`:
+
+        * Optional. Offers only these projects, optionally with a version specifier. Their dependencies have to be listed as well.
+        * Type: List of strings.
+        * Default: `[]`, which offers every project
+
+    * `labels`:
+
+        * Optional. Key/value pairs that `pulp__access_groups` select indexes by.
+        * Type: Dictionary.
+
+    * `state`:
+
+        * Optional. `present` or `absent`. `absent` removes the distribution and the remote.
+        * Type: String.
+        * Default: `'present'`
+
+    * `url`:
+
+        * Optional. URL of the upstream index, without `simple/`. It cannot be the cache of another Pulp.
+        * Type: String.
+        * Default: `'https://pypi.org/'`
 
 `pulp__repositories__host_var` / `pulp__repositories__group_var`
 
@@ -497,6 +558,10 @@ pulp__container_enabled: true
 pulp__container_state: 'started'
 pulp__content_workers: 4
 pulp__database_name: 'pulp'
+pulp__python_indexes__host_var:
+  - name: 'cache'
+    labels:
+      customer: 'a'
 pulp__repositories__host_var:
   - name: 'el10-baseos'
     base_path: 'rocky/10/BaseOS/x86_64/os'

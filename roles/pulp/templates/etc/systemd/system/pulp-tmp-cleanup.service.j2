@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+# 2026123001
+
+# pulpcore downloads the package list of a Python index to a temporary file, and pulp_python never
+# deletes it, so each request for a list leaves one behind. Pulp cleans up only the temporary files
+# it has in its database (TMPFILE_PROTECTION_TIME). Verified with pulpcore 3.126.0 and
+# pulp_python 3.38.2. The tasks work in directories of their own, which stay untouched.
+{# see the entry `pulp-tmp-cleanup` in tools/maintenance.yml #}
+[Unit]
+Description=Remove the temporary files Pulp leaves behind
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/find {{ __pulp__storage_directory }}/tmp -mindepth 1 -maxdepth 1 -type f -mmin +60 -delete
+User=pulp

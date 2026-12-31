@@ -1,6 +1,6 @@
 # Pulp clears the content guard of every distribution that references a removed one, which makes
-# their repositories public. So this runs after tasks/repositories.yml has given the repositories
-# their new guard, or none.
+# their repositories public. So this runs after tasks/repositories.yml and tasks/python-indexes.yml
+# have given them their new guard, or none.
 
 - module_defaults:
     group/pulp.squeezer.squeezer: &pulp__connection
@@ -14,8 +14,12 @@
     pulp.squeezer.rpm_distribution: # yamllint disable-line rule:empty-values
     register: '__pulp__distributions_result'
 
-  # Fails if tasks/repositories.yml did not run (`--tags pulp:rbac`), or for a repository that is
-  # no longer in the inventory. Not under --check, where the distributions keep their old guard.
+  - name: 'Read the distributions of the Python indexes'
+    pulp.squeezer.python_distribution: # yamllint disable-line rule:empty-values
+    register: '__pulp__python_distributions_result'
+
+  # Fails if the tasks that assign the guards did not run (`--tags pulp:rbac`), or for a repository
+  # that is no longer in the inventory. Not under --check, where the distributions keep their old guard.
   - name: 'Assert that no repository uses the content guards to remove'
     ansible.builtin.assert:
       that:
@@ -24,8 +28,9 @@
       fail_msg: >-
         These repositories still use an access group that is to be removed, and would become
         public: {{ __pulp__still_guarded | join(", ") }}. Run the playbook with
-        `--tags pulp:rbac,pulp:repositories`. Add repositories that are missing in the inventory
-        to pulp__repositories, with `state: 'absent'` to remove them.
+        `--tags pulp:rbac,pulp:repositories,pulp:python_indexes`. Add those that are missing in
+        the inventory to pulp__repositories or pulp__python_indexes, with `state: 'absent'` to
+        remove them.
     vars:
       __pulp__guards_to_remove: '{{
           __pulp__existing_guards_result["content_guards"]
@@ -33,7 +38,8 @@
           | map(attribute="pulp_href") | list
         }}'
       __pulp__still_guarded: '{{
-          __pulp__distributions_result["distributions"]
+          (__pulp__distributions_result["distributions"]
+            + __pulp__python_distributions_result["distributions"])
           | selectattr("content_guard", "in", __pulp__guards_to_remove)
           | map(attribute="name") | list
         }}'

@@ -42,6 +42,7 @@
   tags:
     - 'pulp'
     - 'pulp:configure'
+    - 'pulp:python_indexes'
     - 'pulp:rbac'
     - 'pulp:repositories'
     - 'pulp:state'
