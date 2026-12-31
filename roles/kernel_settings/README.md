@@ -15,6 +15,7 @@ The role does nothing on its own and relies on the [linux_system_roles.kernel_se
 * TuneD applies `/etc/sysctl.d/*.conf` and `/etc/sysctl.conf` again after its profile (`reapply_sysctl` in `/etc/tuned/tuned-main.conf`), so a value set there wins over the same key set by this role, and TuneD's verification of the role's value fails. Set such values through this role instead. Ubuntu 22.04 and 24.04 ship `kernel.kptr_restrict = 1` in `/etc/sysctl.d/10-kernel-hardening.conf`, which is why the baseline uses `1` there instead of `2`.
 * `kernel.unprivileged_bpf_disabled = 1` cannot be changed again on a running kernel. Overriding it in the inventory, or removing it with `state: 'absent'`, takes effect with the next reboot.
 * If any `sunrpc.*` setting is configured, the role loads the `sunrpc` kernel module and lists it in `/etc/modules-load.d/sunrpc.conf`, since the `sunrpc.*` settings only exist while the module is loaded and nothing else loads it at boot on a host without NFS. `options sunrpc` lines in `/etc/modprobe.d/` are commented out in the process. The file stays in place when the `sunrpc.*` settings are removed later.
+* On RHEL 8 the role sets `vm.force_cgroup_v2_swappiness = 1`, so that `vm.swappiness` applies to all services. Without it, every memory cgroup keeps a swappiness of its own on cgroup v1, and services swap with the kernel default of 60 whatever `vm.swappiness` says. The per-cgroup `memory.swappiness` has no effect after that.
 * On Ubuntu 22.04 the role removes `kernel.sched_min_granularity_ns` and `kernel.sched_wakeup_granularity_ns` from the TuneD profile it builds on (a `drop` entry in its own profile). The TuneD release of Ubuntu 22.04 sets them although its 5.15 kernel has neither, and TuneD's own verification would otherwise fail on every run.
 
 
@@ -116,6 +117,13 @@ These variables are intended to be used in a host / group variable file in the A
       value: 0
     - name: 'net.ipv6.conf.default.accept_source_route'
       value: 0
+    ```
+
+    On RHEL 8 additionally (see "How the Role Behaves"):
+
+    ```yaml
+    - name: 'vm.force_cgroup_v2_swappiness'
+      value: 1
     ```
 
     On Ubuntu 22.04 and 24.04, `kernel.kptr_restrict` is `1` instead of `2` (see "How the Role Behaves"). On Ubuntu 22.04 additionally:
