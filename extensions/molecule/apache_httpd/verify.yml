@@ -837,6 +837,51 @@
       loop_control:
         label: '{{ item["item"] }}'
 
+    # ServerLimit: httpd does not show the value it runs with, and it ignores a changed one on a
+    # reload, so the deployed file alone proves nothing. But it warns on a reload (AH00501) if the
+    # configured value differs from the one it started with. So reload it and read the journal:
+    # no warning means httpd runs with the configured value, which the last task compares with
+    # what the role defaults promise (twice 400 / 25).
+    - name: 'date +%s'
+      ansible.builtin.command: 'date +%s'
+      register: '__molecule__apache_httpd_reload_time_result'
+      changed_when: false
+
+    - name: 'systemctl reload <service>'
+      ansible.builtin.service:
+        name: '{{ __molecule__service }}'
+        state: 'reloaded'
+      changed_when: false # a probe, not a change of the host
+      vars:
+        __molecule__service: '{{ (ansible_facts["os_family"] == "Debian") | ternary("apache2.service", "httpd.service") }}'
+
+    # AH00489 is the line httpd logs once the reload is through
+    - name: 'journalctl --unit <service> --since <reload>'
+      ansible.builtin.command:
+        cmd: 'journalctl --unit {{ __molecule__service }} --since @{{ __molecule__apache_httpd_reload_time_result["stdout"] }} --no-pager --output cat'
+      register: '__molecule__apache_httpd_reload_journal_result'
+      changed_when: false
+      retries: 10
+      delay: 1
+      until: '"AH00489" in __molecule__apache_httpd_reload_journal_result["stdout"]'
+      vars:
+        __molecule__service: '{{ (ansible_facts["os_family"] == "Debian") | ternary("apache2.service", "httpd.service") }}'
+
+    - name: 'grep ^ServerLimit mpm_event.conf'
+      ansible.builtin.command:
+        cmd: 'grep ^ServerLimit {{ (ansible_facts["os_family"] == "Debian") | ternary("/etc/apache2/lfops-conf-enabled", "/etc/httpd/conf-enabled") }}/mpm_event.conf'
+      register: '__molecule__apache_httpd_server_limit_result'
+      changed_when: false
+
+    - name: 'Assert Apache runs with a ServerLimit of twice MaxRequestWorkers / ThreadsPerChild'
+      ansible.builtin.assert:
+        that:
+          - '"AH00501" not in __molecule__apache_httpd_reload_journal_result["stdout"]'
+          - '__molecule__apache_httpd_server_limit_result["stdout"] | split | last == "32"'
+        fail_msg: >-
+          {{ __molecule__apache_httpd_server_limit_result["stdout"] }},
+          {{ __molecule__apache_httpd_reload_journal_result["stdout_lines"] | select("search", "AH00501") | list }}
+
 
 # The report of the files the inventory does not define, for conf-*, mods-* and sites-*. On the
 # converged host it has to stay empty: the confs, mods and the localhost vHost of the role, the
