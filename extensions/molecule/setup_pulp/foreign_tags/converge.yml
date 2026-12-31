@@ -54,7 +54,7 @@
             name: 'mistyped-repository'
             repositories:
               - 'molecule-garded'
-          message: 'that are not in pulp__repositories: molecule-garded'
+          message: 'that are not in pulp__repositories or pulp__python_indexes: molecule-garded'
         - access_group:
             name: 'mistyped-label'
             labels:

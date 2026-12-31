@@ -5,11 +5,30 @@
 # * 'molecule-guarded': a Pulp test fixture (a few hundred KB), selected by an access group and
 #   therefore guarded, mirror_content_only. The fixture server ignores the login, which proves
 #   that a remote with a login stays idempotent.
-# Both names contain a dash, which the systemd-escaping of the sync timers has to survive.
+# Both repository names contain a dash, which the systemd-escaping of the sync timers has to survive.
 
 postgresql_server__version: '18'
 
 apache_httpd__conf_server_admin: 'webmaster@example.com'
+
+# The reverse proxy that terminates TLS, on the same host, as the README describes it. Pulp builds
+# the links to the files of a Python index with https://, so pip needs it. prepare.yml creates the
+# certificate.
+apache_httpd__vhosts__group_var:
+  - conf_server_name: 'pulp.example.com'
+    virtualhost_port: 443
+    enabled: true
+    state: 'present'
+    template: 'proxy'
+    conf_proxy_preserve_host: 'On'
+    conf_proxy_timeout: 600
+    raw: |-
+      SSLEngine on
+      SSLCertificateFile    /etc/pki/tls/certs/pulp.example.com.crt
+      SSLCertificateKeyFile /etc/pki/tls/private/pulp.example.com.key
+
+      ProxyPass / http://pulp.example.com/
+      ProxyPassReverse / http://pulp.example.com/
 
 pulp__admin_login:
   username: 'admin'
@@ -26,6 +45,14 @@ pulp__version: '3.126'
 pulp__api_workers: 1
 pulp__content_workers: 1
 pulp__workers: 1
+
+# Guarded like 'molecule-guarded', by the same label.
+pulp__python_indexes__group_var:
+  - name: 'cache'
+    excludes:
+      - 'pycowsay'
+    labels:
+      customer: 'molecule'
 
 pulp__repositories__group_var:
   - name: 'molecule-gh'

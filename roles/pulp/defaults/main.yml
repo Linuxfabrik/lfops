@@ -16,6 +16,17 @@ pulp__container_enabled: true
 pulp__container_state: 'started'
 pulp__content_workers: 2
 pulp__database_name: 'pulp'
+pulp__python_indexes__combined_var: '{{ (
+      pulp__python_indexes__role_var +
+      pulp__python_indexes__dependent_var +
+      pulp__python_indexes__group_var +
+      pulp__python_indexes__host_var
+    ) | linuxfabrik.lfops.combine_lod
+  }}'
+pulp__python_indexes__dependent_var: []
+pulp__python_indexes__group_var: []
+pulp__python_indexes__host_var: []
+pulp__python_indexes__role_var: []
 pulp__repositories__combined_var: '{{ (
       pulp__repositories__role_var +
       pulp__repositories__dependent_var +
@@ -58,6 +69,11 @@ pulp__apache_httpd__mods__dependent_var:
 # in the README). Everything below / is the content app, so the base path of a distribution is the
 # path on the mirror. The REST API is not forwarded; it is published on the loopback address of the
 # host only.
+# * /pypi/<name>/simple/: only the API app builds the package lists of a Python index, below its own
+#   prefix /pypi/. The links in them lead to /pypi/<name>/<file>, which the content app serves.
+#   Everybody may read the lists, so the login pip sends along is dropped: the API app would check
+#   it against the Pulp users, the admin included, and answer 401 to a wrong one. The API app
+#   redirects to a path without the host, hence the ProxyPassReverse without one.
 # * ProxyTimeout 600: a file the content app streams from the object storage can take a while to
 #   start on a large package.
 # * RequestHeader unset X-Forwarded-*: see "Reverse Proxy vHost" in the EXAMPLES.md of the
@@ -76,6 +92,14 @@ pulp__apache_httpd__vhosts__dependent_var:
       RequestHeader unset X-Forwarded-Port
       RequestHeader set X-Forwarded-Proto "https"
 
+      {% for index in __pulp__python_indexes_present %}
+      <Location "/pypi/{{ index["name"] }}/simple/">
+          RequestHeader unset Authorization
+      </Location>
+      ProxyPass /pypi/{{ index["name"] }}/simple/ http://127.0.0.1:24817/pypi/pypi/{{ index["name"] }}/simple/
+      ProxyPassReverse /pypi/{{ index["name"] }}/simple/ /pypi/pypi/{{ index["name"] }}/simple/
+
+      {% endfor %}
       ProxyPass / http://127.0.0.1:24816/
       ProxyPassReverse / http://127.0.0.1:24816/
 

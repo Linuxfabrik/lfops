@@ -67,6 +67,22 @@
         that: '__molecule__kept_result["json"]["results"][0]["content_guard"]
           == __molecule__guards_result["json"]["results"][0]["pulp_href"]'
 
+    - name: 'GET the distributions and remotes of the Python indexes'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/{{ item }}'
+      loop:
+        - 'distributions/python/pypi/'
+        - 'remotes/python/python/'
+      register: '__molecule__python_result'
+
+    - name: 'Assert only the kept index is left, with the new content guard'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__python_result["results"][0]["json"]["results"] | map(attribute="name") == ["molecule-kept-index"]'
+          - '__molecule__python_result["results"][1]["json"]["results"] | map(attribute="name") == ["molecule-kept-index"]'
+          - '__molecule__python_result["results"][0]["json"]["results"][0]["content_guard"]
+              == __molecule__guards_result["json"]["results"][0]["pulp_href"]'
+
     - name: 'GET /pulp/api/v3/groups/?name=molecule-customer'
       ansible.builtin.uri:
         url: '{{ __molecule__api_url }}/groups/?name=molecule-customer'

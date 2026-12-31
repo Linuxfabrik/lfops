@@ -20,13 +20,6 @@
         database: 'passwd'
         key: 'pulp'
 
-    # the mirror name, as a client resolves it
-    - name: 'echo "127.0.0.1 pulp.example.com" >> /etc/hosts'
-      ansible.builtin.lineinfile:
-        path: '/etc/hosts'
-        line: '127.0.0.1 pulp.example.com'
-
-
     # ----- containers -----
 
     - name: 'systemctl --user is-active pulp-*-container.service' # noqa command-instead-of-module (read-only state query)
@@ -288,6 +281,161 @@
         __molecule__distributions: '{{
             dict(__molecule__results | map(attribute="name") | zip(__molecule__results))
           }}'
+
+
+    # ----- Python index -----
+
+    # the login in the URL is dropped on the way to the API app, which would answer 401
+    - name: 'GET the package list of a project with a wrong login'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/pypi/cache/simple/cowsay/'
+        headers:
+          Accept: 'application/vnd.pypi.simple.v1+json'
+        url_username: 'admin'
+        url_password: 'wrong-password'
+        force_basic_auth: true
+        return_content: true
+      register: '__molecule__simple_result'
+
+    - name: 'Assert the links lead to the files on the mirror'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__links | length > 0'
+          - '__molecule__links | reject("match", "^https://pulp\.example\.com/pypi/cache/cowsay-") | length == 0'
+        fail_msg: '{{ __molecule__links | to_json }}'
+      vars:
+        __molecule__links: '{{
+            (__molecule__simple_result["content"] | from_json)["files"] | map(attribute="url") | list
+          }}'
+
+    - name: 'GET the package list of an excluded project'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/pypi/cache/simple/pycowsay/'
+        status_code:
+          - 404
+
+    # The API app redirects to its own path, which has to be the one on the mirror.
+    - name: 'GET the package list of a project without the trailing slash'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/pypi/cache/simple/cowsay'
+        follow_redirects: 'none'
+        status_code:
+          - 301
+      register: '__molecule__simple_redirect_result'
+
+    - name: 'Assert the redirect leads to the package list on the mirror'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__simple_redirect_result["location"] is match("^(http://pulp\.example\.com)?/pypi/cache/simple/cowsay/$")'
+        fail_msg: '{{ __molecule__simple_redirect_result["location"] }}'
+
+    # only the package lists are forwarded to the API app, which has more below its /pypi/
+    - name: 'GET {{ __molecule__mirror_url }}/pypi/pypi/cache/'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/pypi/pypi/cache/'
+        status_code:
+          - 404
+
+    - name: 'POST {{ __molecule__mirror_url }}/pypi/cache/simple/'
+      ansible.builtin.uri:
+        url: '{{ __molecule__mirror_url }}/pypi/cache/simple/'
+        method: 'POST'
+        url_username: 'admin'
+        url_password: 'linuxfabrik'
+        force_basic_auth: true
+        status_code:
+          - 405
+
+    - name: 'Install python3-pip'
+      ansible.builtin.package:
+        name: 'python3-pip'
+        state: 'present'
+      retries: 3
+      delay: 10
+
+    - name: 'mktemp --directory'
+      ansible.builtin.tempfile:
+        state: 'directory'
+      register: '__molecule__pip_directory_result'
+      changed_when: false
+
+    - name: 'pip download cowsay as the members and outsiders of the access group'
+      ansible.builtin.command:
+        argv:
+          - 'python3'
+          - '-m'
+          - 'pip'
+          - 'download'
+          - '--isolated'
+          - '--no-cache-dir'
+          - '--cert=/etc/pki/tls/certs/pulp.example.com.crt'
+          - '--dest={{ __molecule__pip_directory_result["path"] }}/{{ item["name"] }}'
+          - '--index-url=https://{{ item["login"] }}pulp.example.com/pypi/cache/simple/'
+          - 'cowsay'
+      changed_when: false
+      register: '__molecule__pip_result'
+      failed_when: '(__molecule__pip_result["rc"] == 0) != item["allowed"]
+        or (not item["allowed"] and "403" not in __molecule__pip_result["stderr"])'
+      loop:
+        - name: 'anonymous'
+          login: ''
+          allowed: false
+        - name: 'outsider'
+          login: 'molecule-outsider:linuxfabrik@'
+          allowed: false
+        - name: 'consumer'
+          login: 'molecule-consumer:linuxfabrik@'
+          allowed: true
+      loop_control:
+        label: '{{ item["name"] }}'
+
+    - name: 'rm -rf {{ __molecule__pip_directory_result["path"] }}'
+      ansible.builtin.file:
+        path: '{{ __molecule__pip_directory_result["path"] }}'
+        state: 'absent'
+      changed_when: false
+
+    # the cache holds what the consumer downloaded
+    - name: 'GET {{ __molecule__api_url }}/content/python/packages/?name=cowsay'
+      ansible.builtin.uri:
+        url: '{{ __molecule__api_url }}/content/python/packages/?name=cowsay'
+        url_username: 'admin'
+        url_password: 'linuxfabrik'
+        force_basic_auth: true
+      register: '__molecule__python_content_result'
+
+    - name: 'Assert the downloaded file is in the cache'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__python_content_result["json"]["count"] == 1'
+          - '__molecule__python_content_result["json"]["results"][0]["artifact"] is not none'
+
+
+    # the package lists above left files behind, make them old enough for the cleanup
+    - name: 'find /opt/pulp/storage/tmp -maxdepth 1 -type f -exec touch --date="2 hours ago" {} +'
+      ansible.builtin.command: 'find /opt/pulp/storage/tmp -maxdepth 1 -type f -print -exec touch --date="2 hours ago" {} +'
+      changed_when: false
+      register: '__molecule__tmp_before_result'
+
+    - name: 'systemctl start pulp-tmp-cleanup.service' # noqa command-instead-of-module (a oneshot, `systemctl start` returns its result)
+      ansible.builtin.command: 'systemctl start pulp-tmp-cleanup.service'
+      changed_when: false
+
+    - name: 'find /opt/pulp/storage/tmp -maxdepth 1 -type f'
+      ansible.builtin.command: 'find /opt/pulp/storage/tmp -maxdepth 1 -type f'
+      changed_when: false
+      register: '__molecule__tmp_after_result'
+
+    # Fails as well once Pulp cleans up itself, the timer can go then.
+    - name: 'Assert the cleanup removed the files Pulp left behind'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__tmp_before_result["stdout_lines"] | length > 0'
+          - '__molecule__tmp_after_result["stdout_lines"] | length == 0'
+
+    - name: 'systemctl is-active pulp-tmp-cleanup.timer' # noqa command-instead-of-module (read-only state query)
+      ansible.builtin.command: 'systemctl is-active pulp-tmp-cleanup.timer'
+      changed_when: false
 
 
     # ----- listings -----

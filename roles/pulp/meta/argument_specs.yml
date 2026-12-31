@@ -81,6 +81,27 @@ argument_specs:
         required: true
         description: 'Domain the mirror is reachable at, e.g. `mirror.example.com`.'
 
+      pulp__python_indexes__dependent_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Python package indexes that cache the files of another index such as PyPI. Dependent-role injection.'
+
+      pulp__python_indexes__group_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Python package indexes that cache the files of another index such as PyPI. Group-level override.'
+
+      pulp__python_indexes__host_var:
+        type: 'list'
+        elements: 'dict'
+        required: false
+        default: []
+        description: 'Python package indexes that cache the files of another index such as PyPI. Host-level override.'
+
       pulp__repositories__dependent_var:
         type: 'list'
         elements: 'dict'

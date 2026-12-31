@@ -3,3 +3,10 @@
 
 [global]
 retries = {{ python_venv__pip_conf_global_retries }}
+{% if python_venv__pip_conf_global_index_url | length > 0 %}
+{% if python_venv__pip_index_login | length > 0 %}
+index-url = {{ python_venv__pip_conf_global_index_url | regex_replace('^(https?://)', '\\1' ~ (python_venv__pip_index_login['username'] | urlencode | replace('/', '%2F')) ~ ':' ~ (python_venv__pip_index_login['password'] | urlencode | replace('/', '%2F')) ~ '@') }}
+{% else %}
+index-url = {{ python_venv__pip_conf_global_index_url }}
+{% endif %}
+{% endif %}

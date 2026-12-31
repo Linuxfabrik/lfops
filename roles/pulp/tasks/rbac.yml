@@ -2,10 +2,11 @@
 # content app serves everything unguarded. One RBACContentGuard per access group, with
 # the Pulp group of the same name granted the download role on it. The guard is the
 # group, so adding a consumer is one role assignment and adding a repository to a
-# customer's access is one field on its distribution (see tasks/repositories.yml).
+# customer's access is one field on its distribution (see tasks/repositories.yml and
+# tasks/python-indexes.yml).
 #
-# Runs before tasks/repositories.yml, because a distribution can only reference a guard
-# that already exists. The removal is in tasks/rbac-remove.yml, which runs after it.
+# Runs before these two, because a distribution can only reference a guard that already
+# exists. The removal is in tasks/rbac-remove.yml, which runs after them.
 #
 # tasks/preflight.yml maps the repositories to their access group.
 
@@ -13,8 +14,8 @@
 # The first task of the run that uses the API. pulp-glue caches the API schema without ever
 # invalidating it, while podman-auto-update moves Pulp on underneath.
 #
-# Read before the guards are created, so that tasks/repositories.yml knows under --check which
-# guards the run only pretends to create.
+# Read before the guards are created, so that the tasks that assign them know under --check
+# which guards the run only pretends to create.
 - name: 'Read the existing content guards'
   linuxfabrik.lfops.pulp_rbac_content_guard:  # yamllint disable-line rule:empty-values
   module_defaults:
@@ -26,6 +27,7 @@
   register: '__pulp__existing_guards_result'
   tags:
     - 'pulp'
+    - 'pulp:python_indexes'
     - 'pulp:rbac'
     - 'pulp:repositories'
 

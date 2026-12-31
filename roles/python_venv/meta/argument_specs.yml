@@ -10,11 +10,23 @@ argument_specs:
         required: false
         description: 'Path to a PEM-encoded CA certificate bundle for pip to use instead of its built-in certificates.'
 
+      python_venv__pip_conf_global_index_url:
+        type: 'str'
+        required: false
+        default: ''
+        description: 'URL of the package index pip uses instead of PyPI, written to /etc/pip.conf.'
+
       python_venv__pip_conf_global_retries:
         type: 'int'
         required: false
         default: 0
         description: 'Number of retries pip performs on a failed network operation, written to /etc/pip.conf.'
+
+      python_venv__pip_index_login:
+        type: 'dict'
+        required: false
+        default: {}
+        description: 'Login for `python_venv__pip_conf_global_index_url`, with the keys `username` and `password`.'
 
       python_venv__venvs__dependent_var:
         type: 'list'

@@ -464,6 +464,31 @@
     and rerun the setup_pulp scenarios.
   interval: 'quarterly'
 
+- id: 'pulp-tmp-cleanup'
+  what: >
+    `pulp-tmp-cleanup.timer` of the pulp role removes the temporary files that pulp_python
+    leaves in the working directory of Pulp with every request for a package list of a
+    Python index.
+  where:
+    - 'extensions/molecule/setup_pulp/install/verify.yml'
+    - 'roles/pulp/README.md'
+    - 'roles/pulp/tasks/timers.yml'
+    - 'roles/pulp/templates/etc/systemd/system/pulp-tmp-cleanup.service.j2'
+    - 'roles/pulp/templates/etc/systemd/system/pulp-tmp-cleanup.timer.j2'
+  upstream:
+    - 'https://github.com/pulp/pulp_python/issues/1520'
+  done_when: >
+    The pulp_python in the `ghcr.io/pulp/pulp-minimal:stable` image deletes the file once
+    it has read the package list.
+  check: >
+    gh issue view 1520 --repo pulp/pulp_python --json state,closedAt; if closed,
+    `get_remote_simple_page()` in pulp_python/app/utils.py of the release in the image
+    (`pip list` in a container): it still leaves the file behind as long as nothing deletes
+    `d.path` after reading it and pulpcore/download/base.py creates it with `delete=False`.
+  action: >
+    Remove the two units on the hosts and from the role, and the checks in the scenario.
+  interval: 'quarterly'
+
 - id: 'regula-repo-rhel9-only'
   what: >
     repo_regula uses the Regula repository for RHEL 9 on every release of the Red Hat

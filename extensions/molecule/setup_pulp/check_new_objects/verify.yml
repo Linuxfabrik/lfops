@@ -25,6 +25,8 @@
         - 'remotes/rpm/rpm/?name=molecule-new-repository'
         - 'repositories/rpm/rpm/?name=molecule-new-repository'
         - 'distributions/rpm/rpm/?name=molecule-new-repository'
+        - 'remotes/python/python/?name=molecule-new-index'
+        - 'distributions/python/pypi/?name=molecule-new-index'
       register: '__molecule__new_objects_result'
 
     - name: 'Assert that none of them exists'

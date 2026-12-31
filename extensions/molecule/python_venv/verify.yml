@@ -27,3 +27,27 @@
           - '__molecule__python_version_result["stdout"] is search("^Python " ~ (__molecule__venv_python_result["stdout_lines"][0] | regex_escape) ~ "\.")'
           - '__molecule__venv_python_result["stdout_lines"][1] is search("^/opt/python-venv/lfops-molecule/")'
         fail_msg: '{{ __molecule__venv_python_result["stdout_lines"] | to_json }} vs. {{ __molecule__python_version_result["stdout"] }}'
+
+    - name: '/opt/python-venv/lfops-molecule/bin/pip config list'
+      ansible.builtin.command: '/opt/python-venv/lfops-molecule/bin/pip config list'
+      register: '__molecule__index_url_result'
+      changed_when: false
+
+    - name: 'Assert that pip uses the index with the escaped login'
+      ansible.builtin.assert:
+        that:
+          - '"https://molecule:linux%2Ffabrik%40%25@pypi.org/simple/" in __molecule__index_url_result["stdout"]'
+        fail_msg: '{{ __molecule__index_url_result["stdout"] }}'
+
+    # the file holds the password. Another user's pip has to do without it instead of failing.
+    # runuser instead of become_user: nobody has no home directory for the temporary files of Ansible.
+    - name: 'runuser --user nobody -- /opt/python-venv/lfops-molecule/bin/pip config list'
+      ansible.builtin.command: 'runuser --user nobody -- /opt/python-venv/lfops-molecule/bin/pip config list'
+      register: '__molecule__nobody_result'
+      changed_when: false
+
+    - name: 'Assert that other users cannot read the login'
+      ansible.builtin.assert:
+        that:
+          - '"index-url" not in __molecule__nobody_result["stdout"]'
+        fail_msg: '{{ __molecule__nobody_result["stdout"] }}'

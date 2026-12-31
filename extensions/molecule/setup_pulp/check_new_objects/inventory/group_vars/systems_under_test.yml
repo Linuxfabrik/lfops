@@ -1,6 +1,6 @@
 # prepare.yml installs 'molecule-customer', 'molecule-guarded' and 'molecule-consumer'. The
 # entries named 'molecule-new*' are what `check` previews: an access group, a user in it, and a
-# repository the new group guards.
+# repository and a Python index the new group guards.
 
 postgresql_server__version: '18'
 
@@ -26,6 +26,11 @@ pulp__access_groups__group_var:
     labels:
       customer: 'molecule'
   - name: 'molecule-new'
+    labels:
+      customer: 'new'
+
+pulp__python_indexes__group_var:
+  - name: 'molecule-new-index'
     labels:
       customer: 'new'
 

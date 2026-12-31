@@ -1,0 +1,77 @@
+# Python indexes are pull-through caches: a remote and a distribution that references it, without a
+# repository in between. The package lists then always come from the upstream index, so a release
+# that is removed there disappears here as well. The content app downloads a file when the first
+# client asks for it and stores it as an orphan, which the orphan cleanup of Pulp removes one to
+# two days later. Verified in the source of pulp_python 3.38.2 and pulpcore 3.126.0.
+#
+# With a repository, a file would stay installable after its removal upstream, and the ETag of the
+# package lists would only change with the repository, so pip would miss new releases.
+
+- module_defaults:
+    group/pulp.squeezer.squeezer:
+      pulp_url: 'http://127.0.0.1:24817'
+      username: '{{ pulp__admin_login["username"] }}'
+      password: '{{ pulp__admin_login["password"] }}'
+  vars:
+    __pulp__existing_python_remotes: '{{
+        __pulp__existing_python_remotes_result["remotes"] | d([]) | map(attribute="name") | list
+      }}'
+    # the access groups whose guard the run creates, see tasks/rbac.yml
+    __pulp__new_guards: '{{
+        __pulp__access_groups_present | map(attribute="name")
+        | difference(__pulp__existing_guards_result["content_guards"] | map(attribute="name"))
+      }}'
+  block:
+
+  - name: 'Remove the distributions of the Python indexes'
+    pulp.squeezer.python_distribution:
+      name: '{{ item }}'
+      state: 'absent'
+    loop: '{{ __pulp__python_indexes_absent | map(attribute="name") | list }}'
+
+  - name: 'Remove the remotes of the Python indexes'
+    pulp.squeezer.python_remote:
+      name: '{{ item }}'
+      state: 'absent'
+    loop: '{{ __pulp__python_indexes_absent | map(attribute="name") | list }}'
+
+  - name: 'Read the existing remotes of the Python indexes'
+    pulp.squeezer.python_remote: # yamllint disable-line rule:empty-values
+    register: '__pulp__existing_python_remotes_result'
+
+  # `on_demand` stores what it downloads, `streamed` would only pass it on
+  - name: 'Create or update the remotes of the Python indexes'
+    pulp.squeezer.python_remote:
+      name: '{{ item["name"] }}'
+      url: '{{ item["url"] | d("https://pypi.org/") }}'
+      excludes: '{{ item["excludes"] | d([]) }}'
+      includes: '{{ item["includes"] | d([]) }}'
+      policy: 'on_demand'
+      state: 'present'
+    loop: '{{ __pulp__python_indexes_present }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+
+  - name: 'Create or update the distributions of the Python indexes'
+    pulp.squeezer.python_distribution:
+      name: '{{ item["name"] }}'
+      base_path: 'pypi/{{ item["name"] }}'
+      remote: '{{ item["name"] }}'
+      # an empty string clears the guard, see tasks/repositories.yml
+      content_guard: '{{
+          (__pulp__repository_access_groups | d({}))[item["name"]] | d([]) | first | d("")
+        }}'
+      state: 'present'
+    loop: '{{ __pulp__python_indexes_present }}'
+    loop_control:
+      label: '{{ item["name"] }}'
+    # under --check, neither a new remote nor a new content guard exists to reference
+    when:
+      - 'not ansible_check_mode
+        or (item["name"] in __pulp__existing_python_remotes
+          and (__pulp__repository_access_groups | d({}))[item["name"]] | d([]) | first | d("")
+            not in __pulp__new_guards)'
+
+  tags:
+    - 'pulp'
+    - 'pulp:python_indexes'

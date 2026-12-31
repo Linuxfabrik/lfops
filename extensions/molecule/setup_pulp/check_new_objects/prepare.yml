@@ -14,6 +14,8 @@
         labels:
           customer: 'molecule'
 
+    pulp__python_indexes__group_var: []
+
     pulp__repositories__group_var:
       - name: 'molecule-guarded'
         labels:

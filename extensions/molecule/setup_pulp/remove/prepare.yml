@@ -10,13 +10,17 @@
 # second worker goes with the converge as well, and the other secret key is a changed secret,
 # which has to restart the containers.
 #
-# molecule-kept stays, and moves from one access group to another.
+# molecule-kept and molecule-kept-index stay, and move from one access group to another.
 - name: 'Install Pulp with the objects the converge removes again'
   ansible.builtin.import_playbook: 'linuxfabrik.lfops.setup_pulp'
   vars:
 
     pulp__secret_key: 'insecure-molecule-only-before-the-converge-dc93kKUz7Xq2mL8vR4p'
     pulp__workers: 2
+
+    pulp__python_indexes__group_var:
+      - name: 'molecule-index'
+      - name: 'molecule-kept-index'
 
     pulp__repositories__group_var:
       - name: 'molecule-guarded'
@@ -37,6 +41,7 @@
       - name: 'molecule-old'
         repositories:
           - 'molecule-kept'
+          - 'molecule-kept-index'
 
     pulp__users__group_var:
       - username: 'molecule-consumer'
@@ -67,7 +72,8 @@
       changed_when: false
       failed_when:
         - '__molecule__rbac_result["rc"] == 0
-          or "molecule-kept" not in __molecule__rbac_result["stderr"]
+          or "molecule-kept," not in __molecule__rbac_result["stderr"]
+          or "molecule-kept-index" not in __molecule__rbac_result["stderr"]
           or "still use an access group" not in __molecule__rbac_result["stderr"]'
 
 
