@@ -195,6 +195,14 @@ kvm_vm__vcpus: 2
 * Type: String.
 * Default: `'qemu:///system'`
 
+`kvm_vm__disk_cache`
+
+* Cache mode of the boot disk and the additional disks, see `cache` in `man virt-install`. Only applies when the role creates the VM; an existing VM keeps the cache mode in its domain XML. One of `''` (leave it to the hypervisor), `'directsync'`, `'none'`, `'unsafe'`, `'writeback'` or `'writethrough'`.
+* `'none'` needs a storage pool on a filesystem that supports `O_DIRECT`.
+* Type: String.
+* Default: `'none'`
+* Deviates from the upstream default (unset): QEMU then reads and writes the images through the page cache of the host, which caches the data a second time next to the page cache of the guest and competes with the memory of the VMs.
+
 `kvm_vm__existing_additional_disks`
 
 * A list of existing additional disks. They will not be modified, only added to the VM during creation. The disk have to be placed in the `kvm_vm__pool` storage pool.
@@ -372,6 +380,7 @@ kvm_vm__existing_additional_disks:
   - 'vm1-existing-disk2.qcow2'
 kvm_vm__existing_boot_disk: 'vm1-existing-boot.qcow2'
 kvm_vm__connect_url: 'qemu:///system'
+kvm_vm__disk_cache: 'writeback'
 kvm_vm__install_extra_args: 'inst.ks=https://linuxfabrik.ch/ks lftype=cis console=ttyS0,115200n8'
 kvm_vm__install_location: '/var/lib/libvirt/images/Rocky-10.2-x86_64-dvd1.iso'
 kvm_vm__machine: 'q35'

@@ -48,6 +48,19 @@ argument_specs:
         default: 'qemu:///system'
         description: 'URL for connecting to the hypervisor on the KVM host.'
 
+      kvm_vm__disk_cache:
+        type: 'str'
+        required: false
+        default: 'none'
+        choices:
+          - ''
+          - 'directsync'
+          - 'none'
+          - 'unsafe'
+          - 'writeback'
+          - 'writethrough'
+        description: 'Cache mode of the disks of a VM the role creates. Empty leaves it to the hypervisor.'
+
       kvm_vm__existing_additional_disks:
         type: 'list'
         required: false
