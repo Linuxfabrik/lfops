@@ -1,10 +1,10 @@
 # {{ ansible_managed }}
-# 2026052201
+# 2026123001
 
 [mariadb-main]
 name = MariaDB Server
 {% if repo_mariadb__mirror_url is defined and repo_mariadb__mirror_url | length %}
-baseurl = {{ repo_mariadb__mirror_url }}/MariaDB/mariadb-{{ repo_mariadb__version }}/yum/rhel/$releasever/x86_64
+baseurl = {{ repo_mariadb__mirror_url }}/el/{{ ansible_facts["distribution_major_version"] }}/$basearch/mariadb-main-{{ repo_mariadb__version }}/
 {% else %}
 baseurl = https://rpm.mariadb.org/{{ repo_mariadb__version }}/rhel/$releasever/$basearch
 {% endif %}

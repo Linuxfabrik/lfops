@@ -468,6 +468,21 @@ This variable is used as the default across all `repo_*` roles if it is set. Can
 lfops__repo_mirror_url: 'https://mirror.example.com'
 ```
 
+On RHEL and compatible distributions, the mirror has to serve the repositories below these paths. The `pulp` role sets up such a mirror.
+
+| Repositories | Path below the mirror URL |
+|---|---|
+| `repo_baseos`, and the PowerTools repositories of `repo_epel` | As upstream, for example `rocky/9/BaseOS/x86_64/os/` or `almalinux/8/BaseOS/x86_64/os/` |
+| All other `repo_*` roles | `el/<major version>/<architecture>/<repository ID>/`, for example `el/9/x86_64/grafana/` or `el/10/x86_64/pgdg18/` |
+
+The repository ID is the section name in the `.repo` file the role deploys, for example `elasticsearch-8.x`, `graylog-7.2` or `mongodb-org-8.0`. Three paths differ from it:
+
+* `repo_mariadb`: `mariadb-main-<version>`, for example `el/9/x86_64/mariadb-main-11.4/`, since the ID `mariadb-main` names no version.
+* `repo_openvpn`: `openvpn-release-2.7`, since the ID of a Copr repository contains colons.
+* `repo_remi`: `remi-safe-debuginfo` uses `remi-debuginfo`, as upstream does.
+
+A role whose repository the mirror does not serve needs its own `repo_<name>__mirror_url: ''`. On Debian, Ubuntu, Fedora and SUSE the paths differ per role.
+
 #### `lfops__skip_aide_check_before_run` / `lfops__skip_aide_update_db_after_run`
 
 On a host where the [aide](https://github.com/Linuxfabrik/lfops/tree/main/roles/aide) role runs its check (`aidecheck.timer` is active), every playbook checks the result of the last AIDE check before it changes anything, and has the AIDE database updated after it has finished:

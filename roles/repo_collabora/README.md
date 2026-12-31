@@ -7,7 +7,7 @@ This role deploys the official package repository for [Collabora Enterprise](htt
 
 ## How the Role Behaves
 
-* With a mirror URL, the role expects the repository at `<mirror URL>/CollaboraOnline/<version>/customer-rpm-<customer token>` on the Red Hat family and at `<mirror URL>/CollaboraOnline/<version>/customer-deb-<customer token>` on Debian and Ubuntu.
+* With a mirror URL, the role expects the repository at `<mirror URL>/el/<major version>/<architecture>/CollaboraOnline_<version>_customer/` on the Red Hat family and at `<mirror URL>/CollaboraOnline/<version>/customer-deb-<customer token>` on Debian and Ubuntu.
 
 
 ## Known Limitations

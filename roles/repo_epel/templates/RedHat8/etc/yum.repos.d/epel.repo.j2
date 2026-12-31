@@ -1,10 +1,10 @@
 # {{ ansible_managed }}
-# 2026052201
+# 2026123001
 
 [epel]
 name=Extra Packages for Enterprise Linux $releasever - $basearch
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/8/Everything/x86_64
+baseurl={{ repo_epel__mirror_url }}/el/8/$basearch/epel/
 {% else %}
 #baseurl=https://download.example/pub/epel/8/Everything/$basearch
 metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-8&arch=$basearch&infra=$infra&content=$contentdir
@@ -21,7 +21,7 @@ password={{ repo_epel__basic_auth_login["password"] }}
 [epel-debuginfo]
 name=Extra Packages for Enterprise Linux $releasever - $basearch - Debug
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/8/Everything/x86_64/debug
+baseurl={{ repo_epel__mirror_url }}/el/8/$basearch/epel-debuginfo/
 {% else %}
 #baseurl=https://download.example/pub/epel/8/Everything/$basearch/debug
 metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-debug-8&arch=$basearch&infra=$infra&content=$contentdir
@@ -37,7 +37,7 @@ password={{ repo_epel__basic_auth_login["password"] }}
 [epel-source]
 name=Extra Packages for Enterprise Linux $releasever - $basearch - Source
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/8/Everything/SRPMS
+baseurl={{ repo_epel__mirror_url }}/el/8/$basearch/epel-source/
 {% else %}
 #baseurl=https://download.example/pub/epel/8/Everything/source/tree/
 metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-source-8&arch=$basearch&infra=$infra&content=$contentdir

@@ -11,7 +11,7 @@ This role deploys the [OpenVPN 2.7 release repository](https://copr.fedorainfrac
 * The repository is the place to get OpenVPN 2.7 on RHEL 8 and 9: EPEL ships OpenVPN 2.4 on RHEL 8 and 2.5 on RHEL 9, both end-of-life upstream. On RHEL 10, EPEL ships a 2.7 release as well, but it lags behind the Copr repository.
 * The repository file has the same name and repository ID as the one `dnf copr enable @OpenVPN/openvpn-release-2.7` creates, so a repository enabled by hand before is taken over instead of being defined twice.
 * The repository signing key ships with the role and is deployed to `/etc/pki/rpm-gpg/`, so the target does not fetch it from the Internet.
-* With a mirror URL, the role expects the packages below `<mirror URL>/copr/OpenVPN/openvpn-release-2.7/epel-<RHEL major version>-x86_64/`.
+* With a mirror URL, the role expects the packages below `<mirror URL>/el/<major version>/<architecture>/openvpn-release-2.7/`.
 * The OpenVPN packages in this repository recommend `kmod-ovpn`, which pulls DKMS, a compiler and the kernel headers onto the host. Install `openvpn` without weak dependencies, as the [openvpn_server](https://github.com/Linuxfabrik/lfops/tree/main/roles/openvpn_server) role does.
 
 

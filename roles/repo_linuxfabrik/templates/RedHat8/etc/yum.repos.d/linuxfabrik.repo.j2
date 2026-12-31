@@ -1,10 +1,12 @@
 # {{ ansible_managed }}
-# 2026102701
+# 2026122901
 
 {% if repo_linuxfabrik__mirror_url is defined and repo_linuxfabrik__mirror_url | length %}
-{% set __repo_linuxfabrik__baseurl = repo_linuxfabrik__mirror_url ~ '/linuxfabrik' %}
+{% set __repo_linuxfabrik__baseurl = repo_linuxfabrik__mirror_url ~ '/el/8/$basearch/linuxfabrik/' %}
+{% set __repo_linuxfabrik__testing_baseurl = repo_linuxfabrik__mirror_url ~ '/el/8/$basearch/linuxfabrik-testing/' %}
 {% else %}
-{% set __repo_linuxfabrik__baseurl = 'https://repo.linuxfabrik.ch' %}
+{% set __repo_linuxfabrik__baseurl = 'https://repo.linuxfabrik.ch/el/8/$basearch/linuxfabrik/release/' %}
+{% set __repo_linuxfabrik__testing_baseurl = 'https://repo.linuxfabrik.ch/el/8/$basearch/linuxfabrik/testing/' %}
 {% endif %}
 # skip_if_unavailable: if repo.linuxfabrik.ch cannot be reached, dnf skips these
 # repositories with an error message instead of failing every run (EL defaults to
@@ -19,7 +21,7 @@
 # 4.14 on Rocky 9 against repo.linuxfabrik.ch.
 [linuxfabrik]
 name=Linuxfabrik
-baseurl={{ __repo_linuxfabrik__baseurl }}/el/8/$basearch/linuxfabrik/release/
+baseurl={{ __repo_linuxfabrik__baseurl }}
 enabled=1
 gpgcheck=1
 repo_gpgcheck=0
@@ -33,7 +35,7 @@ password={{ repo_linuxfabrik__basic_auth_login["password"] }}
 # Packages wait here for 7 days before they move to the release channel.
 [linuxfabrik-testing]
 name=Linuxfabrik (testing)
-baseurl={{ __repo_linuxfabrik__baseurl }}/el/8/$basearch/linuxfabrik/testing/
+baseurl={{ __repo_linuxfabrik__testing_baseurl }}
 enabled={{ 1 if repo_linuxfabrik__testing_repo_enabled | bool else 0 }}
 gpgcheck=1
 repo_gpgcheck=0

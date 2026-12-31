@@ -1,10 +1,10 @@
 # {{ ansible_managed }}
-# 2026112001
+# 2026122901
 
 [rpmfusion-free-updates]
 name=RPM Fusion for EL 8 - Free - Updates
 {% if repo_rpmfusion__mirror_url is defined and repo_rpmfusion__mirror_url | length %}
-baseurl={{ repo_rpmfusion__mirror_url }}/rpmfusion/free-el-updates-released-8/x86_64
+baseurl={{ repo_rpmfusion__mirror_url }}/el/8/$basearch/rpmfusion-free-updates/
 #mirrorlist=http://mirrors.rpmfusion.org/mirrorlist?repo=free-el-updates-released-8&arch=$basearch
 {% else %}
 #baseurl=http://download1.rpmfusion.org/free/el/updates/8/$basearch/

@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# 2026052201
+# 2026122901
 
 # This repository is safe to use with RHEL/CentOS base repository
 # it only provides additional packages for the PHP stack
@@ -8,7 +8,7 @@
 [remi-safe]
 name=Safe Remi's RPM repository for Enterprise Linux 8 - $basearch
 {% if repo_remi__mirror_url is defined and repo_remi__mirror_url | length %}
-baseurl={{ repo_remi__mirror_url }}/remi/enterprise/8/safe/x86_64/
+baseurl={{ repo_remi__mirror_url }}/el/8/$basearch/remi-safe/
 {% else %}
 #baseurl=http://rpms.remirepo.net/enterprise/8/safe/$basearch/
 #mirrorlist=https://rpms.remirepo.net/enterprise/8/safe/$basearch/httpsmirror
@@ -27,7 +27,7 @@ password={{ repo_remi__basic_auth_login["password"] }}
 [remi-safe-debuginfo]
 name=Remi's RPM repository for Enterprise Linux 8 - $basearch - debuginfo
 {% if repo_remi__mirror_url is defined and repo_remi__mirror_url | length %}
-baseurl={{ repo_remi__mirror_url }}/remi/enterprise/8/debug-remi/x86_64/
+baseurl={{ repo_remi__mirror_url }}/el/8/$basearch/remi-debuginfo/
 {% else %}
 baseurl=http://rpms.remirepo.net/enterprise/8/debug-remi/$basearch/
 {% endif %}

@@ -1,10 +1,10 @@
 # {{ ansible_managed }}
-# 2026052201
+# 2026123001
 
 [epel-testing]
 name=Extra Packages for Enterprise Linux $releasever - Testing - $basearch
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/testing/8/Everything/x86_64
+baseurl={{ repo_epel__mirror_url }}/el/8/$basearch/epel-testing/
 {% else %}
 #baseurl=https://download.example/pub/epel/testing/8/Everything/$basearch
 metalink=https://mirrors.fedoraproject.org/metalink?repo=testing-epel8&arch=$basearch&infra=$infra&content=$contentdir
@@ -21,7 +21,7 @@ password={{ repo_epel__basic_auth_login["password"] }}
 [epel-testing-debuginfo]
 name=Extra Packages for Enterprise Linux $releasever - Testing - $basearch - Debug
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/testing/8/Everything/x86_64/debug
+baseurl={{ repo_epel__mirror_url }}/el/8/$basearch/epel-testing-debuginfo/
 {% else %}
 #baseurl=https://download.example/pub/epel/testing/8/Everything/$basearch/debug
 metalink=https://mirrors.fedoraproject.org/metalink?repo=testing-debug-epel8&arch=$basearch&infra=$infra&content=$contentdir
@@ -37,7 +37,7 @@ password={{ repo_epel__basic_auth_login["password"] }}
 [epel-testing-source]
 name=Extra Packages for Enterprise Linux $releasever - Testing - $basearch - Source
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/testing/8/Everything/SRPMS
+baseurl={{ repo_epel__mirror_url }}/el/8/$basearch/epel-testing-source/
 {% else %}
 #baseurl=https://download.example/pub/epel/testing/8/Everything/source/tree/
 metalink=https://mirrors.fedoraproject.org/metalink?repo=testing-source-epel8&arch=$basearch&infra=$infra&content=$contentdir

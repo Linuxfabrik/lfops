@@ -1,12 +1,12 @@
 # {{ ansible_managed }}
-# 2026052201
+# 2026123001
 
 [epel-testing]
 name=Extra Packages for Enterprise Linux $releasever - Testing - $basearch
 # It is much more secure to use the metalink, but if you wish to use a local mirror
 # place its address here.
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/testing/9/Everything/x86_64
+baseurl={{ repo_epel__mirror_url }}/el/9/$basearch/epel-testing/
 #metalink=https://mirrors.fedoraproject.org/metalink?repo=testing-epel$releasever&arch=$basearch&infra=$infra&content=$contentdir
 {% else %}
 #baseurl=https://download.example/pub/epel/testing/$releasever/Everything/$basearch/
@@ -26,7 +26,7 @@ name=Extra Packages for Enterprise Linux $releasever - Testing - $basearch - Deb
 # It is much more secure to use the metalink, but if you wish to use a local mirror
 # place its address here.
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/testing/9/Everything/x86_64/debug
+baseurl={{ repo_epel__mirror_url }}/el/9/$basearch/epel-testing-debuginfo/
 #metalink=https://mirrors.fedoraproject.org/metalink?repo=testing-debug-epel$releasever&arch=$basearch&infra=$infra&content=$contentdir
 {% else %}
 #baseurl=https://download.example/pub/epel/testing/$releasever/Everything/$basearch/debug/
@@ -45,7 +45,7 @@ name=Extra Packages for Enterprise Linux $releasever - Testing - $basearch - Sou
 # It is much more secure to use the metalink, but if you wish to use a local mirror
 # place its address here.
 {% if repo_epel__mirror_url is defined and repo_epel__mirror_url | length %}
-baseurl={{ repo_epel__mirror_url }}/epel/testing/9/Everything/source/tree/
+baseurl={{ repo_epel__mirror_url }}/el/9/$basearch/epel-testing-source/
 #metalink=https://mirrors.fedoraproject.org/metalink?repo=testing-source-epel$releasever&arch=$basearch&infra=$infra&content=$contentdir
 {% else %}
 #baseurl=https://download.example/pub/epel/testing/$releasever/Everything/source/tree/
