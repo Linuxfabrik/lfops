@@ -412,6 +412,34 @@
     Unchanged: 3.1.x is the current stable series (promoted on 2026-12-19), 4.0.x is a
     prerelease without an RPM repository (404).
 
+- id: 'pulp-patch-s3'
+  what: >
+    With S3 storage, the pulp role patches one line in s3.py of pulpcore before each start of a
+    container, since uploaded temporary files otherwise stay open and fill the disk.
+  where:
+    - 'extensions/molecule/setup_pulp/s3'
+    - 'roles/pulp/README.md'
+    - 'roles/pulp/tasks/main.yml'
+    - 'roles/pulp/templates/usr/local/libexec/pulp-patch-s3.j2'
+    - 'roles/pulp/vars/main.yml'
+  upstream:
+    - 'https://github.com/jschneier/django-storages/issues/1564'
+    - 'https://github.com/pulp/pulpcore/issues/8502'
+  done_when: >
+    The pulpcore in the `ghcr.io/pulp/pulp-minimal:stable` image no longer restores the method
+    with `content.close = original_close`.
+  check: >
+    gh issue view 8502 --repo pulp/pulpcore --json state,closedAt; if closed,
+    `podman run --rm ghcr.io/pulp/pulp-minimal:stable grep --recursive original_close
+    /usr/local/lib/python3.12/site-packages/pulpcore/vendor/storages` prints nothing, and
+    `_save()` in backends/s3.py uses `del content.close` or closes the file. The warning of
+    pulp-patch-s3 in the journal of a host says the same.
+  action: >
+    Remove the script, its task, the three lines in vars/main.yml, the README entry and the
+    checks in the scenario, and the Icinga service. Hosts that pin an older `pulp__version`
+    still need the patch.
+  interval: 'monthly'
+
 - id: 'pulp-squeezer-glue-range'
   what: >
     The pulp role asserts the pulp-glue range that pulp.squeezer 0.4.0 accepts

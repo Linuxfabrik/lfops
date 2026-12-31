@@ -192,6 +192,19 @@
       mode: 0o640
     notify: 'pulp: systemctl --user restart pulp-*-container.service'
 
+  # The units of the containers run it before each start.
+  - name: 'Deploy /usr/local/libexec/pulp-patch-s3'
+    ansible.builtin.template:
+      backup: true
+      src: 'usr/local/libexec/pulp-patch-s3.j2'
+      dest: '/usr/local/libexec/pulp-patch-s3'
+      owner: 'root'
+      group: 'root'
+      mode: 0o755
+    when:
+      - 'pulp__storage_backend == "s3"'
+    notify: 'pulp: systemctl --user restart pulp-*-container.service'
+
   # The secrets the containers need, as one JSON document that settings.py reads. Built inline
   # with to_json, see "Secrets for systemd Services" in docs/developer-guide/systemd.md.
   - name: 'Store the secret settings as the user-scoped systemd credential pulp-settings.json'

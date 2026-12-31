@@ -1,0 +1,112 @@
+# Checks that a sync stores the packages in the bucket, that the mirror serves them from there, and
+# that an uploaded file is closed right away (see pulp-patch-s3).
+- name: 'Verify Pulp with S3 storage'
+  hosts: 'systems_under_test'
+  gather_facts: false
+
+  tasks:
+
+    - name: 'getent passwd pulp'
+      ansible.builtin.getent:
+        database: 'passwd'
+        key: 'pulp'
+
+    # the mirror name, as a client resolves it
+    - name: 'echo "127.0.0.1 pulp.example.com" >> /etc/hosts'
+      ansible.builtin.lineinfile:
+        path: '/etc/hosts'
+        line: '127.0.0.1 pulp.example.com'
+
+    - name: 'pulp-sync molecule-gh'
+      ansible.builtin.command: '/usr/local/sbin/pulp-sync molecule-gh'
+      changed_when: false
+
+    - name: 'find /srv/s3/pulp/artifact -type f -size +5M'
+      ansible.builtin.command: 'find /srv/s3/pulp/artifact -type f -size +5M'
+      changed_when: false
+      register: '__molecule__bucket_result'
+
+    - name: 'Assert the packages are in the bucket'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__bucket_result["stdout_lines"] | length > 0'
+
+    # dnf checks the package against the checksum in the metadata
+    - name: 'dnf download gh from the mirror'
+      ansible.builtin.command:
+        argv:
+          - 'dnf'
+          - '--repofrompath=molecule-gh,http://pulp.example.com/el/10/x86_64/gh-cli/'
+          - '--repo=molecule-gh'
+          - '--setopt=molecule-gh.gpgcheck=0'
+          - 'download'
+          - '--destdir=/tmp/gh'
+          - 'gh'
+      changed_when: false
+
+    # With the garbage collector of Python off, a file that is not closed after the upload stays
+    # open. In each container, since all of them upload.
+    - name: 'podman exec --interactive ... pulpcore-manager shell # upload a file'
+      ansible.builtin.command:
+        argv:
+          - 'podman'
+          - 'exec'
+          - '--interactive'
+          - '{{ item }}'
+          - 'pulpcore-manager'
+          - 'shell'
+          - '--command'
+          - 'import sys; exec(sys.stdin.read())'
+        stdin: |
+          import gc, os, tempfile
+          from django.core.files import File
+          from django.core.files.storage import default_storage
+
+          gc.disable()
+          with tempfile.NamedTemporaryFile(prefix='molecule-', delete=False) as file:
+              file.write(b'molecule')
+          path = file.name
+          name = default_storage.save('molecule', File(open(path, 'rb')))
+          os.remove(path)
+          default_storage.delete(name)
+          links = []
+          for fd in os.listdir('/proc/self/fd'):
+              try:
+                  links.append(os.readlink(f'/proc/self/fd/{fd}'))
+              except FileNotFoundError:
+                  pass
+          print('open:', len([link for link in links if 'molecule-' in link]))
+      become: true
+      become_user: 'pulp'
+      environment:
+        XDG_RUNTIME_DIR: '/run/user/{{ ansible_facts["getent_passwd"]["pulp"][1] }}'
+      changed_when: false
+      register: '__molecule__upload_result'
+      loop:
+        - 'pulp-api'
+        - 'pulp-content'
+        - 'pulp-worker-1'
+
+    - name: 'Assert the file is closed after the upload'
+      ansible.builtin.assert:
+        that:
+          - '"open: 0" in item["stdout_lines"]'
+        fail_msg: '{{ item["stdout"] }}'
+      loop: '{{ __molecule__upload_result["results"] }}'
+      loop_control:
+        label: '{{ item["item"] }}'
+
+    # Fails once Pulp has fixed it, see the entry `pulp-patch-s3` in tools/maintenance.yml.
+    - name: 'journalctl --identifier=pulp-patch-s3'
+      ansible.builtin.command: 'journalctl --identifier=pulp-patch-s3 --output=json'
+      changed_when: false
+      register: '__molecule__journal_result'
+
+    - name: 'Assert there was something to patch, for each container'
+      ansible.builtin.assert:
+        that:
+          - '__molecule__messages | map(attribute="MESSAGE") | select("match", "patched ") | length >= 3'
+          - '__molecule__messages | selectattr("PRIORITY", "eq", "4") | length == 0'
+        fail_msg: '{{ __molecule__messages | map(attribute="MESSAGE") | unique }}'
+      vars:
+        __molecule__messages: '{{ __molecule__journal_result["stdout_lines"] | map("from_json") | list }}'

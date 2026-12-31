@@ -25,6 +25,7 @@ This role installs [Pulp 3](https://pulpproject.org/) as a mirror for RPM reposi
     ```
 
 * Storage: the packages are stored below `/opt/pulp/storage` by default, or in an S3 object storage with `pulp__storage_backend: 's3'`. With S3, the content app streams the files from the object storage, so clients only ever talk to the mirror.
+* S3 patch: with S3, `/usr/local/libexec/pulp-patch-s3` runs before each start of a container and corrects one line in a copy of the S3 code of Pulp, which the container then uses. Without it, uploaded temporary files stay open and fill `/` during large syncs. If the line is no longer there, for example after an update, the containers start with the original code and the script logs a warning. To monitor this, run the check plugin [journald-query](https://linuxfabrik.github.io/monitoring-plugins/check-plugins/journald-query/) with `--identifier=pulp-patch-s3 --priority=warning --since=-7d --unit='user@*.service'`.
 * Updates: the containers carry `AutoUpdate=registry`, and `podman-auto-update.timer` of the user `pulp` pulls the tag in `pulp__version` again once a day and restarts the containers whose image changed, which interrupts a running sync until its next run. On its start, the API container migrates the database; the content app and the workers wait for it. Which releases arrive by themselves depends on the tag, see `pulp__version`.
 * Secrets: the database password, the Django `SECRET_KEY`, the database encryption key and the S3 keys are stored as user-scoped systemd credentials of the user `pulp` (`~pulp/.config/credstore.encrypted/`). Each container decrypts them at its start into its runtime directory and mounts them read-only below `/run/secrets/`; they are in no file below `/etc` and in no container environment. The login of the Pulp admin for the sync units is the system credential `/etc/credstore.encrypted/pulp-cli.toml`. Without a TPM2 chip, a copy of the disk is enough to decrypt the credentials. With a TPM2 chip, they are bound to the Secure Boot state, so after a firmware or Secure Boot change the containers and the timers fail to start until the role runs again.
 * The containers run as the unprivileged user `pulp` with lingering enabled, without capabilities, with `NoNewPrivileges`, and confined by SELinux (`container_t`). They reach every service that listens on the loopback address of the host, which is how they connect to PostgreSQL. A changed configuration or secret restarts them.
@@ -62,7 +63,7 @@ These roles are not enabled by default; enable them via the playbook's skip vari
 
 * A reverse proxy in front of the host that terminates TLS for `pulp__domain`, see "Reverse Proxy in Front of Pulp" below. Pulp builds its URLs with `https://`.
 * Outbound HTTPS access from the host to `ghcr.io` and to the upstream repositories.
-* Disk space for the images (3 GB, checked before the installation) and, with the local storage, for all mirrored packages.
+* Disk space for the images (3 GB, checked before the installation) and, with the local storage, for all mirrored packages. With S3, up to 5 GB per worker for running downloads.
 * Optional: an S3 bucket with an access key, see `pulp__storage_backend`.
 
 Manual steps:
@@ -139,7 +140,7 @@ apache_httpd__vhosts__host_var:
 
 `pulp:configure`
 
-* Deploys `/etc/pulp/settings.py`, the secrets of the containers, `pulp-admin`, `pulp-sync` and the units of the timers.
+* Deploys `/etc/pulp/settings.py`, the secrets of the containers, `pulp-admin`, `pulp-patch-s3`, `pulp-sync` and the units of the timers.
 * Triggers: restart of the containers.
 
 `pulp:rbac`

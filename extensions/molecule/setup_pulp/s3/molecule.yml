@@ -1,0 +1,5 @@
+# Molecule scenario marker for the 's3' sub-scenario, run with
+# `molecule test --scenario-name setup_pulp/s3`. prepare.yml starts an S3 server on the VM.
+provisioner:
+  playbooks:
+    prepare: '${MOLECULE_SCENARIO_DIRECTORY}/prepare.yml'
