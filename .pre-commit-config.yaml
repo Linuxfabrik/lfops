@@ -68,7 +68,7 @@ repos:
         types_or: ['python']
 
   - repo: 'https://github.com/jendrikseipp/vulture'
-    rev: 'v2.16'
+    rev: 'v2.17'
     hooks:
       # The upstream hook ships `pass_filenames: false` and reads its scope from
       # `[tool.vulture] paths`, which only finds `*.py` files. The scripts in `tools/`
